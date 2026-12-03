@@ -9,6 +9,7 @@ import { LocaleSelect } from './LocaleSelect.jsx';
 import { SHORTCUTS } from '../shortcuts.mjs';
 import CustomisePanel from './CustomisePanel.jsx';
 import FieldsPanel from './FieldsPanel.jsx';
+import { loadAutoSave, saveAutoSave } from '../use-live-calc.mjs';
 
 /*
  * The update control is loaded on demand, and only when this build can use it.
@@ -53,6 +54,7 @@ export default function SettingsMenu({ open, onOpenChange }) {
   const [selfOpen, setSelfOpen] = useState(false);
   // Closed by default: see the note on the theme block below.
   const [themeOpen, setThemeOpen] = useState(false);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
   const { preference, resolved } = useTheme();
   const { locale } = useI18n();
   // "System" is shown as itself rather than as the palette it currently means:
@@ -127,6 +129,15 @@ export default function SettingsMenu({ open, onOpenChange }) {
     };
   }, [openState, setOpen]);
 
+  function toggleAutoSave() {
+    const next = !autoSave;
+    setAutoSave(next);
+    saveAutoSave(undefined, next);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('lab-calc:autosave-change', { detail: next }));
+    }
+  }
+
   return (
     <div className="settings-wrap" ref={wrapRef}>
       <button
@@ -176,6 +187,18 @@ export default function SettingsMenu({ open, onOpenChange }) {
             <DensityToggle />
           </div>
           <p className="settings-note">{t('app.densityNote')}</p>
+          <div className="settings-row">
+            <span className="settings-label">{t('app.setAutoSave')}</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoSave}
+              className={`seg-btn settings-switch${autoSave ? ' is-on' : ''}`}
+              onClick={toggleAutoSave}
+            >
+              {autoSave ? t('app.autoSaveOn') : t('app.autoSaveOff')}
+            </button>
+          </div>
 
           {/*
             The update row, desktop only.

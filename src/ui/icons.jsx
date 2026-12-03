@@ -71,6 +71,8 @@ import { WaveSine } from '@phosphor-icons/react/dist/csr/WaveSine';
 import { Ruler } from '@phosphor-icons/react/dist/csr/Ruler';
 import { Alarm } from '@phosphor-icons/react/dist/csr/Alarm';
 import { SquaresFour } from '@phosphor-icons/react/dist/csr/SquaresFour';
+import { ChartLineUp } from '@phosphor-icons/react/dist/csr/ChartLineUp';
+import { Copy } from '@phosphor-icons/react/dist/csr/Copy';
 
 /*
  * React is imported explicitly, not left to the JSX transform.
@@ -277,6 +279,8 @@ export const Icons = {
   uncertainty: styled(Ruler, 'uncertainty'),
   timers: styled(Alarm, 'timers'),
   dashboard: styled(SquaresFour, 'dashboard'),
+  kinetics: styled(ChartLineUp, 'kinetics'),
+  copy: styled(Copy, 'copy'),
 
   // --- Reserved for the visualisation phases ---
   // Declared here so the set stays the one place an icon is chosen.

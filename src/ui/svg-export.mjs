@@ -117,6 +117,107 @@ function portableFontFamily(value) {
  */
 const NON_DRAWING = new Set(['title', 'desc', 'metadata']);
 
+function parseColor(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  const hex = /^#([0-9a-f]{3,8})$/i.exec(s);
+  if (hex) {
+    const h = hex[1];
+    if (h.length === 3 || h.length === 4) {
+      const r = parseInt(h[0] + h[0], 16);
+      const g = parseInt(h[1] + h[1], 16);
+      const b = parseInt(h[2] + h[2], 16);
+      const a = h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1;
+      return { r, g, b, a };
+    }
+    if (h.length === 6 || h.length === 8) {
+      const r = parseInt(h.slice(0, 2), 16);
+      const g = parseInt(h.slice(2, 4), 16);
+      const b = parseInt(h.slice(4, 6), 16);
+      const a = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
+      return { r, g, b, a };
+    }
+    return null;
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(s);
+  if (!rgb) return null;
+  let a = 1;
+  if (rgb[4] != null) {
+    a = rgb[4].endsWith('%') ? parseFloat(rgb[4]) / 100 : parseFloat(rgb[4]);
+  }
+  return {
+    r: Number(rgb[1]),
+    g: Number(rgb[2]),
+    b: Number(rgb[3]),
+    a: Number.isFinite(a) ? a : 1,
+  };
+}
+
+function colorMetrics({ r, g, b }) {
+  const lin = (v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+  return { lum, chroma };
+}
+
+function applyPaperLight(source, copy) {
+  const tag = copy.nodeName.toLowerCase();
+  if (NON_DRAWING.has(tag)) return;
+
+  const isGrid = source.getAttribute('data-role') === 'grid'
+    || /\bgrid\b/i.test(source.getAttribute('class') ?? '');
+
+  const strokeAttr = copy.getAttribute('stroke');
+  if (strokeAttr && strokeAttr !== 'none') {
+    const c = parseColor(strokeAttr);
+    if (c) {
+      const strokeOpAttr = copy.getAttribute('stroke-opacity');
+      const strokeOp = strokeOpAttr != null ? Number(strokeOpAttr) : 1;
+      const effAlpha = c.a * (Number.isFinite(strokeOp) ? strokeOp : 1);
+      const { lum, chroma } = colorMetrics(c);
+      const isMarkerHalo = tag === 'circle'
+        && copy.getAttribute('fill')
+        && copy.getAttribute('fill') !== 'none'
+        && lum > 0.9
+        && chroma < 0.08;
+
+      if (!isMarkerHalo) {
+        if (isGrid || (chroma < 0.22 && effAlpha < 0.45)) {
+          copy.setAttribute('stroke', '#d1d5db');
+          if (strokeOpAttr != null) copy.removeAttribute('stroke-opacity');
+        } else if (chroma < 0.25 && lum > 0.18) {
+          copy.setAttribute('stroke', '#111827');
+        }
+      }
+    }
+  }
+
+  const fillAttr = copy.getAttribute('fill');
+  if (fillAttr && fillAttr !== 'none') {
+    const c = parseColor(fillAttr);
+    if (c) {
+      const fillOpAttr = copy.getAttribute('fill-opacity');
+      const fillOp = fillOpAttr != null ? Number(fillOpAttr) : 1;
+      const effAlpha = c.a * (Number.isFinite(fillOp) ? fillOp : 1);
+      const { lum, chroma } = colorMetrics(c);
+
+      if (tag === 'text' || tag === 'tspan') {
+        if ((chroma < 0.3 && lum > 0.1833) || lum > 0.48) {
+          copy.setAttribute('fill', '#111827');
+          if (fillOpAttr != null && fillOp < 0.85) copy.removeAttribute('fill-opacity');
+        }
+      } else if (!(effAlpha < 0.35 && chroma >= 0.15)) {
+        if (chroma < 0.25 && lum > 0.18 && effAlpha >= 0.35) {
+          copy.setAttribute('fill', '#111827');
+        }
+      }
+    }
+  }
+}
+
 /** Copy the computed style of one element onto its clone. */
 function styleClone(source, clone) {
   if (NON_DRAWING.has(source.nodeName.toLowerCase())) return;
@@ -137,7 +238,7 @@ function styleClone(source, clone) {
  * has to go — the point is a file that stands alone. So the tree is walked in
  * step and rebuilt element by element.
  */
-function bake(source, target) {
+function bake(source, target, opts = {}) {
   for (const child of source.childNodes) {
     if (child.nodeType === 3) {
       target.appendChild(target.ownerDocument.createTextNode(child.textContent));
@@ -148,6 +249,7 @@ function bake(source, target) {
     // than copied: it cannot be inlined and a dangling reference is worse
     // than an absent one.
     if (child.namespaceURI !== SVG_NS) continue;
+    if (child.getAttribute('data-export-ignore') === 'true') continue;
 
     const copy = target.ownerDocument.createElementNS(SVG_NS, child.nodeName);
     for (const attr of child.attributes) {
@@ -155,10 +257,12 @@ function bake(source, target) {
       // `aria-*` can collide with the host document.
       if (attr.name === 'class' || attr.name === 'style') continue;
       if (attr.name === 'id' || attr.name.startsWith('aria-')) continue;
+      if (attr.name === 'data-export-ignore' || attr.name === 'data-role') continue;
       copy.setAttribute(attr.name, attr.value);
     }
     styleClone(child, copy);
-    bake(child, copy);
+    if (opts.paperLight) applyPaperLight(child, copy);
+    bake(child, copy, opts);
     target.appendChild(copy);
   }
 }
@@ -170,9 +274,10 @@ function bake(source, target) {
  * @param {object} [opts]
  * @param {string} [opts.background]  Surface colour, which computed style
  *                                    cannot report for an SVG element
+ * @param {boolean} [opts.paperLight] When true, force white background and crisp dark ink
  * @returns {string} a complete `<svg>` document
  */
-export function serializeDiagram(svg, { background } = {}) {
+export function serializeDiagram(svg, { background, paperLight = false } = {}) {
   if (!svg) return '';
   const doc = svg.ownerDocument;
   const out = doc.createElementNS(SVG_NS, 'svg');
@@ -186,11 +291,12 @@ export function serializeDiagram(svg, { background } = {}) {
   // add it because the element is created in a document that already has one.
   out.setAttribute('xmlns', SVG_NS);
   out.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-  if (background) {
-    out.setAttribute('style', `background:${background}`);
+  const effectiveBg = paperLight ? '#ffffff' : background;
+  if (effectiveBg) {
+    out.setAttribute('style', `background:${effectiveBg}`);
   }
 
-  bake(svg, out);
+  bake(svg, out, { paperLight });
 
   const markup = new XMLSerializer().serializeToString(out);
   return `<?xml version="1.0" encoding="UTF-8"?>\n${markup}\n`;
@@ -204,15 +310,21 @@ export const JOURNAL_PRESETS = {
   natureDouble: { widthMm: 183, label: 'Nature Double (183 mm)' },
   acsSingle: { widthMm: 84, label: 'ACS Single (84 mm)' },
   acsDouble: { widthMm: 178, label: 'ACS Double (178 mm)' },
+  rscSingle: { widthMm: 83, label: 'RSC Single (83 mm)' },
+  cellSingle: { widthMm: 85, label: 'Cell Single (85 mm)' },
 };
 
 /**
  * Serialise a diagram element with explicit physical journal dimensions (mm)
  * and publication-safe sans-serif font stack.
  */
-export function serializeJournalDiagram(svg, { preset = 'natureSingle', background } = {}) {
-  const base = serializeDiagram(svg, { background });
+export function serializeJournalDiagram(
+  svg,
+  { preset = 'natureSingle', background, paperLight = false } = {},
+) {
+  const base = serializeDiagram(svg, { background, paperLight });
   if (!base) return '';
+  if (preset === 'standard') return base;
   const spec = JOURNAL_PRESETS[preset] ?? JOURNAL_PRESETS.natureSingle;
   const vb = svg.getAttribute('viewBox')?.trim().split(/\s+/).map(Number);
   const ratio = vb && vb.length === 4 && vb[2] > 0 ? vb[3] / vb[2] : 0.6;

@@ -45,9 +45,46 @@ import Card from '../components/Card.jsx';
  * Derived from COLOR_PROPERTIES rather than written out, so adding a property
  * to heat.mjs is the only edit needed to make it selectable.
  */
-const COLOR_BY = ['category', 'block', ...NUMERIC_KEYS];
+const COLOR_BY = ['category', 'block', 'state', ...NUMERIC_KEYS];
 
 const BLOCKS = ['s', 'p', 'd', 'f'];
+
+const STATE_ORDER = ['solid', 'liquid', 'gas', 'unknown'];
+
+const STATE_COLOR = {
+  solid: '#0072B2',
+  liquid: '#009E73',
+  gas: '#D55E00',
+};
+
+const TEMP_PRESETS = [
+  { k: 77, key: 'elements.preset_77' },
+  { k: 298, key: 'elements.preset_298' },
+  { k: 373, key: 'elements.preset_373' },
+  { k: 1500, label: '1500 K' },
+  { k: 3500, label: '3500 K' },
+];
+
+/**
+ * Physical state at temperature `tempK` (Kelvin) from PubChem melt/boil data.
+ * Elements missing required transition points return `'unknown'` rather than
+ * interpolating or fabricating values.
+ */
+function stateAt(props, tempK) {
+  if (!props || (props.melt == null && props.boil == null)) return 'unknown';
+  if (props.boil != null && tempK >= props.boil) return 'gas';
+  if (props.melt != null && tempK < props.melt) return 'solid';
+  if (props.melt != null && props.boil != null && tempK >= props.melt && tempK < props.boil) {
+    return 'liquid';
+  }
+  return 'unknown';
+}
+
+function fmtTempC(tempK) {
+  const c = tempK - 273.15;
+  const abs = Math.abs(c).toFixed(2);
+  return c < 0 ? `−${abs} °C` : `${abs} °C`;
+}
 
 /** How many elements the radar comparison can hold before it stops reading. */
 const MAX_COMPARE = 4;
@@ -76,8 +113,9 @@ function tinted(color) {
 }
 
 export default function ElementsTab({ theme = 'dark' }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [colorBy, setColorBy] = useState('category');
+  const [tempK, setTempK] = useState(298);
   const [selected, setSelected] = useState(() => elementBySymbol('Na'));
   const [query, setQuery] = useState('');
   const [hover, setHover] = useState(null);
@@ -205,11 +243,24 @@ export default function ElementsTab({ theme = 'dark' }) {
     gridRef.current?.querySelector(`[data-symbol="${next.symbol}"]`)?.focus();
   }
 
+  const stateCounts = useMemo(() => {
+    const counts = { solid: 0, liquid: 0, gas: 0, unknown: 0 };
+    for (const el of ELEMENTS) {
+      counts[stateAt(propertiesOf(el.number), tempK)] += 1;
+    }
+    return counts;
+  }, [tempK]);
+
   /** Inline style for one cell: background follows the chosen colouring. */
   function cellStyle(el) {
     const props = propertiesOf(el.number);
     if (colorBy === 'category') return tinted(ELEMENT_CATEGORY_COLOR[categoryOf(el)]);
     if (colorBy === 'block') return tinted(BLOCK_COLOR[blockOf(el)]);
+    if (colorBy === 'state') {
+      const st = stateAt(props, tempK);
+      if (st === 'unknown') return { background: 'transparent', borderColor: 'var(--border)' };
+      return tinted(STATE_COLOR[st]);
+    }
     // Viridis, not a rainbow. A rainbow ramp is not monotonic in lightness, so
     // it draws boundaries where the data is smooth and is unreadable in
     // greyscale; see the note in palette.mjs. Same function the legend uses, so
@@ -220,6 +271,13 @@ export default function ElementsTab({ theme = 'dark' }) {
     if (pos === null) return { background: 'transparent', borderColor: 'var(--border)' };
     return tinted(sequentialColor(pos));
   }
+
+  const stateLabel = (st) => ({
+    solid: t('elements.state_solid'),
+    liquid: t('elements.state_liquid'),
+    gas: t('elements.state_gas'),
+    unknown: t('elements.state_unknown'),
+  })[st];
 
   const dim = (el) => (matched && !matched.has(el.symbol) ? ' is-dim' : '');
 
@@ -236,7 +294,13 @@ export default function ElementsTab({ theme = 'dark' }) {
         <div className="field">
           <label htmlFor="el-color">{t('elements.colorBy')}</label>
           <select id="el-color" value={colorBy} onChange={(e) => setColorBy(e.target.value)}>
-            {COLOR_BY.map((k) => <option key={k} value={k}>{t(`elements.by_${k}`)}</option>)}
+            {COLOR_BY.map((k) => (
+              <option key={k} value={k}>
+                {k === 'state'
+                  ? t('elements.by_state')
+                  : t(`elements.by_${k}`)}
+              </option>
+            ))}
           </select>
         </div>
         <div className="field">
@@ -251,6 +315,69 @@ export default function ElementsTab({ theme = 'dark' }) {
         </div>
       </div>
 
+      {colorBy === 'state' && (
+        <div
+          className="temp-bar temp-slider-bar"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+            padding: '10px 12px',
+            marginBottom: '10px',
+            border: '1px solid var(--border)',
+            borderRadius: 'var(--r-md, 8px)',
+            background: 'var(--surface-2)',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <label
+              htmlFor="el-temp-slider"
+              style={{ fontSize: 'var(--t-xs, 12px)', color: 'var(--text-mid)', fontWeight: 600 }}
+            >
+              {t('elements.tempControl')}
+            </label>
+            <span
+              style={{
+                fontSize: 'var(--t-sm, 13px)',
+                fontVariantNumeric: 'tabular-nums',
+                color: 'var(--text)',
+                fontWeight: 600,
+              }}
+            >
+              {`${tempK} K (${fmtTempC(tempK)})`}
+            </span>
+          </div>
+          <input
+            id="el-temp-slider"
+            type="range"
+            min={0}
+            max={6000}
+            step={1}
+            value={tempK}
+            aria-label={t('elements.tempSliderLabel')}
+            onChange={(e) => setTempK(Number(e.target.value))}
+            style={{ width: '100%', accentColor: 'var(--accent)', cursor: 'pointer' }}
+          />
+          <div className="chip-row">
+            {TEMP_PRESETS.map((p) => {
+              const active = tempK === p.k;
+              return (
+                <button
+                  key={p.k}
+                  type="button"
+                  className="chip"
+                  aria-pressed={active}
+                  onClick={() => setTempK(p.k)}
+                  style={active ? { borderColor: 'var(--accent)', color: 'var(--text)', background: 'var(--surface-3)' } : undefined}
+                >
+                  {p.key ? t(p.key) : p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* The key. Without it the colouring is decorative: a reader can see that
           the table is shaded but not what any shade means. */}
       <div className="legend" aria-hidden="true">
@@ -264,6 +391,17 @@ export default function ElementsTab({ theme = 'dark' }) {
           <span className="legend-item" key={b}>
             <span className="legend-sw" style={{ background: BLOCK_COLOR[b] }} />
             {t(`elements.block_${b}`)}
+          </span>
+        ))}
+        {colorBy === 'state' && STATE_ORDER.map((st) => (
+          <span className="legend-item" key={st}>
+            <span
+              className="legend-sw"
+              style={st === 'unknown'
+                ? { background: 'transparent', border: '1px solid var(--border-strong)' }
+                : { background: STATE_COLOR[st] }}
+            />
+            {`${stateLabel(st)} (${stateCounts[st]})`}
           </span>
         ))}
         {NUMERIC_KEYS.includes(colorBy) && (() => {
@@ -425,6 +563,8 @@ export default function ElementsTab({ theme = 'dark' }) {
       {hover && (() => {
         const { el, rect } = hover;
         const above = rect.top > 120;
+        const hProps = propertiesOf(el.number);
+        const hState = colorBy === 'state' ? stateAt(hProps, tempK) : null;
         return (
           <div
             className="eltip"
@@ -438,7 +578,15 @@ export default function ElementsTab({ theme = 'dark' }) {
             <span className="eltip-row">
               {t('elements.mass')} {fmt(el.mass, 4)} g/mol
             </span>
-            <span className="eltip-row">{t(`elements.cat_${categoryOf(el)}`)}</span>
+            {hState ? (
+              <span className="eltip-row">
+                {`${stateLabel(hState)} @ ${tempK} K`}
+                {hProps?.melt != null ? ` · mp ${fmt(hProps.melt, 4)} K` : ''}
+                {hProps?.boil != null ? ` · bp ${fmt(hProps.boil, 4)} K` : ''}
+              </span>
+            ) : (
+              <span className="eltip-row">{t(`elements.cat_${categoryOf(el)}`)}</span>
+            )}
           </div>
         );
       })()}

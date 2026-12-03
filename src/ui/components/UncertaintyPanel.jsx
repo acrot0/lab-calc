@@ -50,6 +50,32 @@ export function UncertaintyPanel({
     readabilityG, setReadabilityG, linearityG, setLinearityG,
   } = state;
 
+  const shares = (() => {
+    if (!budget) return [];
+    const items = [];
+    for (const child of React.Children.toArray(children)) {
+      const p = child?.props;
+      if (p && Number.isFinite(p.value) && p.value !== 0 && Number.isFinite(p.unc) && p.unc > 0 && p.label) {
+        items.push({ label: p.label, rel2: (p.unc / p.value) ** 2 });
+      }
+    }
+    if (budget.flask && Number.isFinite(budget.flask.value) && budget.flask.value !== 0 && budget.flask.unc > 0) {
+      items.push({ label: t('unc.uncFlask'), rel2: (budget.flask.unc / budget.flask.value) ** 2 });
+    }
+    if (budget.pipette && Number.isFinite(budget.pipette.value) && budget.pipette.value !== 0 && budget.pipette.unc > 0) {
+      items.push({
+        label: budget.pipetteLabel ?? t('unc.uncPipette'),
+        rel2: (budget.pipette.unc / budget.pipette.value) ** 2,
+      });
+    }
+    const total = items.reduce((sum, item) => sum + item.rel2, 0);
+    if (!(total > 0)) return [];
+    return items.map((item) => ({
+      label: item.label,
+      pct: (item.rel2 / total) * 100,
+    }));
+  })();
+
   return (
     <div className="unc-panel">
       <button type="button" className="link-btn unc-toggle" aria-expanded={open} onClick={onToggle}>
@@ -113,6 +139,28 @@ export function UncertaintyPanel({
                 */}
                 <strong>{fmtSci(budget.relative * 100, 3)}%</strong>
               </div>
+              {shares.length > 0 && (
+                <div className="uncertainty-bar" role="img" aria-label={t('unc.uncShareTitle')}>
+                  <div className="uncertainty-bar-track">
+                    {shares.map((s, idx) => (
+                      <span
+                        key={s.label}
+                        className={`uncertainty-bar-seg is-seg-${idx % 4}`}
+                        style={{ width: `${s.pct.toFixed(1)}%` }}
+                        title={`${s.label}: ${s.pct.toFixed(1)}%`}
+                      />
+                    ))}
+                  </div>
+                  <div className="uncertainty-bar-legend">
+                    {shares.map((s, idx) => (
+                      <span key={s.label} className="uncertainty-bar-key">
+                        <span className={`uncertainty-bar-dot is-seg-${idx % 4}`} aria-hidden="true" />
+                        <span>{s.label} {s.pct >= 0.5 ? `${Math.round(s.pct)}%` : '<1%'}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               <dl className="unc-contrib">
                 {/* The tab supplies its own rows: which instruments appear, and
                     in what order, is what differs between a weighing and a

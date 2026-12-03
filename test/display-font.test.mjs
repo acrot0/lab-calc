@@ -73,8 +73,10 @@ describe('display font', () => {
     expect(mainJsx).not.toContain('instrument-serif');
   });
 
-  it('should keep the numeric face tabular, which is why it is separate', () => {
-    const stack = /--font-num:\s*([^;]+);/.exec(css)[1];
-    expect(stack).toContain('JetBrains Mono');
+  it('should keep the numeric face tabular and monospace in code surfaces', () => {
+    const numStack = /--font-num:\s*([^;]+);/.exec(css)[1];
+    const codeStack = /--font-code:\s*([^;]+);/.exec(css)[1];
+    expect(numStack).toContain('Geist');
+    expect(codeStack).toContain('JetBrains Mono');
   });
 });

@@ -348,11 +348,31 @@ export function Result({ value, unit, note, rows, worked, workedLabel, unc, titl
    * is already rendered as its own span below. Taking `unc.text` instead
    * printed it twice.
    */
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef(null);
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
+
   const headline = unc?.value ?? value;
   const shown = useNumberReveal(headline ?? '', [String(headline ?? '')]);
 
   if (value === null || value === undefined) return null;
   const stamp = `${headline}|${rows?.map(([k, v]) => `${k}${v}`).join(',') ?? ''}`;
+
+  async function handleCopy() {
+    const text = unit ? `${headline} ${unit}` : String(headline);
+    try {
+      await navigator?.clipboard?.writeText?.(text);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts; still surface feedback.
+    }
+    setCopied(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
+  }
+
   return (
     <div className="result" role="status" aria-live="polite">
       <div className="result-body" key={stamp}>
@@ -370,6 +390,17 @@ export function Result({ value, unit, note, rows, worked, workedLabel, unc, titl
           <span aria-hidden="true">{shown}</span>
           <span className="sr-only">{headline}</span>
           {unit && <span className="unit">{unit}</span>}
+          <button
+            type="button"
+            className={`copy-result-btn${copied ? ' is-copied' : ''}`}
+            onClick={handleCopy}
+            aria-label={copied ? t('common.copied') : t('common.copyResult')}
+            title={copied ? t('common.copied') : t('common.copyResult')}
+          >
+            {copied
+              ? <Icons.check size={ICON_SIZE.inline} aria-hidden="true" />
+              : <Icons.copy size={ICON_SIZE.inline} aria-hidden="true" />}
+          </button>
         </div>
         {/*
           The uncertainty, when the tab computed one.

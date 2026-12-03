@@ -158,6 +158,7 @@ describe('one route, not five', () => {
       'src/ui/export.mjs',
       'src/ui/components/CustomisePanel.jsx',
       'src/ui/components/Diagram.jsx',
+      'src/ui/components/DiagramToolbar.jsx',
       'src/ui/components/Fields.jsx',
     ];
     const offending = files.filter((f) => readFileSync(f, 'utf8').includes('URL.createObjectURL'));
@@ -168,7 +169,7 @@ describe('one route, not five', () => {
     const files = [
       'src/ui/export.mjs',
       'src/ui/components/CustomisePanel.jsx',
-      'src/ui/components/Diagram.jsx',
+      'src/ui/components/DiagramToolbar.jsx',
       'src/ui/components/Fields.jsx',
     ];
     const missing = files.filter((f) => !readFileSync(f, 'utf8').includes("save-file.mjs"));

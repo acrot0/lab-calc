@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { stockFromSolid, molarMass, molarMassBreakdown } from '../../calc/solution.mjs';
 import { TextField, NumField, Result, Err } from '../components/Fields.jsx';
 import { UncertaintyPanel, Contribution } from '../components/UncertaintyPanel.jsx';
@@ -12,6 +12,7 @@ import Card from '../components/Card.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import TabEmpty from '../components/TabEmpty.jsx';
 import { ArtBalance } from '../components/Illustrations.jsx';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /**
  * The uncertainty budget for a "weigh out a solid" calculation.
@@ -77,8 +78,10 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
   const [formula, setFormula] = useState(restored?.formula ?? 'NaCl');
   const [molarity, setMolarity] = useState(restored?.molarity != null ? String(restored.molarity) : '0.5');
   const [volume, setVolume] = useState(restored?.volumeMl != null ? String(restored.volumeMl) : '500');
-  const [out, setOut] = useState(null);
-  const [err, setErr] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
 
   /*
    * The instrument panel is collapsed by default and its values are the ones
@@ -103,6 +106,15 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
     }
   }, [formula, t]);
   const M = parsed.mass;
+
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    if (!formula.trim() || !String(molarity).trim() || !String(volume).trim()) return null;
+    const inputs = { formula, molarity: n(molarity), volumeMl: n(volume) };
+    return { inputs, outputs: stockFromSolid(inputs) };
+  }, [formula, molarity, volume]);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError && M ? errorMessage(liveError, t) : null);
 
   // The derivation, rebuilt whenever the formula or the inputs change. Kept
   // next to the result rather than in the calc layer, because what counts as
@@ -187,14 +199,46 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
     }
   }, [formula, molarity, volume, flaskMl, flaskGrade, tempC, readabilityG, linearityG]);
 
-  useEffect(() => { setOut(null); setErr(null); }, [formula, molarity, volume]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => { setSubmittedErr(null); }, [formula, molarity, volume]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify(liveResult.inputs);
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'stockFromSolid',
+      inputs: liveResult.inputs,
+      outputs: liveResult.outputs,
+      summary: recordSummary({ kind: 'stockFromSolid', inputs: liveResult.inputs, outputs: liveResult.outputs }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   function run() {
     try {
       const inputs = { formula, molarity: n(molarity), volumeMl: n(volume) };
       const r = stockFromSolid(inputs);
-      setOut(r);
-      setErr(null);
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify(inputs);
       onRecord({
         kind: 'stockFromSolid',
         inputs,
@@ -202,8 +246,7 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
         summary: recordSummary({ kind: 'stockFromSolid', inputs, outputs: r }, t),
       });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 

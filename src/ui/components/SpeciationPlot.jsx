@@ -4,6 +4,13 @@ import { chartColors } from '../chart-colors.mjs';
 import { useChartDraw, visibleCount, sizeCanvas } from '../chart-animate.mjs';
 import { fmt } from '../format.mjs';
 import { niceTicks } from './chart-axis.mjs';
+import DiagramToolbar from './DiagramToolbar.jsx';
+import {
+  HIDDEN_SVG_STYLE,
+  drawCrosshairOverlay,
+  pointerToCanvas,
+  bracketSeries,
+} from './DiagramToolbar.jsx';
 
 /**
  * The distribution of an acid over its protonation states.
@@ -32,36 +39,45 @@ export default function SpeciationPlot({
 }) {
   const { t } = useI18n();
   const ref = useRef(null);
+  const overlayRef = useRef(null);
+  const svgRef = useRef(null);
   const c = useMemo(() => chartColors(theme), [theme]);
+
+  const geom = useMemo(() => {
+    if (!curve?.points?.length) return null;
+    const pad = { l: 48, r: 14, t: 16, b: 50 };
+    const pw = width - pad.l - pad.r;
+    const ph = height - pad.t - pad.b;
+    const { points, phMin, phMax, pKas } = curve;
+    const xTicks = niceTicks(phMax, 5).filter((v) => v >= phMin);
+    const yTicks = [0, 0.25, 0.5, 0.75, 1];
+    const X = (v) => pad.l + ((v - phMin) / (phMax - phMin)) * pw;
+    const Y = (f) => pad.t + ph - f * ph;
+    return { pad, pw, ph, points, phMin, phMax, pKas, xTicks, yTicks, X, Y };
+  }, [curve, width, height]);
 
   useChartDraw((progress) => {
     const canvas = ref.current;
-    if (!canvas || !curve?.points?.length) return;
+    if (!canvas || !geom) return;
 
     const ctx = sizeCanvas(canvas, width, height);
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
 
-    const pad = { l: 46, r: 14, t: 14, b: 38 };
-    const pw = width - pad.l - pad.r;
-    const ph = height - pad.t - pad.b;
-
-    const { points, phMin, phMax, pKas } = curve;
-    const X = (v) => pad.l + ((v - phMin) / (phMax - phMin)) * pw;
-    const Y = (f) => pad.t + ph - f * ph;
+    const { pad, pw, ph, points, phMin, phMax, pKas, xTicks, yTicks, X, Y } = geom;
 
     // --- grid ---------------------------------------------------------------
     ctx.strokeStyle = c.grid;
     ctx.lineWidth = 1;
     ctx.font = '11px ui-monospace, monospace';
 
-    for (const v of niceTicks(phMax, 5).filter((v) => v >= phMin)) {
+    for (const v of xTicks) {
       ctx.beginPath();
       ctx.moveTo(X(v), pad.t);
       ctx.lineTo(X(v), pad.t + ph);
       ctx.stroke();
     }
-    for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+    for (const f of yTicks) {
       ctx.beginPath();
       ctx.moveTo(pad.l, Y(f));
       ctx.lineTo(pad.l + pw, Y(f));
@@ -83,7 +99,7 @@ export default function SpeciationPlot({
     ctx.fillStyle = c.label;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (const v of niceTicks(phMax, 5).filter((v) => v >= phMin)) {
+    for (const v of xTicks) {
       ctx.fillText(fmt(v, 3), X(v), pad.t + ph + 6);
     }
 
@@ -155,22 +171,115 @@ export default function SpeciationPlot({
     ctx.textBaseline = 'top';
     ctx.fillText(t('ph.axisFraction'), 0, 0);
     ctx.restore();
-  }, [curve, currentPh, width, height, c, t]);
+  }, [geom, curve, currentPh, width, height, c, t]);
 
-  if (!curve?.points?.length) return null;
+  function handlePointerMove(e) {
+    if (!geom) return;
+    const pt = pointerToCanvas(e, ref.current, width, height);
+    if (!pt) return;
+    const { pad, pw, ph, points, phMin, phMax, X, Y } = geom;
+    if (pt.px < pad.l || pt.px > pad.l + pw || pt.py < pad.t || pt.py > pad.t + ph) {
+      drawCrosshairOverlay(overlayRef.current, { width, height });
+      return;
+    }
+    const targetPh = phMin + ((pt.px - pad.l) / pw) * (phMax - phMin);
+    const br = bracketSeries(points, 'ph', targetPh);
+    if (!br) return;
+    const p0 = points[br.lo];
+    const p1 = points[br.hi];
+    const phVal = p0.ph + (p1.ph - p0.ph) * br.t;
+    const count = curve.species.length;
+    const dots = [];
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let s = 0; s < count; s++) {
+      const f0 = p0.fractions[s] ?? 0;
+      const f1 = p1.fractions[s] ?? 0;
+      const frac = f0 + (f1 - f0) * br.t;
+      const sy = Y(frac);
+      dots.push({ x: X(phVal), y: sy, color: speciesInk(c, s, count), frac });
+      const d = Math.abs(sy - pt.py);
+      if (d < bestDist) { bestDist = d; bestIdx = s; }
+    }
+    const best = dots[bestIdx];
+    const label = `pH ${fmt(phVal, 2)} · ${curve.species[bestIdx]} ${fmt(best.frac * 100, 3)}%`;
+    drawCrosshairOverlay(overlayRef.current, {
+      width, height, pad, px: X(phVal), py: best.y, dots, label, colors: c,
+    });
+  }
+
+  function handlePointerLeave() {
+    drawCrosshairOverlay(overlayRef.current, { width, height });
+  }
+
+  if (!geom) return null;
+
+  const { pad, pw, ph, points, phMin, phMax, pKas, xTicks, yTicks, X, Y } = geom;
+  const count = curve.species.length;
 
   return (
     <figure className="chart-figure">
-      <canvas
-        ref={ref}
-        className="curve-canvas"
-        role="img"
-        aria-label={t('ph.speciationLabel', {
-          species: curve.species.join(' / '),
-          lo: fmt(curve.phMin, 2),
-          hi: fmt(curve.phMax, 2),
+      <div style={{ position: 'relative', width: '100%', maxWidth: width, margin: '0 auto' }}>
+        <canvas
+          ref={ref}
+          className="curve-canvas"
+          style={{ display: 'block', width: '100%', height: 'auto', margin: 0 }}
+          role="img"
+          aria-label={t('ph.speciationLabel', {
+            species: curve.species.join(' / '),
+            lo: fmt(curve.phMin, 2),
+            hi: fmt(curve.phMax, 2),
+          })}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
+        />
+        <canvas
+          ref={overlayRef}
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none',
+            border: '1px solid transparent',
+            borderRadius: 'var(--r-md)',
+          }}
+        />
+      </div>
+      <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" style={HIDDEN_SVG_STYLE}>
+        {xTicks.map((v) => (
+          <line key={`xg${v}`} data-role="grid" x1={X(v)} y1={pad.t} x2={X(v)} y2={pad.t + ph} stroke={c.grid} strokeWidth="1" />
+        ))}
+        {yTicks.map((f) => (
+          <g key={`yg${f}`}>
+            <line data-role="grid" x1={pad.l} y1={Y(f)} x2={pad.l + pw} y2={Y(f)} stroke={c.grid} strokeWidth="1" />
+            <text x={pad.l - 6} y={Y(f) + 3.5} textAnchor="end" fontSize="11" fontFamily="monospace" fill={c.label}>{fmt(f, 3)}</text>
+          </g>
+        ))}
+        <line x1={pad.l} y1={pad.t} x2={pad.l} y2={pad.t + ph} stroke={c.axis} strokeWidth="1" />
+        <line x1={pad.l} y1={pad.t + ph} x2={pad.l + pw} y2={pad.t + ph} stroke={c.axis} strokeWidth="1" />
+        {xTicks.map((v) => (
+          <text key={`xt${v}`} x={X(v)} y={pad.t + ph + 16} textAnchor="middle" fontSize="11" fontFamily="monospace" fill={c.label}>{fmt(v, 3)}</text>
+        ))}
+        {pKas.filter((k) => k >= phMin && k <= phMax).map((pKa) => (
+          <line key={`pka${pKa}`} x1={X(pKa)} y1={pad.t} x2={X(pKa)} y2={pad.t + ph} stroke={c.eq} strokeWidth="1" strokeDasharray="4,4" />
+        ))}
+        {Array.from({ length: count }, (_, s) => {
+          const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${X(p.ph).toFixed(2)},${Y(p.fractions[s] ?? 0).toFixed(2)}`).join(' ');
+          return <path key={`sp${s}`} d={d} fill="none" stroke={speciesInk(c, s, count)} strokeWidth="2" />;
         })}
-      />
+        {currentPh != null && currentPh >= phMin && currentPh <= phMax && (
+          <g>
+            <line x1={X(currentPh)} y1={pad.t} x2={X(currentPh)} y2={pad.t + ph} stroke={c.point} strokeWidth="2" />
+            <text x={X(currentPh) + 4} y={pad.t + 12} fontSize="11" fontFamily="sans-serif" fill={c.label}>{`pH ${fmt(currentPh, 2)}`}</text>
+          </g>
+        )}
+        <text x={pad.l + pw / 2} y={height - 6} textAnchor="middle" fontSize="11" fontFamily="sans-serif" fill={c.label}>pH</text>
+        <text x={14} y={pad.t + ph / 2} textAnchor="middle" fontSize="11" fontFamily="sans-serif" fill={c.label} transform={`rotate(-90 14 ${pad.t + ph / 2})`}>
+          {t('ph.axisFraction')}
+        </text>
+      </svg>
       {/* The legend is markup rather than canvas text: it stays readable at any
           zoom and is reachable by a screen reader, neither of which a label
           painted into the bitmap is. */}
@@ -186,6 +295,12 @@ export default function SpeciationPlot({
         ))}
       </ul>
       <figcaption>{t('ph.speciationCaption')}</figcaption>
+      <DiagramToolbar
+        svgRef={svgRef}
+        filenameBase="speciation"
+        title={t('ph.speciationCaption')}
+        theme={theme}
+      />
     </figure>
   );
 }

@@ -160,7 +160,34 @@ export const PALETTES = {
   },
 
   light: {
-    label: { zh: '浅色', en: 'Light' },
+    label: { zh: '实验纸本', en: 'Lab Paper' },
+    scheme: 'light',
+    tokens: {
+      bg: '#f7f5f0',
+      bgGrad: 'radial-gradient(1200px 600px at 15% -10%, rgba(15, 118, 110, 0.08) 0%, transparent 60%)',
+      surface: '#ffffff',
+      surface2: '#f1eee7',
+      surface3: '#e7e3d9',
+      border: '#dfd9cd',
+      borderStrong: '#c5bdb0',
+      text: '#1c1f24',
+      textMid: '#434852',
+      textDim: '#575c66',
+      accent: '#0f766e',
+      accentHover: '#0d5f59',
+      accentInk: '#ffffff',
+      ok: '#127a52',
+      warn: '#a16207',
+      warnInk: '#784800',
+      err: '#c42b2b',
+      errInk: '#991b1b',
+      gridLine: 'rgba(28, 31, 36, 0.08)',
+      shadow: 'light',
+    },
+  },
+
+  classic: {
+    label: { zh: '经典蓝白', en: 'Classic Blue' },
     scheme: 'light',
     tokens: {
       bg: '#f6f7fa',

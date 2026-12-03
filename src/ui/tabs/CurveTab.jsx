@@ -13,6 +13,13 @@ import Card from '../components/Card.jsx';
 import { chartColors } from '../chart-colors.mjs';
 import { productUncertainty } from '../../calc/uncertainty.mjs';
 import { glasswareUncertainty } from '../../calc/instruments.mjs';
+import DiagramToolbar from '../components/DiagramToolbar.jsx';
+import {
+  HIDDEN_SVG_STYLE,
+  bracketSeries,
+  drawCrosshairOverlay,
+  pointerToCanvas,
+} from '../components/DiagramToolbar.jsx';
 
 /** Parse "2.15, 7.20, 12.35" into numbers. Returns null on anything unusable. */
 function parsePkaList(text) {
@@ -53,66 +60,74 @@ function parseRows(text) {
  */
 
 /**
- * Draw the curve on a canvas. SVG would need ~160 nodes and per-point
- * interaction this chart never uses; a canvas is cheaper and simpler.
+ * Draw the titration curve on a canvas with a synced vector SVG for journal export
+ * and an overlay canvas for zero-jank pointer crosshair readouts.
  */
 function CurveChart({ points, eqVolumes, width = 560, height = 280, theme = 'dark' }) {
   const { t } = useI18n();
   const ref = useRef(null);
+  const overlayRef = useRef(null);
+  const svgRef = useRef(null);
   // Memoised: a fresh object each render would re-run the draw effect on every
   // parent render, redrawing an unchanged chart.
   const palette = useMemo(() => chartColors(theme), [theme]);
 
+  const geom = useMemo(() => {
+    if (!points?.length) return null;
+    const pad = { l: 48, r: 16, t: 16, b: 50 };
+    const plotW = width - pad.l - pad.r;
+    const plotH = height - pad.t - pad.b;
+    const maxV = Math.max(...points.map((p) => p.volumeMl), 1e-6);
+    const x = (v) => pad.l + (v / maxV) * plotW;
+    const y = (ph) => pad.t + plotH - (Math.min(Math.max(ph, 0), 14) / 14) * plotH;
+    const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => maxV * f);
+    const yTicks = [0, 2, 4, 6, 8, 10, 12, 14];
+    return { pad, plotW, plotH, maxV, x, y, xTicks, yTicks };
+  }, [points, width, height]);
+
   useChartDraw((progress) => {
     const canvas = ref.current;
-    if (!canvas || points.length === 0) return;
+    if (!canvas || !geom) return;
 
     const ctx = sizeCanvas(canvas, width, height);
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
 
-    const pad = { l: 46, r: 16, t: 16, b: 34 };
-    const plotW = width - pad.l - pad.r;
-    const plotH = height - pad.t - pad.b;
-
-    const maxV = Math.max(...points.map((p) => p.volumeMl));
-    const x = (v) => pad.l + (v / maxV) * plotW;
-    const y = (ph) => pad.t + plotH - (Math.min(Math.max(ph, 0), 14) / 14) * plotH;
+    const { pad, plotW, plotH, maxV, x, y, xTicks, yTicks } = geom;
 
     ctx.strokeStyle = palette.grid;
     ctx.fillStyle = palette.label;
-    ctx.font = '11px Inter, system-ui, sans-serif';
+    ctx.font = '11px ui-monospace, monospace';
     ctx.lineWidth = 1;
-    for (let ph = 0; ph <= 14; ph += 2) {
+    for (const ph of yTicks) {
       ctx.beginPath();
       ctx.moveTo(pad.l, y(ph));
-      ctx.lineTo(width - pad.r, y(ph));
+      ctx.lineTo(pad.l + plotW, y(ph));
       ctx.stroke();
       ctx.textAlign = 'right';
-      ctx.fillText(String(ph), pad.l - 8, y(ph) + 4);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(ph), pad.l - 8, y(ph));
     }
 
     ctx.textAlign = 'center';
-    for (let i = 0; i <= 4; i++) {
-      const v = (maxV * i) / 4;
+    ctx.textBaseline = 'top';
+    for (const v of xTicks) {
       ctx.beginPath();
       ctx.moveTo(x(v), pad.t);
       ctx.lineTo(x(v), pad.t + plotH);
       ctx.stroke();
-      ctx.fillText(v.toFixed(1), x(v), height - 12);
+      ctx.fillText(v.toFixed(1), x(v), pad.t + plotH + 6);
     }
+
+    ctx.strokeStyle = palette.axis;
+    ctx.beginPath();
+    ctx.moveTo(pad.l, pad.t);
+    ctx.lineTo(pad.l, pad.t + plotH);
+    ctx.lineTo(pad.l + plotW, pad.t + plotH);
+    ctx.stroke();
 
     /*
      * The buffering region, shaded.
-     *
-     * Halfway to the first equivalence point the acid is half-deprotonated, so
-     * [A-] = [HA] and the Henderson-Hasselbalch log term is zero: pH = pKa
-     * there. Around that point the curve is at its flattest, which is what
-     * "buffering" means and is the single most examinable feature of the shape.
-     * Shading it shows where the flat part is instead of leaving the reader to
-     * guess from the curve's slope.
-     *
-     * The band is drawn before the curve so the curve stays on top of it.
      */
     const firstEq = eqVolumes[0];
     if (Number.isFinite(firstEq) && firstEq > 0) {
@@ -121,19 +136,9 @@ function CurveChart({ points, eqVolumes, width = 560, height = 280, theme = 'dar
       ctx.fillRect(x(half * 0.5), pad.t, x(half * 1.5) - x(half * 0.5), plotH);
     }
 
-    /*
-     * The curve sweeps in, and the markers wait for it.
-     *
-     * Every dashed line here names a volume the reader is meant to read off the
-     * curve — the equivalence points and the half-equivalence point where
-     * pH = pKa. Drawing them before the curve arrives puts the answers on the
-     * axis first, which is the one thing a titration curve is for.
-     */
     const sweepV = maxV * Math.min(1, Math.max(0, progress));
     const reached = (v) => v <= sweepV;
 
-    // One dashed marker per equivalence point — a polyprotic acid has several,
-    // and drawing only the first would misrepresent the curve.
     ctx.strokeStyle = palette.eq;
     ctx.setLineDash([4, 4]);
     for (const v of eqVolumes) {
@@ -144,8 +149,6 @@ function CurveChart({ points, eqVolumes, width = 560, height = 280, theme = 'dar
       ctx.stroke();
     }
 
-    // The half-equivalence point, where pH = pKa. Labelled because the
-    // coincidence is the reason the point is worth marking.
     if (Number.isFinite(firstEq) && firstEq > 0 && reached(firstEq / 2)) {
       const half = firstEq / 2;
       ctx.beginPath();
@@ -167,13 +170,172 @@ function CurveChart({ points, eqVolumes, width = 560, height = 280, theme = 'dar
     ctx.stroke();
 
     ctx.fillStyle = palette.label;
+    ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(t('curve.axisX'), pad.l + plotW / 2, height - 1);
-  }, [points, eqVolumes, width, height, t, palette]);
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(t('curve.axisX'), pad.l + plotW / 2, height - 4);
+    ctx.save();
+    ctx.translate(12, pad.t + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textBaseline = 'top';
+    ctx.fillText(t('curve.axisY'), 0, 0);
+    ctx.restore();
+  }, [geom, points, eqVolumes, width, height, t, palette]);
 
-  const eq = eqVolumes[0] ?? 0;
-  return <canvas ref={ref} className="curve-canvas" role="img"
-    aria-label={t('curve.chartLabel', { volume: fmt(eq, 1), ph: fmt(points[0]?.ph ?? 0, 2) })} />;
+  function handlePointerMove(e) {
+    if (!geom) return;
+    const pt = pointerToCanvas(e, ref.current, width, height);
+    if (!pt) return;
+    const { pad, plotW, plotH, maxV, x, y } = geom;
+    if (pt.px < pad.l || pt.px > pad.l + plotW || pt.py < pad.t || pt.py > pad.t + plotH) {
+      drawCrosshairOverlay(overlayRef.current, { width, height });
+      return;
+    }
+
+    let vVal = ((pt.px - pad.l) / plotW) * maxV;
+    let snapped = false;
+    const firstEq = eqVolumes[0];
+    const anchors = [
+      ...eqVolumes.filter((v) => Number.isFinite(v) && v >= 0 && v <= maxV),
+      ...(Number.isFinite(firstEq) && firstEq > 0 ? [firstEq / 2] : []),
+    ];
+    for (const av of anchors) {
+      if (Math.abs(x(av) - pt.px) <= 10) {
+        vVal = av;
+        snapped = true;
+        break;
+      }
+    }
+
+    const br = bracketSeries(points, 'volumeMl', vVal);
+    if (!br) return;
+    const phVal = points[br.lo].ph + (points[br.hi].ph - points[br.lo].ph) * br.t;
+    const cx = x(vVal);
+    const cy = y(phVal);
+
+    drawCrosshairOverlay(overlayRef.current, {
+      width,
+      height,
+      pad,
+      px: cx,
+      py: cy,
+      dots: [{ x: cx, y: cy, color: snapped ? palette.eq : palette.curve }],
+      label: `V ${fmt(vVal, 2)} mL · pH ${fmt(phVal, 2)}`,
+      colors: palette,
+    });
+  }
+
+  function handlePointerLeave() {
+    drawCrosshairOverlay(overlayRef.current, { width, height });
+  }
+
+  if (!geom) return null;
+
+  const { pad, plotW, plotH, maxV, x, y, xTicks, yTicks } = geom;
+  const firstEq = eqVolumes[0];
+  const eq = firstEq ?? 0;
+  const curveD = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.volumeMl).toFixed(2)},${y(p.ph).toFixed(2)}`)
+    .join(' ');
+
+  return (
+    <figure className="chart-figure">
+      <div style={{ position: 'relative', width: '100%', maxWidth: width, margin: '0 auto' }}>
+        <canvas
+          ref={ref}
+          className="curve-canvas"
+          style={{ display: 'block', width: '100%', height: 'auto', margin: 0 }}
+          role="img"
+          aria-label={t('curve.chartLabel', { volume: fmt(eq, 1), ph: fmt(points[0]?.ph ?? 0, 2) })}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
+        />
+        <canvas
+          ref={overlayRef}
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none',
+            border: '1px solid transparent',
+            borderRadius: 'var(--r-md)',
+          }}
+        />
+      </div>
+      <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" style={HIDDEN_SVG_STYLE}>
+        {yTicks.map((ph) => (
+          <g key={`yg${ph}`}>
+            <line data-role="grid" x1={pad.l} y1={y(ph)} x2={pad.l + plotW} y2={y(ph)} stroke={palette.grid} strokeWidth="1" />
+            <text x={pad.l - 8} y={y(ph) + 3.5} textAnchor="end" fontSize="11" fontFamily="monospace" fill={palette.label}>{ph}</text>
+          </g>
+        ))}
+        {xTicks.map((v) => (
+          <g key={`xg${v}`}>
+            <line data-role="grid" x1={x(v)} y1={pad.t} x2={x(v)} y2={pad.t + plotH} stroke={palette.grid} strokeWidth="1" />
+            <text x={x(v)} y={pad.t + plotH + 16} textAnchor="middle" fontSize="11" fontFamily="monospace" fill={palette.label}>{v.toFixed(1)}</text>
+          </g>
+        ))}
+        <line x1={pad.l} y1={pad.t} x2={pad.l} y2={pad.t + plotH} stroke={palette.axis} strokeWidth="1" />
+        <line x1={pad.l} y1={pad.t + plotH} x2={pad.l + plotW} y2={pad.t + plotH} stroke={palette.axis} strokeWidth="1" />
+        {Number.isFinite(firstEq) && firstEq > 0 && (
+          <rect
+            x={x(firstEq * 0.25)}
+            y={pad.t}
+            width={Math.max(0, x(firstEq * 0.75) - x(firstEq * 0.25))}
+            height={plotH}
+            fill={palette.band}
+          />
+        )}
+        {eqVolumes.filter((v) => v <= maxV).map((v) => (
+          <line
+            key={`eq${v}`}
+            x1={x(v)}
+            y1={pad.t}
+            x2={x(v)}
+            y2={pad.t + plotH}
+            stroke={palette.eq}
+            strokeWidth="1"
+            strokeDasharray="4,4"
+          />
+        ))}
+        {Number.isFinite(firstEq) && firstEq > 0 && firstEq / 2 <= maxV && (
+          <line
+            x1={x(firstEq / 2)}
+            y1={pad.t}
+            x2={x(firstEq / 2)}
+            y2={pad.t + plotH}
+            stroke={palette.eq}
+            strokeWidth="1"
+            strokeDasharray="4,4"
+          />
+        )}
+        <path d={curveD} fill="none" stroke={palette.curve} strokeWidth="2" />
+        <text x={pad.l + plotW / 2} y={height - 6} textAnchor="middle" fontSize="11" fontFamily="sans-serif" fill={palette.label}>
+          {t('curve.axisX')}
+        </text>
+        <text
+          x={14}
+          y={pad.t + plotH / 2}
+          textAnchor="middle"
+          fontSize="11"
+          fontFamily="sans-serif"
+          fill={palette.label}
+          transform={`rotate(-90 14 ${pad.t + plotH / 2})`}
+        >
+          {t('curve.axisY')}
+        </text>
+      </svg>
+      <figcaption>{t('curve.caption')}</figcaption>
+      <DiagramToolbar
+        svgRef={svgRef}
+        filenameBase="titration-curve"
+        title={t('curve.title')}
+        theme={theme}
+      />
+    </figure>
+  );
 }
 
 const ACID_TYPES = ['weakAcid', 'strongAcid', 'polyprotic'];

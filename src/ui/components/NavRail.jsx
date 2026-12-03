@@ -3,6 +3,7 @@ import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { useNavOrder } from '../NavOrderContext.jsx';
 import { resolveTabs } from '../nav-order.mjs';
+import { NAV_GROUPS, groupOf } from '../nav-groups.mjs';
 
 /**
  * The desktop navigation rail.
@@ -43,6 +44,33 @@ export default function NavRail({ tabs, current, onSelect, onEditNav }) {
    * shows every tab, so it takes `all` rather than the bar/more split.
    */
   const { all: ordered } = resolveTabs(tabs, order);
+  const byId = new Map(ordered.map((tab) => [tab.id, tab]));
+  const isDefaultOrder = ordered.map((x) => x.id).join(',') === tabs.map((x) => x.id).join(',');
+
+  function renderItem({ id, icon: Icon }) {
+    const grp = groupOf(id);
+    return (
+      <button
+        key={id}
+        type="button"
+        className="rail-item"
+        data-group={grp.id}
+        aria-current={current === id ? 'page' : undefined}
+        onClick={() => onSelect(id)}
+        title={t(`tabs.${id}`)}
+      >
+        <span className="rail-icon" aria-hidden="true">
+          <Icon size={ICON_SIZE.display} />
+        </span>
+        <span className="rail-label">{t(`tabs.${id}`)}</span>
+        <span
+          className="nav-group-dot"
+          style={{ background: `var(${grp.varName})` }}
+          aria-hidden="true"
+        />
+      </button>
+    );
+  }
 
   return (
     <nav className={`rail${open ? ' is-open' : ''}`} aria-label={t('app.navRailLabel')}>
@@ -72,21 +100,32 @@ export default function NavRail({ tabs, current, onSelect, onEditNav }) {
       </button>
 
       <div className="rail-inner">
-        {ordered.map(({ id, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className="rail-item"
-            aria-current={current === id ? 'page' : undefined}
-            onClick={() => onSelect(id)}
-            title={t(`tabs.${id}`)}
-          >
-            <span className="rail-icon" aria-hidden="true">
-              <Icon size={ICON_SIZE.display} />
-            </span>
-            <span className="rail-label">{t(`tabs.${id}`)}</span>
-          </button>
-        ))}
+        {isDefaultOrder ? (
+          <>
+            {byId.has('dashboard') && renderItem(byId.get('dashboard'))}
+            {NAV_GROUPS.map((group) => {
+              const items = group.tabs
+                .filter((id) => id !== 'dashboard' && byId.has(id))
+                .map((id) => byId.get(id));
+              if (items.length === 0) return null;
+              return (
+                <div className="nav-group" key={group.id}>
+                  <div className="nav-group-label" aria-hidden={!open}>
+                    <span
+                      className="nav-group-dot"
+                      style={{ background: `var(${group.varName})` }}
+                      aria-hidden="true"
+                    />
+                    <span>{t(`app.navGroup_${group.id}`)}</span>
+                  </div>
+                  {items.map(renderItem)}
+                </div>
+              );
+            })}
+          </>
+        ) : (
+          ordered.map(renderItem)
+        )}
       </div>
 
       {/*

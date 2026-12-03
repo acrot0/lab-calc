@@ -35,6 +35,7 @@ import { installBackNav } from './back-nav.mjs';
 import {
   cycleTab, isTyping, matchShortcut, shouldIgnore, worksWhileTyping,
 } from './shortcuts.mjs';
+import { groupOf } from './nav-groups.mjs';
 
 /*
  * Tabs are loaded on demand.
@@ -110,7 +111,7 @@ const TABS = [
   { id: 'ph', icon: Icons.ph, Component: PhTab },
   { id: 'percent', icon: Icons.percent, Component: PercentTab },
   { id: 'curve', icon: Icons.curve, Component: CurveTab },
-  { id: 'kinetics', icon: Icons.stats, Component: KineticsTab },
+  { id: 'kinetics', icon: Icons.kinetics, Component: KineticsTab },
   { id: 'reagent', icon: Icons.reagent, Component: ReagentTab },
   { id: 'spectro', icon: Icons.spectro, Component: SpectroTab },
   { id: 'lab', icon: Icons.lab, Component: LabTab },
@@ -183,6 +184,8 @@ export default function App() {
   // Lifted for the same reason as `settingsOpen`: two navigations can open it,
   // and the overlay has to outlive whichever one was clicked.
   const [navEditorOpen, setNavEditorOpen] = useState(false);
+  const [historyCollapsed, setHistoryCollapsed] = useState(false);
+  const [pulseKey, setPulseKey] = useState(0);
   const store = useMemo(() => resolveStore(), []);
 
   /*
@@ -237,6 +240,7 @@ export default function App() {
       switch (action) {
         case 'quickJump': setQuickJumpOpen((v) => !v); break;
         case 'calc': setCalcOpen((v) => !v); break;
+        case 'toggleHistory': setHistoryCollapsed((v) => !v); break;
         case 'nextTab': latest.current.goTo(cycleTab(TAB_IDS, tabRef.current, 1)); break;
         case 'prevTab': latest.current.goTo(cycleTab(TAB_IDS, tabRef.current, -1)); break;
         // Move the focus into the tab's own content, so a keyboard user lands
@@ -423,12 +427,15 @@ export default function App() {
    * the template does, which is exactly when the defaults should be rebuilt.
    */
   const fieldDefaults = useMemo(() => defaultsOf(fields), [fields]);
-  const record = useCallback((entry) => setEntries((prev) => {
-    const seeded = Object.keys(fieldDefaults).length > 0
-      ? { ...entry, meta: { ...fieldDefaults, ...(entry?.meta ?? {}) } }
-      : entry;
-    return addEntry(prev, seeded);
-  }), [fieldDefaults]);
+  const record = useCallback((entry) => {
+    setEntries((prev) => {
+      const seeded = Object.keys(fieldDefaults).length > 0
+        ? { ...entry, meta: { ...fieldDefaults, ...(entry?.meta ?? {}) } }
+        : entry;
+      return addEntry(prev, seeded);
+    });
+    setPulseKey((k) => k + 1);
+  }, [fieldDefaults]);
   /*
    * Batch scaling: re-make a saved preparation at another size.
    *
@@ -459,6 +466,7 @@ export default function App() {
       // and the template whitelist would drop an unknown key.
       scaledFrom: { id: entry.id, factor },
     }));
+    setPulseKey((k) => k + 1);
   }, [t]);
 
   const remove = useCallback((id) => setEntries((prev) => removeEntry(prev, id)), []);
@@ -485,6 +493,21 @@ export default function App() {
    */
   const visible = useMemo(() => visibleEntries(entries), [entries]);
   const deleted = useMemo(() => deletedEntries(entries), [entries]);
+  const todayCount = useMemo(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    const d = now.getDate();
+    let count = 0;
+    for (const e of visible) {
+      if (!e?.at) continue;
+      const dt = new Date(e.at);
+      if (dt.getFullYear() === y && dt.getMonth() === m && dt.getDate() === d) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [visible]);
 
   /*
    * Group operations write through to state, which the save effect persists.
@@ -569,6 +592,12 @@ export default function App() {
     setNonce((k) => k + 1);
   }, [goTo]);
 
+  const prefill = useCallback((targetTab, inputs) => {
+    goTo(targetTab);
+    setRestored(inputs ?? null);
+    setNonce((k) => k + 1);
+  }, [goTo]);
+
   const acceptNotice = useCallback(() => {
     acknowledge(store);
     setAckd(true);
@@ -576,6 +605,8 @@ export default function App() {
   }, [store]);
 
   const active = TABS.find((x) => x.id === tab) ?? TABS[0];
+  const activeGroup = groupOf(active.id);
+  const hideHistory = active.id === 'dashboard' || historyCollapsed;
   const ActiveTab = active.Component;
   const scenario = scenarioFor(active.id);
 
@@ -602,17 +633,27 @@ export default function App() {
       file.
     */
     <NavOrderProvider allIds={TAB_IDS} store={store}>
-    <div className="app">
+    <div className={`app app-shell${hideHistory ? ' is-history-hidden' : ''}`}>
       <header className="topbar">
         <div className="brand">
-          <BrandMark size={30} />
+          <BrandMark size={30} count={todayCount} pulseKey={pulseKey} />
           <div className="brand-text">
             <h1>{t('app.title')}</h1>
           </div>
         </div>
+        <nav className="topbar-crumb" aria-label={t(`tabs.${active.id}`)}>
+          <span
+            className="nav-group-dot"
+            style={{ background: `var(${activeGroup.varName})` }}
+            aria-hidden="true"
+          />
+          <span className="topbar-crumb-group">{t(`app.navGroup_${activeGroup.id}`)}</span>
+          <span className="topbar-crumb-sep" aria-hidden="true">›</span>
+          <span className="topbar-crumb-tab">{t(`tabs.${active.id}`)}</span>
+        </nav>
         <div className="topbar-actions">
           {/* Search is a first-class control, not a hidden keyboard trick:
-              Ctrl+P is the fast path, and this button is how everyone else
+              Ctrl+K is the fast path, and this button is how everyone else
               finds out the palette exists. Icon-only to keep the topbar at
               one button per action on a phone. */}
           <button
@@ -620,11 +661,23 @@ export default function App() {
             className="control icon-control"
             onClick={() => setQuickJumpOpen(true)}
             aria-haspopup="dialog"
-            title={`${t('quickJump.title')} (Ctrl+P)`}
+            title={`${t('quickJump.title')} (Ctrl+K)`}
           >
             <Icons.search size={ICON_SIZE.control} aria-hidden="true" />
             <span className="sr-only">{t('quickJump.title')}</span>
           </button>
+          {active.id !== 'dashboard' && (
+            <button
+              type="button"
+              className={`control icon-control${historyCollapsed ? '' : ' is-on'}`}
+              onClick={() => setHistoryCollapsed((v) => !v)}
+              aria-pressed={!historyCollapsed}
+              title={`${historyCollapsed ? t('app.showHistory') : t('app.hideHistory')} (])`}
+            >
+              <Icons.history size={ICON_SIZE.control} aria-hidden="true" />
+              <span className="sr-only">{t('app.toggleHistory')}</span>
+            </button>
+          )}
           {/*
             The worked example for the tab you are on.
 
@@ -655,7 +708,7 @@ export default function App() {
             className="control"
             onClick={() => setCalcOpen((v) => !v)}
             aria-expanded={calcOpen}
-            title={`${t('convert.calcOpen')} (Ctrl+K)`}
+            title={`${t('convert.calcOpen')} (Ctrl+\\)`}
           >
             <Icons.calc size={ICON_SIZE.control} aria-hidden="true" />
             <span className="control-label">{t('convert.calcOpen')}</span>
@@ -733,7 +786,7 @@ export default function App() {
         {/* The tab panel is the page's main content; the topbar and footer are
             chrome around it. Without this landmark a screen reader can only jump
             by heading, and every tab change re-announces the whole page. */}
-          <main className={`split${active.id === 'elements' ? ' is-wide' : ''}`}>
+          <main className={`split${active.id === 'elements' || hideHistory ? ' is-wide' : ''}`}>
           {/* `.work` is the query container the tab cards measure themselves
               against, which is why it is a wrapper rather than the <main>
               itself: the history panel is a `.card` too, and a container on
@@ -804,6 +857,7 @@ export default function App() {
         entries={visible}
         onGoTo={goTo}
         onReplay={replay}
+        onPrefill={prefill}
       />
 
       {navEditorOpen && (

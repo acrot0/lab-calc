@@ -38,7 +38,7 @@ describe('scoreCandidates', () => {
 describe('TAB_ALIASES', () => {
   it('should give every tab in the app an alias set', () => {
     const appIds = [
-      'weigh', 'dilute', 'buffer', 'series', 'ph', 'percent', 'curve', 'reagent',
+      'weigh', 'dilute', 'buffer', 'series', 'ph', 'percent', 'curve', 'kinetics', 'reagent',
       'spectro', 'lab', 'colligative', 'convert', 'reaction', 'electro',
       'elements', 'bio', 'uncertainty', 'stats', 'analytical', 'physical',
     ];
@@ -50,7 +50,7 @@ describe('TAB_ALIASES', () => {
 
   it('should not name a tab the app does not have', () => {
     const appIds = new Set([
-      'weigh', 'dilute', 'buffer', 'series', 'ph', 'percent', 'curve', 'reagent',
+      'weigh', 'dilute', 'buffer', 'series', 'ph', 'percent', 'curve', 'kinetics', 'reagent',
       'spectro', 'lab', 'colligative', 'convert', 'reaction', 'electro',
       'elements', 'bio', 'uncertainty', 'stats', 'analytical', 'physical',
     ]);

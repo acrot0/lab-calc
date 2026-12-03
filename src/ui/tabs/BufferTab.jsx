@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { bufferRecipe, bufferCapacity } from '../../calc/buffer.mjs';
 import { BUFFER_PRESETS, PKA_REFERENCE_C, bufferPreset, correctedBuffer } from '../../calc/activity.mjs';
 import { NumField, Result, Warn, Err } from '../components/Fields.jsx';
@@ -9,6 +9,7 @@ import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
   const { t, locale } = useI18n();
@@ -18,10 +19,24 @@ export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
   const [total, setTotal] = useState(restored?.totalConc != null ? String(restored.totalConc) : '0.1');
   const [tempC, setTempC] = useState(restored?.tempC != null ? String(restored.tempC) : String(PKA_REFERENCE_C));
   const [salt, setSalt] = useState(restored?.backgroundSalt != null ? String(restored.backgroundSalt) : '0');
-  const [out, setOut] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
   const [real, setReal] = useState(null);
-  const [err, setErr] = useState(null);
   const [showDiagram, setShowDiagram] = useState(false);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
+
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    if (!String(pka).trim() || !String(ph).trim() || !String(total).trim()) return null;
+    const inputs = {
+      pKa: n(pka), targetPh: n(ph), totalConc: n(total),
+      tempC: n(tempC), backgroundSalt: n(salt),
+    };
+    return { inputs, outputs: bufferRecipe(inputs) };
+  }, [pka, ph, total, tempC, salt]);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
 
   /*
    * Loading a preset sets the pKa and the temperature parameters together.
@@ -70,7 +85,38 @@ export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
     ];
   }, [out, ph, total, t]);
 
-  useEffect(() => { setOut(null); setReal(null); setErr(null); }, [preset, pka, ph, total, tempC, salt]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => { setSubmittedErr(null); }, [preset, pka, ph, total, tempC, salt]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify(liveResult.inputs);
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'bufferRecipe',
+      inputs: liveResult.inputs,
+      outputs: liveResult.outputs,
+      summary: recordSummary({ kind: 'bufferRecipe', inputs: liveResult.inputs, outputs: liveResult.outputs }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   /*
    * Buffer capacity at the pH the solution will actually sit at.
@@ -128,15 +174,15 @@ export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
         tempC: n(tempC), backgroundSalt: n(salt),
       };
       const r = bufferRecipe(inputs);
-      setOut(r);
-      setErr(null);
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify(inputs);
       onRecord({
         kind: 'bufferRecipe', inputs, outputs: r,
         summary: recordSummary({ kind: 'bufferRecipe', inputs, outputs: r }, t),
       });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 

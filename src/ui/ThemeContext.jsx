@@ -1,6 +1,7 @@
 import React, {
   createContext, useContext, useState, useEffect, useCallback, useMemo,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   detectTheme, resolveTheme, loadTheme, saveTheme, nextTheme, applyTheme, chromeColor,
   THEMES, THEME_GROUPS,
@@ -18,6 +19,16 @@ const prefersDark = () => (
     ? window.matchMedia('(prefers-color-scheme: dark)').matches
     : undefined
 );
+
+function canViewTransition() {
+  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return false;
+  const ds = document.documentElement?.dataset;
+  if (ds?.motion === 'reduced' || ds?.motion === 'off') return false;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  }
+  return true;
+}
 
 export function ThemeProvider({ store, children }) {
   const [preference, setPreference] = useState(() => detectTheme(prefersDark(), store ? loadTheme(store) : null));
@@ -81,12 +92,33 @@ export function ThemeProvider({ store, children }) {
   }, []);
   const resetOverrides = useCallback(() => setOverrides(emptyOverrides()), []);
 
+  const setPreferenceWithTransition = useCallback((next, event) => {
+    if (!canViewTransition()) {
+      setPreference(next);
+      return;
+    }
+    const root = document.documentElement;
+    const w = typeof window !== 'undefined' ? window.innerWidth : 1200;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const x = typeof event?.clientX === 'number' && event.clientX > 0 ? event.clientX : w / 2;
+    const y = typeof event?.clientY === 'number' && event.clientY > 0 ? event.clientY : h / 2;
+    const maxR = Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
+    root.style.setProperty('--vt-x', `${Math.round(x)}px`);
+    root.style.setProperty('--vt-y', `${Math.round(y)}px`);
+    root.style.setProperty('--vt-r', `${Math.ceil(maxR)}px`);
+    document.startViewTransition(() => {
+      flushSync(() => {
+        setPreference(next);
+      });
+    });
+  }, []);
+
   const cycle = useCallback(() => setPreference((p) => nextTheme(p)), []);
 
   const value = useMemo(() => ({
-    preference, resolved, setPreference, cycle, themes: THEMES,
+    preference, resolved, setPreference: setPreferenceWithTransition, cycle, themes: THEMES,
     overrides, setOverride, resetOverrides,
-  }), [preference, resolved, cycle, overrides, setOverride, resetOverrides]);
+  }), [preference, resolved, setPreferenceWithTransition, cycle, overrides, setOverride, resetOverrides]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -151,7 +183,7 @@ export function ThemePicker() {
               aria-checked={preference === key}
               className={`theme-item${preference === key ? ' is-on' : ''}`}
               key={key}
-              onClick={() => setPreference(key)}
+              onClick={(e) => setPreference(key, e)}
             >
               <Swatch themeKey={key === 'system' ? resolved : key} />
               <span className="theme-name">{labelOf(key, locale)}</span>

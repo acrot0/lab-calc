@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] — 2026-12-03
+
+### Added
+
+- **5-group navigation & 2×2 bench cockpit.** Organized the 24 tabs into 5 domain groups (`src/ui/nav-groups.mjs`: Prep, Equilibria & Analysis, Physical & Elements, Bio & Kinetics, Bench Tools) with thin custom scrollbars and breadcrumb headers; redesigned `DashboardTab` into a 2×2 cockpit and auto-collapsed the redundant side `HistoryPanel` when viewing Overview.
+- **Universal journal SVG export (`DiagramToolbar`).** Integrated Nature (89/183 mm), ACS (84/178 mm), RSC (83 mm), and Cell (85 mm) vector SVG export presets plus a white-paper (`paperLight`) contrast toggle across `Diagram`, `CurveTab`, `KineticsPlot`, `NernstPlot`, `PhaseDiagram`, `SpeciationPlot`, and `YieldPlot`.
+- **Interactive chart crosshairs.** Added zero-jank pointer crosshair overlays (`drawCrosshairOverlay`) and live coordinate readouts across scientific plots.
+- **`⌘K` instant bench evaluator & debounced live calculation.** Extended `QuickJump` (`Ctrl+K / Cmd+K`, `Ctrl+P`) with `instantEval` for inline molar mass (`MW NaCl`), preparation (`NaCl 0.15M 500mL`), and unit conversions (`250 uL to mL`); added `useLiveCalc` debounced live calculation (with optional auto-save toggle) in `WeighTab`, `DiluteTab`, and `BufferTab`.
+- **Periodic table physical-state temperature slider.** Added a `0–6000 K` temperature slider and presets (`77 K`, `298 K`, `373 K`, `1500 K`, `3500 K`) in `ElementsTab` using PubChem melting/boiling data.
+- **Visual & motion polish.** Introduced `Lab Paper` (`light`) as the default light palette while retaining `Classic Blue` (`classic`) across 11 built-in palettes; added circular `ViewTransition` theme switching, living `BrandMark` daily record strata (1–5 layers + meniscus ripple), `--ease-spring-spatial` easing, and a stacked variance-contribution bar in `UncertaintyPanel`.
+- **Documentation & worked derivations.** Added `docs/MODELS.md` and `docs/DESIGN-NOTES.md`, rewrote `README.md` and `README.en.md`, and added `worked` derivation steps to `KineticsTab`.
+
+### Fixed
+
+- Assigned a dedicated icon to `kinetics` in `src/ui/icons.jsx` so all 24 tabs keep unique navigation icons.
+- Updated `--font-num` in `src/ui/styles.css` to `Geist Variable` with tabular numerals for crisp decimal-point legibility.
+- Fixed titration curve horizontal axis label collision in `CurveTab` and removed outdated equivalence-point approximation wording in `src/ui/locales/zh.mjs`.
+- Updated `test/save-file.test.mjs` to track `DiagramToolbar.jsx` after `Diagram.jsx` delegated SVG file saving to it.
+
 ## [1.4.0] — 2026-10-24
 
 The calculator grew a bench around it: a home overview, a reagent shelf,

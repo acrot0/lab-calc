@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { dilution } from '../../calc/solution.mjs';
 import { NumField, Result, Err } from '../components/Fields.jsx';
 import { UncertaintyPanel } from '../components/UncertaintyPanel.jsx';
@@ -12,6 +12,7 @@ import Card from '../components/Card.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import TabEmpty from '../components/TabEmpty.jsx';
 import { ArtFlask } from '../components/Illustrations.jsx';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /**
  * The uncertainty budget for a dilution.
@@ -57,13 +58,38 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
   const [stock, setStock] = useState(restored?.stockConc != null ? String(restored.stockConc) : '1');
   const [target, setTarget] = useState(restored?.targetConc != null ? String(restored.targetConc) : '0.1');
   const [volume, setVolume] = useState(restored?.targetVolumeMl != null ? String(restored.targetVolumeMl) : '100');
-  const [out, setOut] = useState(null);
-  const [err, setErr] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
   const [uncOpen, setUncOpen] = useState(false);
   const [flaskMl, setFlaskMl] = useState('100');
   const [pipetteMl, setPipetteMl] = useState('25');
   const [flaskGrade, setFlaskGrade] = useState('A');
   const [tempC, setTempC] = useState('20');
+
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    if (!String(stock).trim() || !String(target).trim() || !String(volume).trim()) return null;
+    const inputs = { stockConc: n(stock), targetConc: n(target), targetVolumeMl: n(volume) };
+    return { inputs, outputs: dilution(inputs) };
+  }, [stock, target, volume]);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   // The derivation behind the result: C1V1 = C2V2, then the diluent as the
   // difference, then the factor — the order someone would do it by hand.
@@ -124,21 +150,38 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
     }
   }, [stock, target, volume, pipetteMl, flaskMl, flaskGrade, tempC]);
 
-  useEffect(() => { setOut(null); setErr(null); }, [stock, target, volume]);
+  useEffect(() => { setSubmittedErr(null); }, [stock, target, volume]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify(liveResult.inputs);
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'dilution',
+      inputs: liveResult.inputs,
+      outputs: liveResult.outputs,
+      summary: recordSummary({ kind: 'dilution', inputs: liveResult.inputs, outputs: liveResult.outputs }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   function run() {
     try {
       const inputs = { stockConc: n(stock), targetConc: n(target), targetVolumeMl: n(volume) };
       const r = dilution(inputs);
-      setOut(r);
-      setErr(null);
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify(inputs);
       onRecord({
         kind: 'dilution', inputs, outputs: r,
         summary: recordSummary({ kind: 'dilution', inputs, outputs: r }, t),
       });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 

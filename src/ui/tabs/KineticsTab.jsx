@@ -243,6 +243,25 @@ export default function KineticsTab({ onRecord, restored, theme = 'dark' }) {
                       ]
                     : []),
                 ]}
+                worked={[
+                  { term: 'Michaelis–Menten', value: 'v₀ = Vmax·[S] / (Km + [S])' },
+                  {
+                    term: 'Levenberg–Marquardt',
+                    value: `n = ${mmOutcome.res.n}, Km = ${fmt(mmOutcome.res.km, 4)} mM, Vmax = ${fmt(mmOutcome.res.vmax, 4)}`,
+                  },
+                  {
+                    term: 'R² / RMSE',
+                    value: `${fmt(mmOutcome.res.r2, 5)} / ${fmtSci(mmOutcome.res.rmse, 3)}`,
+                  },
+                  ...(mmOutcome.res.kcat != null
+                    ? [{
+                        term: 'kcat = Vmax / [E]',
+                        value: `${fmtSci(mmOutcome.res.kcat, 4)} s⁻¹`,
+                        detail: `kcat/Km = ${fmtSci(mmOutcome.res.catalyticEfficiency, 4)} M⁻¹ s⁻¹`,
+                      }]
+                    : []),
+                ]}
+                workedLabel={t('common.worked')}
               />
               <button type="button" className="btn-primary" onClick={saveMmRecord} style={{ marginBottom: 10 }}>
                 {t('common.save')}
@@ -281,6 +300,21 @@ export default function KineticsTab({ onRecord, restored, theme = 'dark' }) {
                     : `${fmtSci(s.netSlope, 4)} /unit`,
                 ]),
               ]}
+              worked={[
+                { term: 'dA/dt', value: 'OLS linear slope per series' },
+                {
+                  term: t('kinetics.blankSlope'),
+                  value: `${fmtSci(batchOutcome.res.blankSlope, 4)} (n=${batchOutcome.res.blankCount})`,
+                },
+                ...batchOutcome.res.samples.map((s) => ({
+                  term: s.name,
+                  value: `${fmtSci(s.rawSlope, 4)} − ${fmtSci(batchOutcome.res.blankSlope, 4)} = ${fmtSci(s.netSlope, 4)} /unit`,
+                  ...(s.rateMicromolarPerUnit != null
+                    ? { detail: `v₀ = net / (ε·l) = ${fmt(s.rateMicromolarPerUnit, 3)} µM/unit` }
+                    : {}),
+                })),
+              ]}
+              workedLabel={t('common.worked')}
             />
           )}
         </>

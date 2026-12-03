@@ -36,8 +36,14 @@ import React, { useId } from 'react';
  * on the page — which is what makes it read as a mark rather than as another
  * panel.
  */
-export default function BrandMark({ size = 28, className = '' }) {
+export default function BrandMark({
+  size = 28,
+  className = '',
+  count = 3,
+  pulseKey = 0,
+}) {
   const u = useId().replace(/:/g, '');
+  const strataCount = Math.max(1, Math.min(5, Number.isFinite(count) ? Math.floor(count) : 3));
 
   /*
    * The body outline, used twice: once filled as the glass, once as a clip for
@@ -68,12 +74,15 @@ export default function BrandMark({ size = 28, className = '' }) {
    * a single tone.
    */
   const LAYERS = [
-    { y: 15.6, opacity: 0.95 },
-    { y: 18.5, opacity: 0.72 },
-    { y: 21.4, opacity: 0.5 },
-    { y: 24.3, opacity: 0.3 },
+    { y: 13.6, opacity: 0.96, meniscus: 'M11.5 13.6h9.0' },
+    { y: 15.6, opacity: 0.78, meniscus: 'M8.9 15.6h14.2' },
+    { y: 18.5, opacity: 0.60, meniscus: 'M8.5 18.5h15.0' },
+    { y: 21.4, opacity: 0.44, meniscus: 'M6.8 21.4h18.4' },
+    { y: 24.3, opacity: 0.28, meniscus: 'M5.1 24.3h21.8' },
   ];
   const BASE = 28.4;
+  const visibleLayers = LAYERS.slice(LAYERS.length - strataCount);
+  const topLayer = visibleLayers[0];
 
   return (
     <svg
@@ -84,6 +93,8 @@ export default function BrandMark({ size = 28, className = '' }) {
       fill="none"
       aria-hidden="true"
       focusable="false"
+      data-strata={strataCount}
+      data-pulse={pulseKey > 0 ? pulseKey : undefined}
     >
       <defs>
         {/*
@@ -126,15 +137,15 @@ export default function BrandMark({ size = 28, className = '' }) {
        * hairline of bare glass between them at fractional coordinates.
        */}
       <g clipPath={`url(#${u}-body)`}>
-        {LAYERS.map((layer, i) => (
+        {visibleLayers.map((layer, i) => (
           <rect
             key={layer.y}
             x="0"
             y={layer.y}
             width="32"
-            height={(LAYERS[i + 1]?.y ?? BASE) - layer.y + 0.6}
+            height={(visibleLayers[i + 1]?.y ?? BASE) - layer.y + 0.6}
             fill={`url(#${u}-liquid)`}
-            opacity={layer.opacity}
+            opacity={LAYERS[i].opacity}
           />
         ))}
       </g>
@@ -143,7 +154,10 @@ export default function BrandMark({ size = 28, className = '' }) {
           clip cannot provide: inside the clip it would take the walls' slant,
           and a liquid level is the one edge that must be level. */}
       <path
-        d="M8.9 15.6h14.2"
+        key={pulseKey}
+        className={pulseKey > 0 ? 'brand-meniscus brand-meniscus-ripple' : 'brand-meniscus'}
+        data-pulse-key={pulseKey > 0 ? pulseKey : undefined}
+        d={topLayer.meniscus}
         stroke="var(--accent-hover)"
         strokeWidth="1.2"
         strokeLinecap="round"

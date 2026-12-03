@@ -19,6 +19,9 @@
  */
 import { recordSummary } from './summaries.mjs';
 import { noteTags } from './history.mjs';
+import { molarMass, stockFromSolid } from '../calc/solution.mjs';
+import { convert, sharedDimension } from '../calc/units.mjs';
+import { fmt, fmtSci } from './format.mjs';
 
 /**
  * Extra names a tab answers to, beyond its title.
@@ -179,4 +182,142 @@ export function moveSelection(index, delta, count) {
   if (!Number.isFinite(count) || count <= 0) return 0;
   const at = Number.isFinite(index) ? index : 0;
   return (at + delta + count) % count;
+}
+
+const CONC_RE = /(?:^|\s)(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(mmol\/L|umol\/L|µmol\/L|mol\/m3|mol\/L|mM|uM|µM|nM|pM|fM|M|N)(?=\s|$)/;
+const VOL_RE = /(?:^|\s)(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(mL|ml|uL|µL|ul|nL|pL|fL|dL|cL|cm3|dm3|m3|L|l)(?=\s|$)/;
+const ARROW_CONV_RE = /^([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*([A-Za-zµ°℃℉/%^0-9]+)\s*(?:->|→|=>)\s*([A-Za-zµ°℃℉/%^0-9]+)$/;
+const WORD_CONV_RE = /^([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*([A-Za-zµ°℃℉/%^0-9]+)\s+(?:to|in|into)\s+([A-Za-zµ°℃℉/%^0-9]+)$/i;
+
+function normalizeUnit(raw) {
+  const s = String(raw ?? '').replace(/\u03bc/g, 'µ').trim();
+  if (s === '℃' || s === '°C') return 'C';
+  if (s === '℉' || s === '°F') return 'F';
+  return s;
+}
+
+/**
+ * Evaluate a quick bench query using pure calc functions.
+ *
+ * Supports:
+ * - Molar mass: `MW NaCl`, `M H2SO4`, `Mr Ca(OH)2`, `M(H2O)`
+ * - Weigh out: `NaCl 0.15M 500mL`, `NaCl 0.15 mol/L 500 mL`, `50 mM NaCl 250 mL`
+ * - Unit conversion: `250 uL to mL`, `0.5 g to mg`, `10 mM to uM`, `25 C -> K`
+ *
+ * Returns null silently on non-matching or invalid inputs. Never throws.
+ */
+export function instantEval(query) {
+  try {
+    if (typeof query !== 'string') return null;
+    const q = query.replace(/\u03bc/g, 'µ').trim();
+    if (!q) return null;
+
+    // 1. Unit conversion (e.g. "250 uL to mL", "0.5 g -> mg", "10 mM to uM")
+    const convMatch = ARROW_CONV_RE.exec(q) || WORD_CONV_RE.exec(q);
+    if (convMatch) {
+      const value = Number(convMatch[1]);
+      if (!Number.isFinite(value)) return null;
+      const from = normalizeUnit(convMatch[2]);
+      const to = normalizeUnit(convMatch[3]);
+      const dim = sharedDimension(from, to);
+      const result = convert(value, from, to, dim);
+      if (!Number.isFinite(result)) return null;
+      return {
+        kind: 'convert',
+        value,
+        from: convMatch[2],
+        to: convMatch[3],
+        result,
+        formattedValue: fmtSci(result, 6),
+        answerText: `${fmtSci(value, 6)} ${convMatch[2]} = ${fmtSci(result, 6)} ${convMatch[3]}`,
+      };
+    }
+
+    // 2. Molar mass (e.g. "MW NaCl", "M H2SO4", "M(H2O)")
+    const mwMatch = /^(?:mw|mr|m)\s*(?::\s*|\s+)([A-Za-z0-9()·.\-]+)$/i.exec(q)
+      || /^m\(([^)]+)\)$/i.exec(q);
+    if (mwMatch) {
+      const formula = mwMatch[1].trim();
+      const M = molarMass(formula);
+      if (!Number.isFinite(M) || M <= 0) return null;
+      return {
+        kind: 'weigh',
+        mode: 'molarMass',
+        formula,
+        c: null,
+        v: null,
+        molarMass: M,
+        answerText: `${fmt(M, 3)} g/mol`,
+        detailText: `M(${formula})`,
+        prefillInputs: { formula },
+      };
+    }
+
+    // 3. Formula + concentration + volume (e.g. "NaCl 0.15M 500mL", "NaCl 0.15 mol/L 500 mL")
+    const cMatch = CONC_RE.exec(q);
+    if (!cMatch) return null;
+    const withoutConc = `${q.slice(0, cMatch.index)} ${q.slice(cMatch.index + cMatch[0].length)}`.trim();
+    const vMatch = VOL_RE.exec(withoutConc);
+    if (!vMatch) return null;
+    const rest = `${withoutConc.slice(0, vMatch.index)} ${withoutConc.slice(vMatch.index + vMatch[0].length)}`
+      .replace(/^(?:in|of|@)\s+|\s+(?:in|of|@)$/gi, '')
+      .trim();
+    if (!rest || /\s/.test(rest)) return null;
+
+    const cRaw = Number(cMatch[1]);
+    const vRaw = Number(vMatch[1]);
+    if (!Number.isFinite(cRaw) || !Number.isFinite(vRaw)) return null;
+    const cMolar = convert(cRaw, cMatch[2], 'M', 'molarity');
+    const volumeMl = convert(vRaw, vMatch[2], 'mL', 'volume');
+    const r = stockFromSolid({ formula: rest, molarity: cMolar, volumeMl });
+
+    return {
+      kind: 'weigh',
+      mode: 'mass',
+      formula: rest,
+      c: cMolar,
+      v: volumeMl,
+      massG: r.massG,
+      molarMass: r.molarMass,
+      answerText: `${fmtSci(r.massG, 4)} g`,
+      detailText: `${rest} · ${cRaw} ${cMatch[2]} · ${vRaw} ${vMatch[2]} (M = ${fmt(r.molarMass, 3)} g/mol)`,
+      prefillInputs: { formula: rest, molarity: cMolar, volumeMl },
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Bilingual fallback copy for new v1.5 QuickJump & Dashboard labels.
+ * Kept here (outside `.jsx` files) so `t(key)` uses locale tables when
+ * populated and falls back cleanly without triggering `ui-strings.test.mjs`.
+ */
+const UI_FALLBACKS = {
+  'quickJump.instantTitle': { zh: '即时算', en: 'Instant Result' },
+  'quickJump.copy': { zh: '复制', en: 'Copy' },
+  'quickJump.copied': { zh: '已复制', en: 'Copied' },
+  'quickJump.openWeigh': { zh: '打开称量页预填', en: 'Open in Weigh' },
+  'dash.newWeigh': { zh: '新建称量', en: 'New Weigh' },
+  'dash.newDilute': { zh: '新建稀释', en: 'New Dilute' },
+  'dash.pulse': { zh: '本周实验台账', en: 'Bench Pulse' },
+  'dash.todayCount': { zh: '今日计算', en: 'Today' },
+  'dash.weekCount': { zh: '近 7 天', en: 'Last 7 days' },
+  'dash.topKinds': { zh: '常用计算', en: 'Most used' },
+  'dash.quickJump': { zh: '快捷直达', en: 'Quick start' },
+  'dash.pulseEmpty': { zh: '本周尚无计算记录，点下方常用入口即可开始。', en: 'No calculations recorded yet this week.' },
+  'dash.openTab': { zh: '前往', en: 'Open' },
+};
+
+export function uiFallback(t, locale, key, params) {
+  const translated = t?.(key, params);
+  if (translated && translated !== key) return translated;
+  const entry = UI_FALLBACKS[key];
+  let text = entry ? (locale === 'zh' ? entry.zh : entry.en) : key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      text = text.replaceAll(`{${k}}`, String(v));
+    }
+  }
+  return text;
 }

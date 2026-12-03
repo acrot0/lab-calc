@@ -37,10 +37,10 @@ describe('shouldIgnore', () => {
   });
 
   it('should ignore the combinations the browser and the OS own', () => {
-    // Alt+Left is Back; Cmd+1 is a browser tab. Swallowing them is how an app
-    // takes over the window.
+    // Alt+Left is Back; Cmd+1 is a browser tab. Cmd+K opens quick-jump.
     expect(shouldIgnore(key('ArrowLeft', { altKey: true }))).toBe(true);
-    expect(shouldIgnore(key('k', { metaKey: true }))).toBe(true);
+    expect(shouldIgnore(key('1', { metaKey: true }))).toBe(true);
+    expect(shouldIgnore(key('k', { metaKey: true }))).toBe(false);
   });
 
   it('should not ignore a keystroke merely because a field has focus', () => {
@@ -82,22 +82,29 @@ describe('worksWhileTyping', () => {
   it('should suppress the ones that would eat a keystroke the field needs', () => {
     // `Ctrl+←` and `Ctrl+→` move the caret a word at a time in a text field, so
     // a user editing an entry would switch tabs instead of moving the cursor.
-    // A bare `?` is a character.
+    // `]` and `?` are characters.
     expect(worksWhileTyping('nextTab')).toBe(false);
     expect(worksWhileTyping('prevTab')).toBe(false);
+    expect(worksWhileTyping('toggleHistory')).toBe(false);
     expect(worksWhileTyping('help')).toBe(false);
   });
 });
 
 describe('matchShortcut', () => {
-  it('should recognise the calculator shortcut in either case', () => {
-    expect(matchShortcut(key('k', { ctrlKey: true }))).toBe('calc');
-    expect(matchShortcut(key('K', { ctrlKey: true }))).toBe('calc');
+  it('should recognise the calculator shortcut (Ctrl+\\)', () => {
+    expect(matchShortcut(key('\\', { ctrlKey: true }))).toBe('calc');
   });
 
-  it('should recognise the quick-jump shortcut in either case', () => {
+  it('should recognise the quick-jump shortcut (Ctrl+K / Cmd+K / Ctrl+P)', () => {
+    expect(matchShortcut(key('k', { ctrlKey: true }))).toBe('quickJump');
+    expect(matchShortcut(key('K', { ctrlKey: true }))).toBe('quickJump');
+    expect(matchShortcut(key('k', { metaKey: true }))).toBe('quickJump');
     expect(matchShortcut(key('p', { ctrlKey: true }))).toBe('quickJump');
     expect(matchShortcut(key('P', { ctrlKey: true }))).toBe('quickJump');
+  });
+
+  it('should recognise the history toggle shortcut (])', () => {
+    expect(matchShortcut(key(']'))).toBe('toggleHistory');
   });
 
   it('should cycle tabs on the arrows, not on digits', () => {
@@ -163,6 +170,8 @@ describe('the shortcut list', () => {
     const reachable = new Set([
       matchShortcut(key('k', { ctrlKey: true })),
       matchShortcut(key('p', { ctrlKey: true })),
+      matchShortcut(key('\\', { ctrlKey: true })),
+      matchShortcut(key(']')),
       matchShortcut(key('ArrowRight', { ctrlKey: true })),
       matchShortcut(key('ArrowLeft', { ctrlKey: true })),
       matchShortcut(key('j', { ctrlKey: true })),
@@ -184,7 +193,7 @@ describe('the shortcut list', () => {
     // The flag is what the dispatcher reads, so a shortcut that needs it and
     // lacks it would eat a keystroke the field needs.
     const typing = SHORTCUTS.filter((s) => s.typing).map((s) => s.action).sort();
-    expect(typing).toEqual(['help', 'nextTab', 'prevTab']);
+    expect(typing).toEqual(['help', 'nextTab', 'prevTab', 'toggleHistory']);
   });
 
   it('should resolve every label in both locales', async () => {

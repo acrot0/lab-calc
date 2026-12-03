@@ -126,6 +126,8 @@
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-spatial: linear(0, 0.25 10%, 0.72 26%, 1.04 46%, 0.99 66%, 1);
+  --ease-fx-crisp: cubic-bezier(0.2, 0, 0, 1);
 
   /* Movement. */
   --dur-move-s: 350ms;
@@ -200,7 +202,15 @@
    */
   --font-display: "Geist Variable", system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   --font: "Geist Variable", system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-  --font-num: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+  --font-num: "Geist Variable", system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-code: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+
+  /* 5-domain navigation group semantic dots */
+  --grp-prep: #0f766e;
+  --grp-analysis: #2563eb;
+  --grp-phys: #7c3aed;
+  --grp-bio: #db2777;
+  --grp-bench: #d97706;
 
   --focus-ring: 0 0 0 3px;
 }
@@ -224,6 +234,7 @@
  * page is legible before the first script runs rather than flashing unstyled.
  */
 :root {
+  interpolate-size: allow-keywords;
   --bg: #0b0d12;
   --surface: #12151d;
   --surface-2: #171b25;
@@ -445,6 +456,59 @@ body {
   flex-shrink: 0;
   margin-top: 2px;
   filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--accent) 30%, transparent));
+}
+
+.brand-meniscus {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.brand-meniscus-ripple {
+  animation: meniscus-ripple 450ms var(--ease-spring-spatial);
+}
+
+@keyframes meniscus-ripple {
+  0%   { transform: scaleX(0.72); opacity: 0.55; }
+  55%  { transform: scaleX(1.06); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+
+.topbar-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--t-xs);
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-crumb-group {
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.topbar-crumb-sep {
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.topbar-crumb-tab {
+  color: var(--text);
+  font-weight: 550;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 720px) {
+  .topbar-crumb { display: none; }
 }
 
 .brand-text { min-width: 0; }
@@ -692,35 +756,65 @@ select.control {
   gap: var(--s1);
   min-height: 0;
   overflow-y: auto;
-  /*
-   * `flex: 1` — the list takes the rail's remaining height and scrolls inside
-   * it, instead of shrinking to fit.
-   *
-   * Without this the list is `flex: 0 1 auto`, so it *shrinks*, and the items
-   * inside it are squashed rather than scrolled. Measured: 20 items at a
-   * specified 38px rendered at 35.27px, because the container gave them less
-   * room and `height` on a flex item yields to the parent's squeeze. The
-   * `overflow-y: auto` below was never reached — there was nothing to scroll,
-   * the content had already been compressed to fit.
-   *
-   * That is also why the touch targets were under the 44px floor: not a padding
-   * mistake but arithmetic. Twenty destinations need 20 × 44 = 880px plus gaps;
-   * a 900px window offers about 800. Something has to give, and the right thing
-   * to give is the scroll, not the target size.
-   */
   flex: 1 1 auto;
-  /*
-   * `thin`, because the default scrollbar is 16px of a 39px column.
-   *
-   * Measured before this line: the inner list was 39px wide, the scrollbar took
-   * 16 of it, and the items were left 23px — narrower than the icon they hold.
-   * A scrollbar wider than a third of its container is not a scrollbar, it is a
-   * second column.
-   *
-   * Same declaration the history list already uses, so the two scrollbars in
-   * the app are the same width.
-   */
   scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--border-strong) 70%, transparent) transparent;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 1px;
+  margin: var(--s1) var(--s2);
+  padding: 0;
+  background: var(--border);
+  color: transparent;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0.7;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.rail.is-open .nav-group-label {
+  height: auto;
+  margin: var(--s2) 0 2px;
+  padding: 2px var(--s2);
+  background: none;
+  color: var(--text-dim);
+  opacity: 1;
+}
+
+.nav-group-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  opacity: 0.85;
+}
+
+.rail-item .nav-group-dot {
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.rail.is-open .rail-item .nav-group-dot {
+  opacity: 0.75;
+}
+
+.rail:not(.is-open) .nav-group-label .nav-group-dot {
+  display: none;
 }
 
 /* The toggle is separated by a rule: it is the one control in the rail that is
@@ -1522,6 +1616,14 @@ select.control {
  */
 .split.is-wide {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell.is-history-hidden .split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell.is-history-hidden .split > .card {
+  display: none;
 }
 
 /* ==========================================================================
@@ -2361,6 +2463,14 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
     animation: value-fade-soft 220ms ease both !important;
   }
 
+  .brand-meniscus-ripple {
+    animation: none !important;
+  }
+
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+
   /*
    * A tab switch is a status change too — the user asked for a different view
    * and needs to see that it arrived. So it keeps a fade, and loses the 4px
@@ -2384,8 +2494,12 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
 }
 
 .result-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s2);
   font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
   font-size: var(--t-display);
   font-weight: 650;
   letter-spacing: -0.025em;
@@ -2399,11 +2513,41 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
 }
 
 .result-main .unit {
-  margin-left: var(--s2);
+  margin-left: 0;
   color: var(--text-dim);
   font-size: var(--t-md);
   font-weight: 450;
   letter-spacing: 0;
+}
+
+.copy-result-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  cursor: pointer;
+  align-self: center;
+  flex: none;
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.copy-result-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.copy-result-btn.is-copied {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-soft);
 }
 
 .result-note {
@@ -2431,7 +2575,7 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
   gap: var(--s3);
   flex-wrap: wrap;
   font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
   font-size: var(--t-sm);
   color: var(--text-mid);
 }
@@ -2489,9 +2633,63 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
  */
 .unc-relative strong {
   font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
   font-size: var(--t-md);
   color: var(--text);
+}
+
+.uncertainty-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.uncertainty-bar-track {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  border-radius: var(--r-full);
+  overflow: hidden;
+  background: var(--surface-3);
+  gap: 1px;
+}
+
+.uncertainty-bar-seg {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  transition: width var(--dur-fx-m) var(--ease-fx-crisp);
+}
+
+.uncertainty-bar-seg.is-seg-0,
+.uncertainty-bar-dot.is-seg-0 { background: var(--accent); }
+.uncertainty-bar-seg.is-seg-1,
+.uncertainty-bar-dot.is-seg-1 { background: var(--ok); }
+.uncertainty-bar-seg.is-seg-2,
+.uncertainty-bar-dot.is-seg-2 { background: var(--warn); }
+.uncertainty-bar-seg.is-seg-3,
+.uncertainty-bar-dot.is-seg-3 { background: var(--text-dim); }
+
+.uncertainty-bar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  font-size: var(--t-xs);
+  color: var(--text-dim);
+}
+
+.uncertainty-bar-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.uncertainty-bar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
 }
 
 .unc-contrib { margin: 0; display: flex; flex-direction: column; gap: var(--s2); }
@@ -2509,7 +2707,7 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
 .unc-contrib dd {
   margin: 0;
   font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
   color: var(--text);
 }
 
@@ -6560,7 +6758,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-bottom-width: 2px;
   border-radius: 4px;
   color: var(--text);
-  font-family: var(--font-num);
+  font-family: var(--font-code);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -6633,7 +6831,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-bottom-width: 2px;
   border-radius: 4px;
   color: var(--text-mid);
-  font-family: var(--font-num);
+  font-family: var(--font-code);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -7602,4 +7800,202 @@ body,
    Calculate button below the fold. */
 @media (max-width: 700px) {
   .tab-empty { display: none; }
+}
+
+/* ==========================================================================
+   Wave 2: Scrollbars, View Transitions, Progressive Entry, Cockpit & Toolbars
+   ========================================================================== */
+
+/* 4px thin custom scrollbars across rails, history, palettes & tables */
+.rail-inner::-webkit-scrollbar,
+.history-list::-webkit-scrollbar,
+.quick-jump-list::-webkit-scrollbar,
+.settings-menu::-webkit-scrollbar,
+.modal::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.rail-inner::-webkit-scrollbar-track,
+.history-list::-webkit-scrollbar-track,
+.quick-jump-list::-webkit-scrollbar-track,
+.settings-menu::-webkit-scrollbar-track,
+.modal::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rail-inner::-webkit-scrollbar-thumb,
+.history-list::-webkit-scrollbar-thumb,
+.quick-jump-list::-webkit-scrollbar-thumb,
+.settings-menu::-webkit-scrollbar-thumb,
+.modal::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border-strong) 75%, transparent);
+  border-radius: var(--r-full);
+}
+
+.rail-inner::-webkit-scrollbar-thumb:hover,
+.history-list::-webkit-scrollbar-thumb:hover,
+.quick-jump-list::-webkit-scrollbar-thumb:hover,
+.settings-menu::-webkit-scrollbar-thumb:hover,
+.modal::-webkit-scrollbar-thumb:hover {
+  background: var(--text-dim);
+}
+
+.rail-inner,
+.history-list,
+.quick-jump-list,
+.settings-menu,
+.modal {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--border-strong) 75%, transparent) transparent;
+}
+
+/* Code / monospace surfaces */
+code,
+kbd,
+.points-input {
+  font-family: var(--font-code);
+}
+
+/* ViewTransition circular theme reveal */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 380ms var(--ease-fx-crisp) both;
+}
+
+@keyframes theme-reveal {
+  from { clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%)); }
+  to   { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%)); }
+}
+
+/* Progressive entry via @starting-style + allow-discrete */
+.quick-jump,
+.modal,
+.undo-bar,
+.toast {
+  transition:
+    opacity var(--dur-fx-m) var(--ease-fx-crisp),
+    transform var(--dur-move-s) var(--ease-spring-spatial),
+    display var(--dur-fx-m) allow-discrete,
+    overlay var(--dur-fx-m) allow-discrete;
+}
+
+@starting-style {
+  .quick-jump,
+  .modal {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  .undo-bar,
+  .toast {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Settings auto-save switch */
+.settings-switch {
+  min-width: 64px;
+  justify-content: center;
+}
+
+.settings-switch.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Dashboard 2x2 Cockpit */
+.dash-cockpit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+
+@media (min-width: 720px) {
+  .dash-cockpit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dash-timer-ring {
+  flex: none;
+  display: block;
+}
+
+.dash-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--r-full);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* QuickJump Instant Eval Banner */
+.quick-jump-instant {
+  border-color: var(--accent-line, var(--border-strong));
+}
+
+/* Diagram Toolbar & Temperature Slider */
+.diagram-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  font-size: var(--t-xs);
+  color: var(--text-dim);
+}
+
+.diagram-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-mid);
+  font: inherit;
+  font-size: var(--t-xs);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.diagram-export:hover {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.temp-slider-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+/* Explicit in-app motion-off override */
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+[data-motion="off"] .brand-meniscus-ripple,
+[data-motion="off"]::view-transition-new(root) {
+  animation: none !important;
 }

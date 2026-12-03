@@ -1,8 +1,5 @@
-import React, { useId, useRef, useState } from 'react';
-import { serializeDiagram, diagramFilename } from '../svg-export.mjs';
-import { useI18n } from '../LocaleContext.jsx';
-import { Icons, ICON_SIZE } from '../icons.jsx';
-import { saveFile, SAVE_FAILED } from '../save-file.mjs';
+import React, { useId, useRef, useMemo } from 'react';
+import DiagramToolbar from './DiagramToolbar.jsx';
 
 /**
  * The shared drawing surface for explanatory diagrams.
@@ -32,8 +29,58 @@ export const VIEW = { w: 480, h: 270 };
  * use the whole viewBox.
  */
 export const PLOT = {
-  left: 52, right: 456, top: 20, bottom: 224,
+  left: 54, right: 456, top: 20, bottom: 218,
 };
+
+function findAxisMeta(children) {
+  let meta = null;
+  React.Children.forEach(children, (child) => {
+    if (meta || !React.isValidElement(child)) return;
+    if (child.type === Axis && child.props?.xDomain && child.props?.yDomain) {
+      meta = {
+        xDomain: child.props.xDomain,
+        yDomain: child.props.yDomain,
+        plot: child.props.plot ?? PLOT,
+      };
+      return;
+    }
+    if (child.props?.children) {
+      meta = findAxisMeta(child.props.children);
+    }
+  });
+  return meta;
+}
+
+function fmtCoord(v) {
+  if (!Number.isFinite(v)) return '—';
+  const av = Math.abs(v);
+  if (av === 0) return '0';
+  if (av >= 1000 || av < 0.01) return v.toExponential(2);
+  return Number(v.toPrecision(3)).toString();
+}
+
+function snapToCurvePath(svg, vx) {
+  const path = svg.querySelector('.diagram-line');
+  if (!path || typeof path.getTotalLength !== 'function') return null;
+  const total = path.getTotalLength();
+  if (!Number.isFinite(total) || total <= 0) return null;
+  const p0 = path.getPointAtLength(0);
+  const p1 = path.getPointAtLength(total);
+  const ascending = p1.x >= p0.x;
+  const minX = Math.min(p0.x, p1.x);
+  const maxX = Math.max(p0.x, p1.x);
+  if (vx < minX - 2 || vx > maxX + 2) return null;
+
+  let lo = 0;
+  let hi = total;
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) * 0.5;
+    const pt = path.getPointAtLength(mid);
+    if ((ascending && pt.x < vx) || (!ascending && pt.x > vx)) lo = mid;
+    else hi = mid;
+  }
+  return path.getPointAtLength((lo + hi) * 0.5);
+}
 
 /**
  * A figure with a caption, an accessible description, and an export.
@@ -49,40 +96,80 @@ export const PLOT = {
  * wants in their lab notebook.
  */
 export function Diagram({
-  label, caption, children, className = '', exportName, theme,
+  label, caption, children, className = '', exportName, theme, xDomain, yDomain,
 }) {
   const titleId = useId();
   const descId = useId();
-  const { t } = useI18n();
   const svgRef = useRef(null);
-  const [done, setDone] = useState(false);
+  const chGroupRef = useRef(null);
+  const chVLineRef = useRef(null);
+  const chHLineRef = useRef(null);
+  const chDotRef = useRef(null);
+  const chBoxRef = useRef(null);
+  const chTextRef = useRef(null);
 
-  /*
-   * Export the diagram as a standalone SVG.
-   *
-   * The background is read from the rendered container rather than from the
-   * theme token, because `prefers-color-scheme` and the density setting both
-   * feed into what is on screen and only the rendered value has them resolved.
-   */
-  async function exportSvg() {
+  const axisMeta = useMemo(() => {
+    if (xDomain && yDomain) return { xDomain, yDomain, plot: PLOT };
+    return findAxisMeta(children);
+  }, [children, xDomain, yDomain]);
+
+  function toViewBoxCoords(svg, clientX, clientY) {
+    const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+    if (ctm && typeof svg.createSVGPoint === 'function') {
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const mapped = pt.matrixTransform(ctm.inverse());
+      return { x: mapped.x, y: mapped.y };
+    }
+    const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return null;
+    return {
+      x: ((clientX - rect.left) / rect.width) * VIEW.w,
+      y: ((clientY - rect.top) / rect.height) * VIEW.h,
+    };
+  }
+
+  function handlePointerMove(e) {
+    if (!axisMeta || !svgRef.current || !chGroupRef.current) return;
     const svg = svgRef.current;
-    if (!svg) return;
-    const figure = svg.closest('.diagram');
-    const background = figure
-      ? getComputedStyle(figure.querySelector('.diagram-svg') ?? svg).backgroundColor
-      : undefined;
-    const markup = serializeDiagram(svg, { background });
-    if (!markup) return;
+    const pt = toViewBoxCoords(svg, e.clientX, e.clientY);
+    if (!pt) return;
+    const { plot, xDomain: xd, yDomain: yd } = axisMeta;
+    if (pt.x < plot.left || pt.x > plot.right || pt.y < plot.top || pt.y > plot.bottom) {
+      chGroupRef.current.style.display = 'none';
+      return;
+    }
 
-    const result = await saveFile(
-      markup,
-      diagramFilename(exportName ?? 'diagram', theme),
-      'image/svg+xml;charset=utf-8',
-    );
-    // The tick is feedback for the click, which the user needs either way —
-    // what changed is that a failure no longer looks like a success.
-    setDone(result !== SAVE_FAILED);
-    setTimeout(() => setDone(false), 1600);
+    const snapped = snapToCurvePath(svg, pt.x);
+    const cx = snapped ? snapped.x : pt.x;
+    const cy = snapped ? Math.min(plot.bottom, Math.max(plot.top, snapped.y)) : pt.y;
+    const dataX = xd[0] + ((cx - plot.left) / (plot.right - plot.left)) * (xd[1] - xd[0]);
+    const dataY = yd[0] + ((plot.bottom - cy) / (plot.bottom - plot.top)) * (yd[1] - yd[0]);
+    const readout = `(${fmtCoord(dataX)}, ${fmtCoord(dataY)})`;
+
+    chGroupRef.current.style.display = '';
+    chVLineRef.current?.setAttribute('x1', cx.toFixed(2));
+    chVLineRef.current?.setAttribute('x2', cx.toFixed(2));
+    chHLineRef.current?.setAttribute('y1', cy.toFixed(2));
+    chHLineRef.current?.setAttribute('y2', cy.toFixed(2));
+    chDotRef.current?.setAttribute('cx', cx.toFixed(2));
+    chDotRef.current?.setAttribute('cy', cy.toFixed(2));
+
+    const placeLeft = cx > (plot.left + plot.right) * 0.5;
+    const boxW = Math.max(76, readout.length * 6.2 + 12);
+    const boxX = placeLeft ? plot.left + 6 : plot.right - boxW - 6;
+    const boxY = plot.top + 4;
+    chBoxRef.current?.setAttribute('x', boxX.toFixed(1));
+    chBoxRef.current?.setAttribute('y', boxY.toFixed(1));
+    chBoxRef.current?.setAttribute('width', boxW.toFixed(1));
+    chTextRef.current?.setAttribute('x', (boxX + boxW / 2).toFixed(1));
+    chTextRef.current?.setAttribute('y', (boxY + 13).toFixed(1));
+    if (chTextRef.current) chTextRef.current.textContent = readout;
+  }
+
+  function handlePointerLeave() {
+    if (chGroupRef.current) chGroupRef.current.style.display = 'none';
   }
 
   return (
@@ -95,25 +182,72 @@ export function Diagram({
         aria-labelledby={titleId}
         aria-describedby={descId}
         preserveAspectRatio="xMidYMid meet"
+        onPointerMove={axisMeta ? handlePointerMove : undefined}
+        onPointerLeave={axisMeta ? handlePointerLeave : undefined}
       >
         <title id={titleId}>{label}</title>
         <desc id={descId}>{caption}</desc>
         {children}
+        {axisMeta && (
+          <g
+            ref={chGroupRef}
+            className="diagram-crosshair"
+            data-export-ignore="true"
+            style={{ display: 'none', pointerEvents: 'none' }}
+          >
+            <line
+              ref={chVLineRef}
+              y1={axisMeta.plot.top}
+              y2={axisMeta.plot.bottom}
+              stroke="var(--text-dim)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <line
+              ref={chHLineRef}
+              x1={axisMeta.plot.left}
+              x2={axisMeta.plot.right}
+              stroke="var(--text-dim)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <circle
+              ref={chDotRef}
+              r="3.5"
+              fill="var(--accent)"
+              stroke="var(--surface-2)"
+              strokeWidth="1.5"
+            />
+            <rect
+              ref={chBoxRef}
+              height="18"
+              rx="4"
+              fill="var(--surface)"
+              fillOpacity="0.92"
+              stroke="var(--border-strong)"
+              strokeWidth="1"
+            />
+            <text
+              ref={chTextRef}
+              textAnchor="middle"
+              fill="var(--text)"
+              fontSize="9.5"
+              style={{ fontVariantNumeric: 'tabular-nums' }}
+            />
+          </g>
+        )}
       </svg>
       <div className="diagram-foot">
         <figcaption className="diagram-caption">{caption}</figcaption>
-        {exportName && (
-          <button
-            type="button"
-            className="diagram-export"
-            onClick={exportSvg}
-            title={t('diagram.exportHint')}
-          >
-            <Icons.download size={ICON_SIZE.inline} aria-hidden="true" />
-            {done ? t('diagram.exported') : t('diagram.export')}
-          </button>
-        )}
       </div>
+      {exportName && (
+        <DiagramToolbar
+          svgRef={svgRef}
+          filenameBase={exportName}
+          title={label}
+          theme={theme}
+        />
+      )}
     </figure>
   );
 }
@@ -168,7 +302,7 @@ export function Axis({
         return (
           <g key={`x${v}`}>
             <line x1={x} y1={plot.bottom} x2={x} y2={plot.bottom + 4} />
-            <text x={x} y={plot.bottom + 15} textAnchor="middle">{format(v)}</text>
+            <text x={x} y={plot.bottom + 14} textAnchor="middle">{format(v)}</text>
           </g>
         );
       })}
@@ -183,7 +317,7 @@ export function Axis({
       })}
 
       {xLabel && (
-        <text x={(plot.left + plot.right) / 2} y={VIEW.h - 4} textAnchor="middle" className="diagram-axis-label">
+        <text x={(plot.left + plot.right) / 2} y={VIEW.h - 6} textAnchor="middle" className="diagram-axis-label">
           {xLabel}
         </text>
       )}

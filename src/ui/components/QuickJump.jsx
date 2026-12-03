@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { useNavOrder } from '../NavOrderContext.jsx';
-import { searchQuickJump, moveSelection } from '../quick-jump.mjs';
+import { searchQuickJump, moveSelection, instantEval, uiFallback } from '../quick-jump.mjs';
 
 /**
  * The quick-jump palette: one box that searches every tab and every saved
@@ -21,13 +21,18 @@ import { searchQuickJump, moveSelection } from '../quick-jump.mjs';
  * the history panel uses, so the palette is not a second implementation of
  * restoration — it is a second doorway into the one that exists.
  */
-export default function QuickJump({ open, onClose, tabs, current, entries, onGoTo, onReplay }) {
-  const { t } = useI18n();
+export default function QuickJump({
+  open, onClose, tabs, current, entries, onGoTo, onReplay, onPrefill,
+}) {
+  const { t, locale } = useI18n();
+  const tx = (key, params) => uiFallback(t, locale, key, params);
   const { order } = useNavOrder();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
+  const [copied, setCopied] = useState(false);
   const inputRef = useRef(null);
   const listRef = useRef(null);
+  const copyTimerRef = useRef(null);
 
   /*
    * The palette's tab list follows the user's own nav order — the same order
@@ -48,6 +53,8 @@ export default function QuickJump({ open, onClose, tabs, current, entries, onGoT
     return out;
   }, [tabs, order]);
 
+  const instant = useMemo(() => instantEval(query), [query]);
+
   const results = useMemo(
     () => searchQuickJump(orderedTabs, entries, query, t),
     [orderedTabs, entries, query, t],
@@ -63,7 +70,7 @@ export default function QuickJump({ open, onClose, tabs, current, entries, onGoT
    * left where it was points at a row that may no longer exist, and pointing
    * at nothing is how Enter comes to do the wrong thing silently.
    */
-  useEffect(() => { setSelected(0); }, [query]);
+  useEffect(() => { setSelected(0); setCopied(false); }, [query]);
 
   // Focus the box on open, and clear it so the palette opens ready for a new
   // query rather than showing the last one. Both happen in the same effect
@@ -72,9 +79,14 @@ export default function QuickJump({ open, onClose, tabs, current, entries, onGoT
     if (!open) return;
     setQuery('');
     setSelected(0);
+    setCopied(false);
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open]);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   // Keep the highlighted row in view when the cursor moves past the list's
   // edge. `scrollIntoView({ block: 'nearest' })` moves the list the minimum
@@ -96,6 +108,26 @@ export default function QuickJump({ open, onClose, tabs, current, entries, onGoT
     onClose();
   }
 
+  function openWeighPrefill() {
+    if (!instant || instant.kind !== 'weigh') return;
+    if (onPrefill) onPrefill('weigh', instant.prefillInputs);
+    else if (onReplay) onReplay({ kind: 'stockFromSolid', inputs: instant.prefillInputs });
+    else onGoTo?.('weigh');
+    onClose();
+  }
+
+  async function copyInstant() {
+    if (!instant?.answerText) return;
+    try {
+      await navigator?.clipboard?.writeText?.(instant.answerText);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts; still surface feedback safely.
+    }
+    setCopied(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
+  }
+
   function onKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -105,7 +137,8 @@ export default function QuickJump({ open, onClose, tabs, current, entries, onGoT
       setSelected((i) => moveSelection(i, -1, rows.length));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      choose(rows[selected]);
+      if (rows[selected]) choose(rows[selected]);
+      else if (instant?.kind === 'weigh') openWeighPrefill();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
@@ -142,6 +175,110 @@ export default function QuickJump({ open, onClose, tabs, current, entries, onGoT
           />
           <kbd>Esc</kbd>
         </div>
+
+        {instant && (
+          <div
+            className="quick-jump-instant"
+            role="region"
+            aria-label={tx('quickJump.instantTitle')}
+            style={{
+              margin: 'var(--s2) var(--s3) 0',
+              padding: 'var(--s3)',
+              borderRadius: 'var(--r-md)',
+              border: '1px solid var(--accent-line, var(--border-strong))',
+              background: 'var(--accent-soft)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--s3)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 'var(--s2)',
+                fontSize: 'var(--t-xs)',
+                color: 'var(--text-dim)',
+                marginBottom: '2px',
+              }}>
+                <Icons.example size={ICON_SIZE.inline} aria-hidden="true" />
+                <span style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                  {tx('quickJump.instantTitle')}
+                </span>
+                {instant.detailText && (
+                  <span style={{
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}>
+                    {instant.detailText}
+                  </span>
+                )}
+              </div>
+              <div
+                className="quick-jump-instant-val"
+                style={{
+                  fontSize: 'var(--t-lg)',
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  fontVariantNumeric: 'tabular-nums slashed-zero',
+                }}
+              >
+                {instant.answerText}
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s2)', flex: 'none' }}>
+              <button
+                type="button"
+                className="quick-jump-instant-btn"
+                onClick={copyInstant}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '5px 10px',
+                  borderRadius: 'var(--r-sm)',
+                  border: '1px solid var(--border-strong)',
+                  background: 'var(--surface)',
+                  color: 'var(--text)',
+                  fontSize: 'var(--t-xs)',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {copied && <Icons.check size={ICON_SIZE.inline} aria-hidden="true" />}
+                {copied ? tx('quickJump.copied') : tx('quickJump.copy')}
+              </button>
+              {instant.kind === 'weigh' && (
+                <button
+                  type="button"
+                  className="quick-jump-instant-btn is-primary"
+                  onClick={openWeighPrefill}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '5px 10px',
+                    borderRadius: 'var(--r-sm)',
+                    border: '1px solid var(--accent)',
+                    background: 'var(--accent)',
+                    color: 'var(--accent-ink)',
+                    fontSize: 'var(--t-xs)',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <Icons.weigh size={ICON_SIZE.inline} aria-hidden="true" />
+                  {tx('quickJump.openWeigh')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div
           ref={listRef}
@@ -206,7 +343,7 @@ export default function QuickJump({ open, onClose, tabs, current, entries, onGoT
             );
           })}
 
-          {rows.length === 0 && (
+          {rows.length === 0 && !instant && (
             <div className="quick-jump-empty" role="status">{t('quickJump.noMatch', { query })}</div>
           )}
         </div>
