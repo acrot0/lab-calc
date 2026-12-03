@@ -410,8 +410,16 @@ step(`APK: ${path.relative(ROOT, apk)}（${sizeMb} MB）`);
  */
 const sevenZip = ['C:\\Program Files\\7-Zip\\7z.exe', 'C:\\Program Files (x86)\\7-Zip\\7z.exe']
   .find((c) => fs.existsSync(c));
-if (sevenZip) {
-  const listing = execFileSync(sevenZip, ['l', apk], { encoding: 'utf8' });
+// 没有 7-Zip 时退到 Windows 自带的 bsdtar（libarchive，能读 zip），
+// 免得结构检查被整段跳过——那正是产物不完整最需要被发现的时候。
+const tarBin = 'C:\\WINDOWS\\system32\\tar.exe';
+const lister = sevenZip
+  ? (p) => execFileSync(sevenZip, ['l', p], { encoding: 'utf8' })
+  : fs.existsSync(tarBin)
+    ? (p) => execFileSync(tarBin, ['-tf', p], { encoding: 'utf8' })
+    : null;
+if (lister) {
+  const listing = lister(apk);
   for (const required of ['AndroidManifest.xml', 'classes.dex']) {
     if (!listing.includes(required)) die(`APK 里没有 ${required} —— 产物不完整。`);
   }
@@ -429,7 +437,7 @@ if (sevenZip) {
   }
   step('APK 结构检查通过（AndroidManifest.xml / classes.dex / web 资源）');
 } else {
-  console.warn('  ! 没找到 7-Zip，跳过 APK 结构检查');
+  console.warn('  ! 没找到 7-Zip 或 bsdtar，跳过 APK 结构检查');
 }
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
