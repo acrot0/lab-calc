@@ -166,14 +166,27 @@ fs.mkdirSync(outDir, { recursive: true });
  * handles the archive on disk.
  */
 function unzip(zip, dest) {
-  const candidates = [
-    'C:\\Program Files\\7-Zip\\7z.exe',
-    'C:\\Program Files (x86)\\7-Zip\\7z.exe',
-    '7z',
+  // 绝对路径先试，再试 PATH 里的 7z，最后退到 Windows 自带的 bsdtar
+  // （libarchive，能读 zip）。旧写法 `c === '7z' || existsSync(c)` 会永远命中
+  // 字面量 '7z'，机器上没装 7-Zip 时直接 ENOENT。
+  const attempts = [
+    ['C:\\Program Files\\7-Zip\\7z.exe', (b) => [b, ['x', zip, `-o${dest}`, '-y']]],
+    ['C:\\Program Files (x86)\\7-Zip\\7z.exe', (b) => [b, ['x', zip, `-o${dest}`, '-y']]],
+    ['7z', (b) => [b, ['x', zip, `-o${dest}`, '-y']]],
+    ['C:\\WINDOWS\\system32\\tar.exe', (b) => [b, ['-xf', zip, '-C', dest]]],
   ];
-  const sevenZip = candidates.find((c) => c === '7z' || fs.existsSync(c));
-  if (!sevenZip) die('找不到 7-Zip。装一个，或把 7z.exe 放进 PATH。');
-  execFileSync(sevenZip, ['x', zip, `-o${dest}`, '-y'], { stdio: 'pipe' });
+  const errors = [];
+  for (const [bin, argv] of attempts) {
+    if (bin !== '7z' && !fs.existsSync(bin)) continue;
+    try {
+      const [file, args] = argv(bin);
+      execFileSync(file, args, { stdio: 'pipe' });
+      return;
+    } catch (err) {
+      errors.push(`${bin}: ${err.code || err.message}`);
+    }
+  }
+  die('解压运行时失败，7-Zip 与 bsdtar 都不可用：\n  ' + errors.join('\n  '));
 }
 
 step('解压运行时 …');
