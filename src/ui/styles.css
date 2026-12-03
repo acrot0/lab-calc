@@ -632,6 +632,8 @@ body {
 }
 
 select.control {
+  -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
   padding-right: 26px;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
@@ -2138,7 +2140,7 @@ select.control {
 .field input:focus,
 .field select:focus {
   outline: none;
-  background: var(--surface);
+  background-color: var(--surface);
   border-color: var(--accent);
   box-shadow: var(--focus-ring) var(--accent-soft);
 }
@@ -2163,6 +2165,8 @@ select.control {
 }
 
 .field select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
   cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
@@ -2171,6 +2175,11 @@ select.control {
   background-size: 5px 5px, 5px 5px;
   background-repeat: no-repeat;
   padding-right: var(--s8);
+}
+
+select.control::picker-icon,
+.field select::picker-icon {
+  display: none;
 }
 
 .row {

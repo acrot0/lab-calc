@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] — 2026-12-04
+
+### Fixed
+
+- Added missing `tour.kinetics` copy in both `zh` and `en` locales so the empty-state feature tour describes the enzyme kinetics module instead of showing a raw key.
+- Prevented native/duplicate dropdown chevrons on `<select>` controls (`-webkit-appearance`/`-moz-appearance`/`::picker-icon`) and preserved the custom chevron on `:focus` by switching `background` shorthand to `background-color`.
+
 ## [1.5.0] — 2026-12-03
 
 ### Added

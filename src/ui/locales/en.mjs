@@ -1118,6 +1118,7 @@ export const en = {
     ph: 'Weak acid/base pH, ideal beside activity-corrected',
     percent: 'w/v, w/w, v/v and molarity, converted either way',
     curve: 'Titration curve and equivalence point, measured data too',
+    kinetics: 'Michaelis-Menten kinetics fitting and batch initial rates, with journal SVG export',
     reagent: 'Concentrated reagents to molarity via density and assay',
     spectro: 'Beer-Lambert absorbance/concentration, with uncertainty',
     lab: 'Pipetting, centrifuge, dilution-factor bench math',
