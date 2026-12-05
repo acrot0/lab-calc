@@ -4,7 +4,9 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TextField, NumField } from '../src/ui/components/Fields.jsx';
 import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
-import { canFill, currentFieldLabel, clearField } from '../src/ui/field-bridge.mjs';
+import {
+  canFill, currentFieldLabel, clearField, fillField, fillFieldById, listFields,
+} from '../src/ui/field-bridge.mjs';
 
 /*
  * Every field the calculator can fill must register itself.
@@ -122,5 +124,44 @@ describe('fill target registration', () => {
 
     await act(async () => { inputs[1].focus(); });
     expect(currentFieldLabel()).toBe('目标浓度');
+  });
+
+  it('should trigger React onChange and recompute derived results on fillField and fillFieldById', async () => {
+    // Regression for the bug where `writeElementValue` started its descriptor
+    // walk on `el` instead of `Object.getPrototypeOf(el)`, hitting React's own
+    // instance valueTracker setter: the DOM box visibly showed the filled
+    // number while React swallowed `input` and left the calculated result stuck
+    // at its default value.
+    function LiveWeighProbe() {
+      const [molarity, setMolarity] = React.useState('0.5');
+      const massG = Number(molarity) * 0.5 * 58.44;
+      return React.createElement(
+        'div',
+        null,
+        React.createElement(NumField, {
+          label: '目标浓度 (mol/L)',
+          value: molarity,
+          onChange: setMolarity,
+        }),
+        React.createElement('output', { 'data-testid': 'mass' }, massG.toFixed(2)),
+      );
+    }
+
+    await render(React.createElement(LiveWeighProbe));
+    const input = await focusInput();
+    expect(container.querySelector('[data-testid="mass"]').textContent).toBe('14.61');
+
+    await act(async () => {
+      expect(fillField('2')).toBe(true);
+    });
+    expect(input.value).toBe('2');
+    expect(container.querySelector('[data-testid="mass"]').textContent).toBe('58.44');
+
+    const [{ id }] = listFields();
+    await act(async () => {
+      expect(fillFieldById(id, '1.5')).toBe(true);
+    });
+    expect(input.value).toBe('1.5');
+    expect(container.querySelector('[data-testid="mass"]').textContent).toBe('43.83');
   });
 });

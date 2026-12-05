@@ -181,15 +181,29 @@ export function canFill() {
  */
 function writeElementValue(el, text) {
   if (!el || !el.isConnected) return false;
-  let proto = el;
+  const prev = el.value;
+  // Walk starting from the prototype so we bypass the instance-level `value`
+  // property React's `trackValueOnNode` defines directly on `<input>` /
+  // `<textarea>` nodes. Calling React's own instance setter updates both the
+  // DOM and React's `_valueTracker` in lockstep, causing React to see no delta
+  // and silently swallow the subsequent `input` event (the box visibly shows
+  // the filled number while the tab's state and result stay at their defaults).
+  // Fall back to the own descriptor only for plain non-DOM test doubles.
+  let proto = Object.getPrototypeOf(el);
   let setter = null;
   while (proto && !setter) {
     setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
     proto = Object.getPrototypeOf(proto);
   }
+  if (!setter) {
+    setter = Object.getOwnPropertyDescriptor(el, 'value')?.set ?? null;
+  }
   if (!setter) return false;
 
   setter.call(el, text);
+  if (el._valueTracker && typeof el._valueTracker.setValue === 'function') {
+    el._valueTracker.setValue(prev);
+  }
   el.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }

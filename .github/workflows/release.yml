@@ -292,3 +292,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-release-assets.mjs "${GITHUB_REF_NAME}"
+
+      - name: Publish the verified release
+        # Keeping the release as a draft until `check-release-assets.mjs` passes
+        # prevents half-built releases from going live; leaving it as a draft
+        # forever meant v1.4.0–v1.9.0 stayed invisible on GitHub and kept
+        # `/releases/latest` pinned at v1.3.0. Once every promised asset is
+        # verified present, publish automatically as Latest.
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "${GITHUB_REF_NAME}" --draft=false --latest

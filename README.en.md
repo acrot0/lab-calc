@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/github/v/release/acrot0/lab-calc?style=flat-square&color=0f766e" alt="Release" />
     <img src="https://img.shields.io/github/actions/workflow/status/acrot0/lab-calc/ci.yml?style=flat-square" alt="CI" />
-    <img src="https://img.shields.io/badge/tests-2955%20passing-0f766e?style=flat-square" alt="Tests" />
+    <img src="https://img.shields.io/badge/tests-2956%20passing-0f766e?style=flat-square" alt="Tests" />
     <img src="https://img.shields.io/github/license/acrot0/lab-calc?style=flat-square" alt="MIT" />
     <img src="https://img.shields.io/badge/offline--first-PWA%20%7C%20Tauri%20%7C%20Android-334155?style=flat-square" alt="Platforms" />
   </p>
@@ -122,13 +122,13 @@ SHA-1    B8:2E:6B:A6:7F:FB:8D:34:31:37:FE:50:C3:AD:26:F3:69:C0:DB:D1
 npm install
 npm run dev      # start local dev server
 npm run build    # build static bundle to dist/
-npm test         # 2955 tests across 146 test files
+npm test         # 2956 tests across 146 test files
 npm run verify   # import graph + dead exports + icons + licences + authorship + design audit + doc numbers + smoke
 ```
 
 | Metric | Status |
 |---|---|
-| **Suite & Architecture** | 2955 tests passing / 146 test files · pure `src/calc/` layer with zero DOM/i18n side effects |
+| **Suite & Architecture** | 2956 tests passing / 146 test files · pure `src/calc/` layer with zero DOM/i18n side effects |
 | **Platforms & Exports** | Web (PWA) · Windows (Tauri / Electron) · Android · Excel / CSV / Markdown / PDF / JSON / Journal SVG |
 | **Typography & Icons** | [Geist](https://vercel.com/font) & [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL-1.1) · [Phosphor Icons](https://phosphoricons.com) (MIT) |
 

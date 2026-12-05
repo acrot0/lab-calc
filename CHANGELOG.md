@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-05
+
+### Fixed
+- **Calculator-to-field live recomputation**: fixed `writeElementValue` in `src/ui/field-bridge.mjs` to start its descriptor walk on `Object.getPrototypeOf(el)` and reset React's `_valueTracker` before dispatching `input`, preventing React from swallowing synthetic `onChange` events when values were filled from the calculator drawer (previously the box visibly showed the new number while the tab result stayed at its default). Added a React 19 end-to-end regression test in `test/field-bridge-textfield.test.mjs`.
+- **Automatic GitHub Release publishing**: added a post-verification `Publish the verified release` step (`--draft=false --latest`) to `.github/workflows/release.yml` so verified releases go live automatically instead of remaining hidden as Drafts.
+
+### Changed
+- **Tauri v2 ESM split & native slimming**: added dedicated `--mode tauri` (`__NO_SW__: true` with native ES-module code splitting, cutting Tauri boot JS from 2,038 KB to 383 KB), added `[profile.release]` size optimization (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`) to `src-tauri/Cargo.toml`, enabled NSIS `lzma` compression, and trimmed 8 unused non-Latin/Greek font subsets (`-60%` font weight).
+
 ## [2.0.0] - 2026-12-05
 
 ### Added
