@@ -179,3 +179,74 @@ export function masterMix({ components, reactions, excessPercent = 0 }) {
     totalVolume: rows.reduce((sum, r) => sum + r.total, 0),
   };
 }
+
+/**
+ * In vivo dosing and co-solvent vehicle formulation (MCE / Selleck order).
+ *
+ * Computes the working concentration, total compound mass with overage,
+ * individual co-solvent volumes in mL, and the stepwise addition order
+ * (`dmso` → `peg300` → `tween80` → `saline`) filtered to non-zero components.
+ */
+export function inVivoFormulation({
+  doseMgKg,
+  weightG,
+  doseVolumeUl,
+  animalCount,
+  overagePct = 10,
+  dmsoPct = 10,
+  peg300Pct = 40,
+  tween80Pct = 5,
+}) {
+  requirePositive(doseMgKg, 'doseMgKg');
+  requirePositive(weightG, 'weightG');
+  requirePositive(doseVolumeUl, 'doseVolumeUl');
+  requirePositive(animalCount, 'animalCount');
+  requireNonNegative(overagePct, 'overagePct');
+  requireNonNegative(dmsoPct, 'dmsoPct');
+  requireNonNegative(peg300Pct, 'peg300Pct');
+  requireNonNegative(tween80Pct, 'tween80Pct');
+
+  const cosolventSum = dmsoPct + peg300Pct + tween80Pct;
+  if (cosolventSum > 100) {
+    fail('lab.cosolventExceeds100', { sum: cosolventSum });
+  }
+
+  const salinePct = 100 - cosolventSum;
+  const dosePerAnimalMg = doseMgKg * (weightG / 1000);
+  const workingConcMgMl = dosePerAnimalMg / (doseVolumeUl / 1000);
+  const totalVolumeMl = (doseVolumeUl * animalCount * (1 + overagePct / 100)) / 1000;
+  const totalCompoundMg = workingConcMgMl * totalVolumeMl;
+
+  const dmsoMl = (totalVolumeMl * dmsoPct) / 100;
+  const peg300Ml = (totalVolumeMl * peg300Pct) / 100;
+  const tween80Ml = (totalVolumeMl * tween80Pct) / 100;
+  const salineMl = (totalVolumeMl * salinePct) / 100;
+  const dmsoStockConcMgMl = dmsoMl > 0 ? totalCompoundMg / dmsoMl : null;
+
+  const orderOfAddition = [
+    ['dmso', dmsoMl],
+    ['peg300', peg300Ml],
+    ['tween80', tween80Ml],
+    ['saline', salineMl],
+  ]
+    .filter(([, vol]) => vol > 0)
+    .map(([name]) => name);
+
+  const warnings = [];
+  if (dmsoPct > 10) warnings.push('high_dmso');
+
+  return {
+    dosePerAnimalMg,
+    workingConcMgMl,
+    totalVolumeMl,
+    totalCompoundMg,
+    dmsoMl,
+    peg300Ml,
+    tween80Ml,
+    salineMl,
+    salinePct,
+    dmsoStockConcMgMl,
+    orderOfAddition,
+    warnings,
+  };
+}

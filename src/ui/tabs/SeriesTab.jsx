@@ -10,6 +10,8 @@ import Card from '../components/Card.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import TabEmpty from '../components/TabEmpty.jsx';
 import { ArtTubes } from '../components/Illustrations.jsx';
+import { Icons, ICON_SIZE } from '../icons.jsx';
+import { planPipetteTransfer } from '../../calc/pipette.mjs';
 
 export default function SeriesTab({ onRecord, restored, theme = 'dark' }) {
   const { t } = useI18n();
@@ -135,20 +137,40 @@ export default function SeriesTab({ onRecord, restored, theme = 'dark' }) {
                 <th scope="col">{t('series.colSource')}</th>
                 <th scope="col">{t('series.colTake')}</th>
                 <th scope="col">{t('series.colDiluent')}</th>
+                <th scope="col">{t('series.colPipette')}</th>
               </tr>
             </thead>
             <tbody>
-              {out.map((s) => (
-                <tr key={s.step}>
-                  <th scope="row">{s.step}</th>
-                  {/* A 1:100 series reaches 1e-16 by tube 8, and fmt would
-                      render that as 0 — a row claiming no solute at all. */}
-                  <td>{fmtSci(s.conc, 4)}</td>
-                  <td>{s.step === 1 ? t('series.stock') : t('series.fromTube', { n: s.step - 1 })}</td>
-                  <td>{fmt(s.stockVolumeMl, 2)} mL</td>
-                  <td>{fmt(s.diluentVolumeMl, 2)} mL</td>
-                </tr>
-              ))}
+              {out.map((s) => {
+                const pip = planPipetteTransfer(s.stockVolumeMl * 1000);
+                const decimals = pip && pip.stepUl < 0.1 ? 2 : 1;
+                return (
+                  <tr key={s.step}>
+                    <th scope="row">{s.step}</th>
+                    {/* A 1:100 series reaches 1e-16 by tube 8, and fmt would
+                        render that as 0 — a row claiming no solute at all. */}
+                    <td>{fmtSci(s.conc, 4)}</td>
+                    <td>{s.step === 1 ? t('series.stock') : t('series.fromTube', { n: s.step - 1 })}</td>
+                    <td>{fmt(s.stockVolumeMl, 2)} mL</td>
+                    <td>{fmt(s.diluentVolumeMl, 2)} mL</td>
+                    <td>
+                      {pip ? (
+                        <span
+                          className={`pipette-badge is-${pip.status}`}
+                          title={t(`pipette.status_${pip.status}`)}
+                        >
+                          {(pip.status === 'below_min' || pip.status === 'low_range') && (
+                            <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />
+                          )}
+                          {pip.status === 'multi_dispense'
+                            ? `${pip.pipette.label} ×${pip.splits} · ${pip.perSplitUl.toFixed(decimals)} µL`
+                            : `${pip.pipette.label} · ${pip.dialedUl.toFixed(decimals)} µL`}
+                        </span>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           <Worked steps={worked} label={t('common.worked')} />

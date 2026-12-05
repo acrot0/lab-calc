@@ -155,6 +155,13 @@ const lab = byMode({
   moles: (i, o, t) => t('summaries.labMoles', {
     formula: i.formula, mass: fmt(o.massG, 4), moles: fmt(o.moles, 6),
   }),
+  invivo: (i, o, t) => t('summaries.labInvivo', {
+    dose: fmt(i.doseMgKg, 3),
+    animals: fmt(i.animalCount, 0),
+    conc: fmt(o.workingConcMgMl, 4),
+    mass: fmt(o.totalCompoundMg, 4),
+    volume: fmt(o.totalVolumeMl, 3),
+  }),
 }, 'moles');
 
 const colligative = byMode({
@@ -215,6 +222,19 @@ const bio = byMode({
   }),
   kinetics: (i, o, t) => t('summaries.bioKinetics', {
     vmax: fmt(o.vmax, 4), km: fmt(o.km, 4), r2: fmt(o.r2, 4),
+  }),
+  ligation: (i, o, t) => {
+    const ref = o.rows?.find((r) => r.ratio === 3) ?? o.rows?.[0];
+    return t('summaries.bioLigation', {
+      vectorBp: fmt(i.vectorBp, 0),
+      insertBp: fmt(i.insertBp, 0),
+      vectorNg: fmt(i.vectorNg, 2),
+      insertNg: ref ? fmt(ref.insertNg, 2) : '?',
+    });
+  },
+  hemo: (i, o, t) => t('summaries.bioHemo', {
+    live: fmtSci(o.livePerMl, 4),
+    viability: fmt(o.viabilityPct, 1),
   }),
 }, 'nucleic');
 

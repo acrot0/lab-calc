@@ -117,4 +117,78 @@ describe('searchInventory', () => {
     expect(searchInventory(items, '  ')).toHaveLength(2);
     expect(searchInventory(items, 'zzz')).toHaveLength(0);
   });
+
+  it('should match formula case-insensitively', () => {
+    const withFormula = [
+      { name: 'Hydrochloric acid', formula: 'HCl', lot: '', location: '', note: '' },
+      { name: 'Sodium hydroxide', formula: 'NaOH', lot: '', location: '', note: '' },
+    ];
+    expect(searchInventory(withFormula, 'hcl')).toHaveLength(1);
+    expect(searchInventory(withFormula, 'naoh')[0].name).toBe('Sodium hydroxide');
+  });
+});
+
+describe('chemistry fields (formula, purity, density, stockConc)', () => {
+  it('should default chemistry fields to empty strings for legacy items', () => {
+    const s = memoryStore({
+      [INVENTORY_KEY]: JSON.stringify([
+        { id: 'legacy-1', name: 'Tris', lot: 'L1', location: 'A1', openedAt: '', expiry: '', note: '', createdAt: '2026-01-01T00:00:00Z' },
+      ]),
+    });
+    const [loaded] = loadInventory(s);
+    expect(loaded.formula).toBe('');
+    expect(loaded.purity).toBe('');
+    expect(loaded.density).toBe('');
+    expect(loaded.stockConc).toBe('');
+  });
+
+  it('should clean and round-trip valid chemistry fields', () => {
+    const s = memoryStore();
+    const items = addItem([], {
+      name: 'Hydrochloric acid',
+      formula: '  HCl  ',
+      purity: 37,
+      density: ' 1.19 ',
+      stockConc: 12.1,
+    }, NOW);
+    expect(items[0].formula).toBe('HCl');
+    expect(items[0].purity).toBe('37');
+    expect(items[0].density).toBe('1.19');
+    expect(items[0].stockConc).toBe('12.1');
+    expect(saveInventory(s, items)).toBe(true);
+    expect(loadInventory(s)).toEqual(items);
+  });
+
+  it('should reject invalid numeric chemistry values as empty strings', () => {
+    const [item] = addItem([], {
+      name: 'Bad reagent',
+      purity: 105,
+      density: -1.2,
+      stockConc: 'abc',
+    }, NOW);
+    expect(item.purity).toBe('');
+    expect(item.density).toBe('');
+    expect(item.stockConc).toBe('');
+
+    const [zeroPurity] = addItem([], { name: 'Zero', purity: 0 }, NOW);
+    expect(zeroPurity.purity).toBe('');
+
+    const [hundred] = addItem([], { name: 'Pure', purity: 100 }, NOW);
+    expect(hundred.purity).toBe('100');
+  });
+
+  it('should patch chemistry fields via updateItem', () => {
+    const [item] = addItem([], { name: 'Sulfuric acid' }, NOW);
+    const updated = updateItem([item], item.id, {
+      formula: 'H2SO4',
+      purity: '98.0',
+      density: 1.84,
+      stockConc: '18.4',
+    });
+    expect(updated[0].formula).toBe('H2SO4');
+    expect(updated[0].purity).toBe('98.0');
+    expect(updated[0].density).toBe('1.84');
+    expect(updated[0].stockConc).toBe('18.4');
+    expect(updated[0].name).toBe('Sulfuric acid');
+  });
 });

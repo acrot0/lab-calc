@@ -3798,6 +3798,30 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
   overflow-wrap: anywhere;
 }
 
+.inv-chem-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  margin-top: var(--s1);
+}
+
+.inv-chem-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+  color: var(--text-mid);
+  font-family: var(--font-num);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .inv-actions { display: flex; gap: var(--s1); flex: none; }
 
 .inv-edit {
@@ -7992,6 +8016,508 @@ kbd,
   display: flex;
   flex-direction: column;
   gap: var(--s2);
+}
+
+/* ==========================================================================
+   v1.6 Bench Mode Overlay
+   ========================================================================== */
+
+.bench-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  background: var(--bg);
+  color: var(--text);
+  padding: calc(var(--s4) + var(--safe-top)) calc(var(--s4) + var(--safe-right)) calc(var(--s4) + var(--safe-bottom)) calc(var(--s4) + var(--safe-left));
+  overflow-y: auto;
+  overflow-x: clip;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--border-strong) 75%, transparent) transparent;
+}
+
+.bench-overlay > header,
+.bench-overlay > main,
+.bench-overlay > footer {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+  min-width: 0;
+}
+
+.bench-overlay > header {
+  padding-bottom: var(--s4);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.bench-overlay > header h2 {
+  overflow-wrap: anywhere;
+}
+
+.bench-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.bench-progress-fill {
+  height: 100%;
+  border-radius: var(--r-full);
+  background: var(--ok);
+  transition: width var(--dur-fx-m) var(--ease-fx-crisp);
+}
+
+.bench-overlay > main button[aria-pressed],
+.bench-step {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--s4) var(--s5);
+  border-radius: var(--r-lg);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease),
+              box-shadow var(--dur-fast) var(--ease);
+}
+
+.bench-overlay > main button[aria-pressed]:hover,
+.bench-step:hover {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+
+.bench-overlay > main button[aria-pressed]:focus-visible,
+.bench-step:focus-visible,
+.bench-overlay .control:focus-visible,
+.bench-overlay .primary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring) var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.bench-overlay > main button[aria-pressed="true"],
+.bench-step.is-checked {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+  box-shadow: inset 4px 0 0 var(--ok);
+}
+
+.bench-overlay > main button[aria-pressed="true"] > span:last-child,
+.bench-step.is-checked .bench-step-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  opacity: 0.78;
+}
+
+.bench-overlay .control,
+.bench-overlay .primary {
+  min-height: 52px;
+  white-space: nowrap;
+}
+
+.bench-overlay > footer,
+.bench-timer-bar {
+  padding: var(--s4) var(--s5);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  .bench-overlay {
+    padding: calc(var(--s3) + var(--safe-top)) calc(var(--s3) + var(--safe-right)) calc(var(--s3) + var(--safe-bottom)) calc(var(--s3) + var(--safe-left));
+    gap: var(--s3);
+  }
+  .bench-overlay > main button[aria-pressed],
+  .bench-step {
+    padding: var(--s3) var(--s4);
+    gap: var(--s3);
+  }
+  .bench-overlay > footer,
+  .bench-timer-bar {
+    padding: var(--s3) var(--s4);
+  }
+}
+
+/* ==========================================================================
+   v1.6 Pipette & Serial Dilution
+   ========================================================================== */
+
+.pipette-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-top: var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.pipette-card.is-ok { border-left: 3px solid var(--ok); }
+.pipette-card.is-low_range,
+.pipette-card.is-multi_dispense { border-left: 3px solid var(--warn); }
+.pipette-card.is-below_min { border-left: 3px solid var(--err); }
+
+.pipette-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.pipette-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  color: var(--text);
+  min-width: 0;
+}
+
+.pipette-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--s3);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--border);
+}
+
+.pipette-card-metrics > div > span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text-dim);
+  font-size: var(--t-xs);
+}
+
+.pipette-card-metrics > div > strong {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.pipette-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px var(--s3);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-num);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.pipette-badge.is-ok {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.pipette-badge.is-low_range,
+.pipette-badge.is-multi_dispense,
+.pipette-badge--warn {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.pipette-badge.is-below_min,
+.pipette-badge--danger {
+  border-color: var(--err-line);
+  background: var(--err-soft);
+  color: var(--err-ink);
+}
+
+.serial-plan {
+  margin-top: var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.serial-plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.serial-plan-head > strong {
+  font-size: var(--t-sm);
+  color: var(--text);
+}
+
+.serial-plan-summary {
+  font-family: var(--font-num);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-mid);
+  overflow-wrap: anywhere;
+}
+
+.serial-plan-table {
+  width: 100%;
+  margin-top: var(--s3);
+  border-collapse: collapse;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.serial-plan-table th,
+.serial-plan-table td {
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.serial-plan-table thead th {
+  color: var(--text-dim);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  border-bottom-color: var(--border-strong);
+}
+
+.serial-plan-table tbody tr:last-child th,
+.serial-plan-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.serial-plan-table tbody tr:hover {
+  background: var(--surface-3);
+}
+
+/* ==========================================================================
+   v1.6 Reagent Shelf Closed-Loop
+   ========================================================================== */
+
+.shelf-picker-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+  min-width: 0;
+}
+
+.shelf-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+select.shelf-picker {
+  display: block;
+  width: 100%;
+  margin-bottom: 0;
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+}
+
+.shelf-picker select {
+  width: 100%;
+  min-width: 0;
+}
+
+.shelf-expiry-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s1);
+  margin-bottom: var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.shelf-expiry-warn.is-expiring {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.shelf-expiry-warn.is-expired,
+.shelf-expiry-warn--expired {
+  border-color: var(--err-line);
+  background: var(--err-soft);
+  color: var(--err-ink);
+}
+
+.shelf-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+
+.shelf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+  color: var(--text-mid);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   v1.6 Recipe Library & In Vivo Order-of-Addition
+   ========================================================================== */
+
+.recipe-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+
+@media (min-width: 640px) {
+  .recipe-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.recipe-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.recipe-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
+
+.recipe-card:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring) var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.recipe-card.is-active,
+.recipe-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.recipe-vol-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+
+.order-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.order-step,
+.order-step-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px var(--s3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.order-step-label {
+  color: var(--text-mid);
+}
+
+.order-step-vol {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.re-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-size: var(--t-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 /* Explicit in-app motion-off override */

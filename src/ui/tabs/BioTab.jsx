@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc,
   seedingVolume, doublingTime, centrifuge, kFactor,
-  michaelisMenten, catalyticEfficiency,
+  michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer,
 } from '../../calc/bio.mjs';
 import { NumField, Result, Warn, Err } from '../components/Fields.jsx';
 import { UncertaintyPanel, Contribution } from '../components/UncertaintyPanel.jsx';
@@ -11,6 +11,7 @@ import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
+import { Icons } from '../icons.jsx';
 import KineticsPlot from '../components/KineticsPlot.jsx';
 import { nucleicAcidInstrumentUncertainty } from '../../calc/instruments.mjs';
 
@@ -27,7 +28,7 @@ import { nucleicAcidInstrumentUncertainty } from '../../calc/instruments.mjs';
  * and a field that does not say which is a field that gets both.
  */
 const MODES = [
-  'nucleic', 'purity', 'dilution', 'oligo', 'seeding', 'doubling', 'centrifuge', 'kinetics',
+  'nucleic', 'purity', 'dilution', 'oligo', 'seeding', 'doubling', 'centrifuge', 'kinetics', 'ligation', 'hemo',
 ];
 
 /** Which nucleic acid types offer a coefficient, in the order a menu should list them. */
@@ -76,6 +77,20 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
     restored?.pointsText ?? '0.5,2.5\n1,5\n2,6.7\n5,7.1\n10,8.3',
   );
 
+  // DNA ligation molar ratio
+  const [vectorBp, setVectorBp] = useState(restored?.vectorBp != null ? String(restored.vectorBp) : '4000');
+  const [insertBp, setInsertBp] = useState(restored?.insertBp != null ? String(restored.insertBp) : '1000');
+  const [vectorNg, setVectorNg] = useState(restored?.vectorNg != null ? String(restored.vectorNg) : '50');
+  const [vectorConcNgUl, setVectorConcNgUl] = useState(restored?.vectorConcNgUl != null ? String(restored.vectorConcNgUl) : '');
+  const [insertConcNgUl, setInsertConcNgUl] = useState(restored?.insertConcNgUl != null ? String(restored.insertConcNgUl) : '');
+
+  // Hemocytometer cell counting
+  const [liveCount, setLiveCount] = useState(restored?.liveCount != null ? String(restored.liveCount) : '120');
+  const [deadCount, setDeadCount] = useState(restored?.deadCount != null ? String(restored.deadCount) : '8');
+  const [squares, setSquares] = useState(restored?.squares != null ? String(restored.squares) : '4');
+  const [dilutionFactor, setDilutionFactor] = useState(restored?.dilutionFactor != null ? String(restored.dilutionFactor) : '2');
+  const [totalVolumeMl, setTotalVolumeMl] = useState(restored?.totalVolumeMl != null ? String(restored.totalVolumeMl) : '');
+
   const [out, setOut] = useState(null);
   const [err, setErr] = useState(null);
 
@@ -108,7 +123,8 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
     setOut(null); setErr(null);
   }, [mode, a260, naType, pathCm, dilution, a280, a230, stockConc, finalVol, targetConc,
     sequence, stockDensity, targetDensity, cultureVol, cells0, cells1, hours, radius, rpm,
-    kcat, km, pointsText]);
+    kcat, km, pointsText, vectorBp, insertBp, vectorNg, vectorConcNgUl, insertConcNgUl,
+    liveCount, deadCount, squares, dilutionFactor, totalVolumeMl]);
 
   function run() {
     try {
@@ -137,6 +153,30 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
         inputs = { mode, radius: n(radius), rpm: n(rpm) };
         const c = centrifuge(n(rpm), n(radius), 'rpm');
         r = { ...c, k: kFactor(n(radius)).k };
+      } else if (mode === 'ligation') {
+        const vConc = String(vectorConcNgUl).trim() === '' ? null : n(vectorConcNgUl);
+        const iConc = String(insertConcNgUl).trim() === '' ? null : n(insertConcNgUl);
+        inputs = {
+          mode,
+          vectorBp: n(vectorBp),
+          insertBp: n(insertBp),
+          vectorNg: n(vectorNg),
+          vectorConcNgUl: vConc,
+          insertConcNgUl: iConc,
+        };
+        r = ligationRatio(inputs);
+      } else if (mode === 'hemo') {
+        const dead = String(deadCount).trim() === '' ? 0 : n(deadCount);
+        const volMl = String(totalVolumeMl).trim() === '' ? null : n(totalVolumeMl);
+        inputs = {
+          mode,
+          liveCount: n(liveCount),
+          deadCount: dead,
+          squares: n(squares),
+          dilutionFactor: n(dilutionFactor),
+          totalVolumeMl: volMl,
+        };
+        r = hemocytometer(inputs);
       } else {
         const pts = parsePoints(pointsText);
         inputs = { mode, kcat: n(kcat), km: n(km), points: pts };
@@ -246,13 +286,59 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
         },
       ];
     }
+    if (shown.mode === 'ligation') {
+      const refRow = shown.rows.find((row) => row.ratio === 3) ?? shown.rows[0];
+      return [
+        {
+          term: 'pmol',
+          value: t('common.worked_bioLigationVector', {
+            ng: fmt(shown.vectorNg, 2),
+            bp: fmt(shown.vectorBp, 0),
+            pmol: fmtSci(shown.vectorPmol, 4),
+          }),
+        },
+        ...(refRow ? [{
+          term: `${refRow.ratio}:1`,
+          value: t('common.worked_bioLigationInsert', {
+            vectorNg: fmt(shown.vectorNg, 2),
+            insertBp: fmt(shown.insertBp, 0),
+            vectorBp: fmt(shown.vectorBp, 0),
+            ratio: refRow.ratio,
+            insertNg: fmt(refRow.insertNg, 2),
+          }),
+        }] : []),
+      ];
+    }
+    if (shown.mode === 'hemo') {
+      return [
+        { term: 'cells/mL', value: t('common.worked_bioHemo') },
+        {
+          term: 'live',
+          value: t('common.worked_bioHemoStep', {
+            live: fmt(n(liveCount), 0),
+            squares: fmt(n(squares), 0),
+            dil: fmt(n(dilutionFactor), 2),
+            conc: fmtSci(shown.livePerMl, 4),
+          }),
+        },
+        {
+          term: '%',
+          value: t('common.worked_bioHemoViability', {
+            live: fmt(n(liveCount), 0),
+            total: fmt(shown.totalCounted, 0),
+            pct: fmt(shown.viabilityPct, 1),
+          }),
+        },
+      ];
+    }
     return [
       { term: 'Vmax', value: t('common.worked_bioVmax', { v: fmt(shown.vmax, 4) }) },
       { term: 'Km', value: t('common.worked_bioKm', { k: fmt(shown.km, 4) }) },
       { term: 'kcat/Km', value: t('common.worked_bioEff', { e: fmtSci(shown.efficiency, 4) }) },
     ];
   }, [shown, naType, a260, pathCm, dilution, targetConc, finalVol, stockConc,
-    targetDensity, cultureVol, stockDensity, cells0, cells1, hours, radius, rpm, t]);
+    targetDensity, cultureVol, stockDensity, cells0, cells1, hours, radius, rpm,
+    liveCount, squares, dilutionFactor, t]);
 
   return (
     <Card>
@@ -375,6 +461,41 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
             <NumField label={t('bio.kcat')} value={kcat} onChange={setKcat} min="0" hint={t('bio.kcatHint')} />
             <NumField label={t('bio.kmInput')} value={km} onChange={setKm} min="0" />
           </div>
+        </>
+      )}
+
+      {/* --- Ligation --- */}
+      {mode === 'ligation' && (
+        <>
+          <div className="row">
+            <NumField label={t('bio.ligationVectorBp')} value={vectorBp} onChange={setVectorBp} min="1" step="1" />
+            <NumField label={t('bio.ligationInsertBp')} value={insertBp} onChange={setInsertBp} min="1" step="1" />
+          </div>
+          <NumField label={t('bio.ligationVectorNg')} value={vectorNg} onChange={setVectorNg} min="0"
+            hint={t('bio.ligationVectorNgHint')} />
+          <div className="row">
+            <NumField label={t('bio.ligationVectorConc')} value={vectorConcNgUl} onChange={setVectorConcNgUl} min="0"
+              hint={t('bio.ligationConcOptionalHint')} />
+            <NumField label={t('bio.ligationInsertConc')} value={insertConcNgUl} onChange={setInsertConcNgUl} min="0" />
+          </div>
+        </>
+      )}
+
+      {/* --- Hemocytometer --- */}
+      {mode === 'hemo' && (
+        <>
+          <div className="row">
+            <NumField label={t('bio.hemoLiveCount')} value={liveCount} onChange={setLiveCount} min="0" step="1" />
+            <NumField label={t('bio.hemoDeadCount')} value={deadCount} onChange={setDeadCount} min="0" step="1" />
+          </div>
+          <div className="row">
+            <NumField label={t('bio.hemoSquares')} value={squares} onChange={setSquares} min="1" step="1"
+              hint={t('bio.hemoSquaresHint')} />
+            <NumField label={t('bio.hemoDilution')} value={dilutionFactor} onChange={setDilutionFactor} min="0"
+              hint={t('bio.hemoDilutionHint')} />
+          </div>
+          <NumField label={t('bio.hemoTotalVolume')} value={totalVolumeMl} onChange={setTotalVolumeMl} min="0"
+            hint={t('bio.hemoTotalVolumeHint')} />
         </>
       )}
 
@@ -528,6 +649,100 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
       {shown?.mode === 'kinetics' && shown.diffusionLimited && (
         <Warn>{t('bio.diffusionLimited')}</Warn>
       )}
+
+      {shown?.mode === 'ligation' && (() => {
+        const hasVectorVol = shown.rows.some((row) => row.vectorUl != null);
+        const hasInsertVol = shown.rows.some((row) => row.insertUl != null);
+        return (
+          <div>
+            <Result
+              value={fmtSci(shown.vectorPmol, 4)}
+              unit="pmol"
+              note={t('bio.ligationNote', { bp: fmt(shown.vectorBp, 0), ng: fmt(shown.vectorNg, 2) })}
+              rows={[
+                [t('bio.ligationInsertBp'), `${fmt(shown.insertBp, 0)} bp`],
+                ...(hasVectorVol ? [[t('bio.ligationVectorVol'), `${fmt(shown.rows[0].vectorUl, 2)} µL`]] : []),
+              ]}
+              worked={worked}
+              workedLabel={t('common.worked')}
+            />
+            <div className="result">
+              <div className="result-note">{t('bio.ligationTableTitle')}</div>
+              <table className="series-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('bio.ligationColRatio')}</th>
+                    <th scope="col">{t('bio.ligationColInsertNg')}</th>
+                    <th scope="col">{t('bio.ligationColInsertPmol')}</th>
+                    {hasVectorVol && <th scope="col">{t('bio.ligationColVectorUl')}</th>}
+                    {hasInsertVol && <th scope="col">{t('bio.ligationColInsertUl')}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.rows.map((row) => (
+                    <tr key={row.ratio}>
+                      <th scope="row">{`${row.ratio}:1`}</th>
+                      <td style={{ fontFamily: 'var(--font-num)' }}>{`${fmt(row.insertNg, 2)} ng`}</td>
+                      <td style={{ fontFamily: 'var(--font-num)' }}>{`${fmtSci(row.insertPmol, 4)} pmol`}</td>
+                      {hasVectorVol && (
+                        <td style={{ fontFamily: 'var(--font-num)' }}>
+                          {row.vectorUl != null ? `${fmt(row.vectorUl, 2)} µL` : '—'}
+                        </td>
+                      )}
+                      {hasInsertVol && (
+                        <td style={{ fontFamily: 'var(--font-num)' }}>
+                          {row.insertUl != null ? `${fmt(row.insertUl, 2)} µL` : '—'}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
+      {shown?.mode === 'hemo' && (() => {
+        const badgeClass = shown.viabilityPct >= 90
+          ? 'inv-badge is-ok'
+          : shown.viabilityPct >= 70
+            ? 'inv-badge is-expiring'
+            : 'inv-badge is-expired';
+        const statusKey = shown.viabilityPct >= 90
+          ? 'bio.hemoStatusHealthy'
+          : shown.viabilityPct >= 70
+            ? 'bio.hemoStatusFair'
+            : 'bio.hemoStatusPoor';
+        return (
+          <div>
+            <Result
+              value={fmtSci(shown.livePerMl, 4)}
+              unit="cells/mL"
+              note={t('bio.hemoNote', { viability: fmt(shown.viabilityPct, 1), counted: fmt(shown.totalCounted, 0) })}
+              rows={[
+                [t('bio.hemoTotalPerMl'), `${fmtSci(shown.totalPerMl, 4)} cells/mL`],
+                [t('bio.hemoDeadPerMl'), `${fmtSci(shown.deadPerMl, 4)} cells/mL`],
+                [t('bio.hemoViability'), `${fmt(shown.viabilityPct, 1)}%`],
+                ...(shown.totalLiveCells != null
+                  ? [[t('bio.hemoTotalLive'), `${fmtSci(shown.totalLiveCells, 4)} cells`]]
+                  : []),
+              ]}
+              worked={worked}
+              workedLabel={t('common.worked')}
+            />
+            <div className="row" style={{ marginTop: 'var(--s3)', alignItems: 'center' }}>
+              <span className={badgeClass}>
+                {shown.viabilityPct >= 90 ? <Icons.check /> : <Icons.warning />}
+                <span>{t(statusKey)}</span>
+              </span>
+            </div>
+            {shown.viabilityPct < 70 && (
+              <Warn>{t('bio.hemoLowViability', { pct: fmt(shown.viabilityPct, 1) })}</Warn>
+            )}
+          </div>
+        );
+      })()}
     </Card>
   );
 }

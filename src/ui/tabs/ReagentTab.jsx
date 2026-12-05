@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   molarityFromPercent, volumeForMolarity, normality, equivalentWeight,
   molality, moleFraction, ionicStrength, activityCoefficient, withinDaviesRange,
@@ -13,6 +13,7 @@ import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
 import { glasswareUncertainty } from '../../calc/instruments.mjs';
 import { productUncertainty } from '../../calc/uncertainty.mjs';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /**
  * Concentrated reagents with their published density and weight percentage.
@@ -32,6 +33,57 @@ const STOCKS = [
 
 const MODES = ['stock', 'volume', 'normality', 'molality', 'ionic'];
 
+function hasRequiredReagentInputs({ mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions }) {
+  if (mode === 'stock') return Boolean(formula.trim() && String(percent).trim() && String(density).trim());
+  if (mode === 'volume') return Boolean(formula.trim() && String(percent).trim() && String(density).trim() && String(targetM).trim() && String(targetV).trim());
+  if (mode === 'normality') return Boolean(formula.trim() && String(molarity).trim() && String(nEq).trim());
+  if (mode === 'molality') return Boolean(String(moles).trim() && String(solventKg).trim());
+  return ions.length > 0 && ions.every((x) => String(x.conc).trim() !== '' && String(x.charge).trim() !== '');
+}
+
+function computeReagent({ mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions }) {
+  let r;
+  let inputs;
+  if (mode === 'stock') {
+    inputs = { mode, percent: n(percent), density: n(density), formula };
+    r = molarityFromPercent(inputs);
+  } else if (mode === 'volume') {
+    inputs = { mode, percent: n(percent), density: n(density), formula, targetMolarity: n(targetM), targetVolumeMl: n(targetV) };
+    r = volumeForMolarity(inputs);
+  } else if (mode === 'normality') {
+    inputs = { mode, formula, molarity: n(molarity), n: n(nEq) };
+    r = {
+      normality: normality({ molarity: inputs.molarity, n: inputs.n }),
+      equivalentWeight: equivalentWeight({ formula, n: inputs.n }),
+    };
+  } else if (mode === 'molality') {
+    // Moles of solute, not molarity: molality is defined against the mass
+    // of solvent, and there is no volume to convert from without a density.
+    inputs = { mode, moles: n(moles), solventKg: n(solventKg) };
+    const m = molality({ molesSolute: inputs.moles, solventKg: inputs.solventKg });
+    r = {
+      molality: m,
+      // 1 kg of water is 55.51 mol; the mole fraction needs the solvent in
+      // moles, and water is the solvent in every recipe this tool targets.
+      moleFraction: moleFraction({ molesSolute: inputs.moles, molesSolvent: inputs.solventKg * 55.51 }),
+    };
+  } else {
+    const parsed = ions.map((x) => ({ conc: n(x.conc), charge: n(x.charge) }));
+    inputs = { mode, ions: parsed };
+    const I = ionicStrength(parsed);
+    r = {
+      ionicStrength: I,
+      gammaMono: activityCoefficient({ ionicStrength: I, charge: 1 }),
+      gammaDi: activityCoefficient({ ionicStrength: I, charge: 2 }),
+      // Past I ≈ 0.5 the Davies fit is extrapolating and γ climbs above 1,
+      // which is physically impossible for a correction factor. The number
+      // is still shown, but the user is told not to trust it.
+      activityOutOfRange: !withinDaviesRange(I),
+    };
+  }
+  return { inputs, rawOutputs: r, outputs: { mode, ...r } };
+}
+
 export default function ReagentTab({ onRecord, restored }) {
   const { t } = useI18n();
   const [mode, setMode] = useState(restored?.mode ?? 'stock');
@@ -45,7 +97,10 @@ export default function ReagentTab({ onRecord, restored }) {
   const [moles, setMoles] = useState(restored?.moles != null ? String(restored.moles) : '1');
   const [solventKg, setSolventKg] = useState(restored?.solventKg != null ? String(restored.solventKg) : '1');
   const [ions, setIons] = useState(restored?.ions ?? [{ conc: '0.1', charge: '1' }, { conc: '0.1', charge: '-1' }]);
-  const [out, setOut] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
 
   /*
    * The glassware, collapsed by default.
@@ -76,9 +131,48 @@ export default function ReagentTab({ onRecord, restored }) {
   const [flaskMl, setFlaskMl] = useState('100');
   const [flaskGrade, setFlaskGrade] = useState('A');
   const [tempC, setTempC] = useState('20');
-  const [err, setErr] = useState(null);
 
-  useEffect(() => { setOut(null); setErr(null); }, [mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions]);
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    const spec = { mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions };
+    if (!hasRequiredReagentInputs(spec)) return null;
+    return computeReagent(spec);
+  }, [mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions]);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => { setSubmittedErr(null); }, [mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify(liveResult.inputs);
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'reagent',
+      inputs: liveResult.inputs,
+      outputs: liveResult.rawOutputs,
+      summary: recordSummary({ kind: 'reagent', inputs: liveResult.inputs, outputs: liveResult.rawOutputs }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   function applyStock(s) {
     setFormula(s.formula);
@@ -88,51 +182,18 @@ export default function ReagentTab({ onRecord, restored }) {
 
   function run() {
     try {
-      let r;
-      let inputs;
-      if (mode === 'stock') {
-        inputs = { mode, percent: n(percent), density: n(density), formula };
-        r = molarityFromPercent(inputs);
-      } else if (mode === 'volume') {
-        inputs = { mode, percent: n(percent), density: n(density), formula, targetMolarity: n(targetM), targetVolumeMl: n(targetV) };
-        r = volumeForMolarity(inputs);
-      } else if (mode === 'normality') {
-        inputs = { mode, formula, molarity: n(molarity), n: n(nEq) };
-        r = {
-          normality: normality({ molarity: inputs.molarity, n: inputs.n }),
-          equivalentWeight: equivalentWeight({ formula, n: inputs.n }),
-        };
-      } else if (mode === 'molality') {
-        // Moles of solute, not molarity: molality is defined against the mass
-        // of solvent, and there is no volume to convert from without a density.
-        inputs = { mode, moles: n(moles), solventKg: n(solventKg) };
-        const m = molality({ molesSolute: inputs.moles, solventKg: inputs.solventKg });
-        r = {
-          molality: m,
-          // 1 kg of water is 55.51 mol; the mole fraction needs the solvent in
-          // moles, and water is the solvent in every recipe this tool targets.
-          moleFraction: moleFraction({ molesSolute: inputs.moles, molesSolvent: inputs.solventKg * 55.51 }),
-        };
-      } else {
-        const parsed = ions.map((x) => ({ conc: n(x.conc), charge: n(x.charge) }));
-        inputs = { mode, ions: parsed };
-        const I = ionicStrength(parsed);
-        r = {
-          ionicStrength: I,
-          gammaMono: activityCoefficient({ ionicStrength: I, charge: 1 }),
-          gammaDi: activityCoefficient({ ionicStrength: I, charge: 2 }),
-          // Past I ≈ 0.5 the Davies fit is extrapolating and γ climbs above 1,
-          // which is physically impossible for a correction factor. The number
-          // is still shown, but the user is told not to trust it.
-          activityOutOfRange: !withinDaviesRange(I),
-        };
-      }
-      setOut({ mode, ...r });
-      setErr(null);
-      onRecord({ kind: 'reagent', inputs, outputs: r, summary: recordSummary({ kind: 'reagent', inputs, outputs: r }, t) });
+      const res = computeReagent({ mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions });
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify(res.inputs);
+      onRecord({
+        kind: 'reagent',
+        inputs: res.inputs,
+        outputs: res.rawOutputs,
+        summary: recordSummary({ kind: 'reagent', inputs: res.inputs, outputs: res.rawOutputs }, t),
+      });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  moleConvert, cfuPerMl, nucleicAcid, masterMix, COUNTABLE_MIN, COUNTABLE_MAX,
+  moleConvert, cfuPerMl, nucleicAcid, masterMix, inVivoFormulation, COUNTABLE_MIN, COUNTABLE_MAX,
 } from '../../calc/lab.mjs';
 import { NumField, TextField, Result, Warn, Err, Worked } from '../components/Fields.jsx';
 import { fmt, fmtSci, n, shownFor } from '../format.mjs';
@@ -15,7 +15,7 @@ import Card from '../components/Card.jsx';
  * Four modes, one kind (`lab`) in the history — the summary branches on `mode`,
  * the same shape the reagent tab uses.
  */
-const MODES = ['moles', 'cfu', 'nucleic', 'mix'];
+const MODES = ['moles', 'cfu', 'nucleic', 'mix', 'invivo'];
 const NA_KINDS = ['dsDNA', 'ssDNA', 'RNA'];
 
 /**
@@ -65,6 +65,21 @@ function compute(mode, dir, s) {
     return { inputs, outputs: nucleicAcid(inputs) };
   }
 
+  if (mode === 'invivo') {
+    const inputs = {
+      mode,
+      doseMgKg: n(s.doseMgKg),
+      weightG: n(s.weightG),
+      doseVolumeUl: n(s.doseVolumeUl),
+      animalCount: n(s.animalCount),
+      overagePct: n(s.overagePct),
+      dmsoPct: n(s.dmsoPct),
+      peg300Pct: n(s.peg300Pct),
+      tween80Pct: n(s.tween80Pct),
+    };
+    return { inputs, outputs: inVivoFormulation(inputs) };
+  }
+
   const components = s.components.map((c) => ({ name: c.name, perReaction: n(c.perReaction) }));
   const inputs = { mode, components, reactions: n(s.reactions), excessPercent: n(s.excess) };
   return { inputs, outputs: masterMix(inputs) };
@@ -94,11 +109,20 @@ export default function LabTab({ onRecord, restored }) {
   ]);
   const [reactions, setReactions] = useState(restored?.reactions != null ? String(restored.reactions) : '24');
   const [excess, setExcess] = useState(restored?.excessPercent != null ? String(restored.excessPercent) : '10');
+  const [doseMgKg, setDoseMgKg] = useState(restored?.doseMgKg != null ? String(restored.doseMgKg) : '10');
+  const [weightG, setWeightG] = useState(restored?.weightG != null ? String(restored.weightG) : '20');
+  const [doseVolumeUl, setDoseVolumeUl] = useState(restored?.doseVolumeUl != null ? String(restored.doseVolumeUl) : '200');
+  const [animalCount, setAnimalCount] = useState(restored?.animalCount != null ? String(restored.animalCount) : '6');
+  const [overagePct, setOveragePct] = useState(restored?.overagePct != null ? String(restored.overagePct) : '10');
+  const [dmsoPct, setDmsoPct] = useState(restored?.dmsoPct != null ? String(restored.dmsoPct) : '10');
+  const [peg300Pct, setPeg300Pct] = useState(restored?.peg300Pct != null ? String(restored.peg300Pct) : '40');
+  const [tween80Pct, setTween80Pct] = useState(restored?.tween80Pct != null ? String(restored.tween80Pct) : '5');
   const [out, setOut] = useState(null);
   const [err, setErr] = useState(null);
 
   const deps = [mode, dir, formula, massG, moles, volumeMl, colonies, dilutionFactor, platedVolume,
-    naKind, lengthBp, concNg, copies, volumeUl, components, reactions, excess];
+    naKind, lengthBp, concNg, copies, volumeUl, components, reactions, excess,
+    doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, dmsoPct, peg300Pct, tween80Pct];
   useEffect(() => { setOut(null); setErr(null); }, deps);
 
   // Switching between the two modes that own the direction selector must also
@@ -116,6 +140,7 @@ export default function LabTab({ onRecord, restored }) {
         formula, massG, moles, volumeMl, colonies, dilutionFactor, platedVolumeMl: platedVolume,
         naKind, lengthBp, concNgPerUl: concNg, copiesPerUl: copies, volumeUl,
         components, reactions, excess,
+        doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, dmsoPct, peg300Pct, tween80Pct,
       });
       setOut({ mode, ...outputs });
       setErr(null);
@@ -200,6 +225,47 @@ export default function LabTab({ onRecord, restored }) {
         },
       ];
     }
+    if (mode === 'invivo') {
+      const steps = [
+        {
+          term: 'C',
+          value: t('common.worked_invivoConc', {
+            dose: fmt(n(doseMgKg), 3),
+            weight: fmt(n(weightG), 2),
+            volUl: fmt(n(doseVolumeUl), 1),
+            conc: fmtSci(shown.workingConcMgMl ?? 0, 4),
+          }),
+        },
+        {
+          term: 'V',
+          value: t('common.worked_invivoVolume', {
+            volUl: fmt(n(doseVolumeUl), 1),
+            animals: fmt(n(animalCount), 0),
+            overage: fmt(n(overagePct), 1),
+            totalMl: fmt(shown.totalVolumeMl ?? 0, 3),
+          }),
+        },
+        {
+          term: 'm',
+          value: t('common.worked_invivoMass', {
+            conc: fmtSci(shown.workingConcMgMl ?? 0, 4),
+            totalMl: fmt(shown.totalVolumeMl ?? 0, 3),
+            mass: fmt(shown.totalCompoundMg ?? 0, 4),
+          }),
+        },
+      ];
+      if (shown.dmsoStockConcMgMl != null) {
+        steps.push({
+          term: 'DMSO',
+          value: t('common.worked_invivoDmsoStock', {
+            mass: fmt(shown.totalCompoundMg ?? 0, 4),
+            dmsoMl: fmt(shown.dmsoMl ?? 0, 3),
+            stockConc: fmtSci(shown.dmsoStockConcMgMl, 4),
+          }),
+        });
+      }
+      return steps;
+    }
     return [
       {
         term: 'n',
@@ -210,7 +276,8 @@ export default function LabTab({ onRecord, restored }) {
         }),
       },
     ];
-  }, [shown, mode, massG, volumeMl, colonies, platedVolume, dilutionFactor, lengthBp, reactions, excess, t]);
+  }, [shown, mode, massG, volumeMl, colonies, platedVolume, dilutionFactor, lengthBp, reactions, excess,
+    doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, t]);
   const setComponent = (i, patch) => setComponents(components.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
   return (
@@ -297,6 +364,34 @@ export default function LabTab({ onRecord, restored }) {
         </>
       )}
 
+      {mode === 'invivo' && (
+        <>
+          <div className="row">
+            <NumField label={t('lab.invivoDose')} value={doseMgKg} onChange={setDoseMgKg} min="0" />
+            <NumField label={t('lab.invivoWeight')} value={weightG} onChange={setWeightG} min="0" />
+          </div>
+          <div className="row">
+            <NumField label={t('lab.invivoDoseVol')} value={doseVolumeUl} onChange={setDoseVolumeUl} min="0" />
+            <NumField label={t('lab.invivoAnimalCount')} value={animalCount} onChange={setAnimalCount} min="1" step="1" />
+          </div>
+          <NumField label={t('lab.invivoOverage')} value={overagePct} onChange={setOveragePct} min="0"
+            hint={t('lab.invivoOverageHint')} />
+          <div className="row">
+            <NumField label={t('lab.invivoDmsoPct')} value={dmsoPct} onChange={setDmsoPct} min="0" />
+            <NumField label={t('lab.invivoPeg300Pct')} value={peg300Pct} onChange={setPeg300Pct} min="0" />
+          </div>
+          <NumField
+            label={t('lab.invivoTween80Pct')}
+            value={tween80Pct}
+            onChange={setTween80Pct}
+            min="0"
+            hint={t('lab.invivoSalineHint', {
+              pct: fmt(Math.max(0, 100 - (n(dmsoPct) || 0) - (n(peg300Pct) || 0) - (n(tween80Pct) || 0)), 1),
+            })}
+          />
+        </>
+      )}
+
       <button className="primary" onClick={run} style={{ marginTop: 'var(--s4)' }}>{t('common.calc')}</button>
       {err && <Err>{err}</Err>}
 
@@ -371,6 +466,53 @@ export default function LabTab({ onRecord, restored }) {
           <Worked steps={worked} label={t('common.worked')} />
         </div>
       )}
+
+      {shown?.mode === 'invivo' && (() => {
+        const volMap = {
+          dmso: shown.dmsoMl,
+          peg300: shown.peg300Ml,
+          tween80: shown.tween80Ml,
+          saline: shown.salineMl,
+        };
+        return (
+          <div>
+            <Result
+              value={fmtSci(shown.workingConcMgMl, 4)}
+              unit="mg/mL"
+              note={t('lab.invivoNote', {
+                dosePerAnimal: fmt(shown.dosePerAnimalMg, 4),
+                overage: fmt(n(overagePct), 1),
+              })}
+              rows={[
+                [t('lab.invivoTotalCompound'), `${fmt(shown.totalCompoundMg, 4)} mg`],
+                [t('lab.invivoTotalVolume'), `${fmt(shown.totalVolumeMl, 3)} mL`],
+                [t('lab.invivoSalinePct'), `${fmt(shown.salinePct, 1)}%`],
+                ...(shown.dmsoStockConcMgMl != null
+                  ? [[t('lab.invivoDmsoStockConc'), `${fmtSci(shown.dmsoStockConcMgMl, 4)} mg/mL`]]
+                  : []),
+              ]}
+              worked={worked}
+              workedLabel={t('common.worked')}
+            />
+            {shown.warnings?.includes('high_dmso') && (
+              <Warn>{t('lab.invivoHighDmsoWarn', { pct: fmt(n(dmsoPct), 1) })}</Warn>
+            )}
+            <div className="result">
+              <div className="result-note">{t('lab.invivoOrderTitle')}</div>
+              <ol className="order-steps">
+                {shown.orderOfAddition.map((solvent, idx) => (
+                  <li key={solvent} className="order-step">
+                    <span className="order-step-label">{`${idx + 1}. ${t(`lab.invivoSolvent_${solvent}`)}`}</span>
+                    <strong className="order-step-vol" style={{ fontFamily: 'var(--font-num)' }}>
+                      {`${fmt(volMap[solvent], 3)} mL`}
+                    </strong>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        );
+      })()}
     </Card>
   );
 }

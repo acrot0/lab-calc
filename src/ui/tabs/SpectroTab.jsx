@@ -8,6 +8,7 @@ import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
+import { Icons } from '../icons.jsx';
 import { chartColors } from '../chart-colors.mjs';
 import { productUncertainty } from '../../calc/uncertainty.mjs';
 import {
@@ -167,6 +168,12 @@ function ResidualPlot({ points, fit, width = 520, height = 110, theme = 'dark' }
   return <canvas ref={ref} className="curve-canvas residual-canvas" role="img" aria-label="residuals" />;
 }
 
+const WEIGHT_KEY_SUFFIX = {
+  none: 'none',
+  '1/x': '1x',
+  '1/x2': '1x2',
+};
+
 export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
   const { t } = useI18n();
   const [mode, setMode] = useState(restored?.mode ?? 'absorbance');
@@ -176,6 +183,7 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
   const [absorbance, setAbsorbance] = useState(restored?.absorbance != null ? String(restored.absorbance) : '0.75');
   const [ptsText, setPtsText] = useState(restored?.ptsText ?? '0, 0.02\n0.2, 0.11\n0.4, 0.21\n0.6, 0.31\n0.8, 0.41');
   const [reading, setReading] = useState(restored?.reading != null ? String(restored.reading) : '0.25');
+  const [weight, setWeight] = useState(restored?.weight ?? 'none');
   const [out, setOut] = useState(null);
   const [err, setErr] = useState(null);
 
@@ -283,7 +291,7 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
     }
   }, [out, mode, path, pathTolMm, accuracyA, absorbance]);
 
-  useEffect(() => { setOut(null); setErr(null); }, [mode, epsilon, conc, path, absorbance, ptsText, reading]);
+  useEffect(() => { setOut(null); setErr(null); }, [mode, epsilon, conc, path, absorbance, ptsText, reading, weight]);
 
   function parsePoints(text) {
     const pts = [];
@@ -309,9 +317,9 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
         r = beerLambert(inputs);
       } else {
         const pts = parsePoints(ptsText);
-        const fit = standardCurve(pts);
+        const fit = standardCurve(pts, { weight });
         const pred = predictFromCurve(fit, n(reading));
-        inputs = { mode, ptsText, reading: n(reading) };
+        inputs = { mode, ptsText, reading: n(reading), weight };
         r = { fit, pred, points: pts };
       }
       setOut({ mode, ...r });
@@ -371,6 +379,10 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
     }
     return [
       { term: t('common.worked_CurveFit'), value: '' },
+      ...(shown.fit?.weight && shown.fit.weight !== 'none' ? [{
+        term: t('spectro.weightMethod'),
+        value: t(`spectro.weight_${WEIGHT_KEY_SUFFIX[shown.fit.weight]}`),
+      }] : []),
       {
         term: 'k, b',
         value: t('common.worked_CurveFitStep', {
@@ -423,6 +435,28 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
           </div>
           <NumField label={t('spectro.reading')} value={reading} onChange={setReading}
             hint={t('spectro.readingHint')} />
+          <div className="field">
+            <span className="field-label" id="spectro-weight-label">{t('spectro.weightLabel')}</span>
+            <div className="seg" role="radiogroup" aria-labelledby="spectro-weight-label">
+              {[
+                ['none', t('spectro.weight_none')],
+                ['1/x', t('spectro.weight_1x')],
+                ['1/x2', t('spectro.weight_1x2')],
+              ].map(([w, label]) => (
+                <button
+                  key={w}
+                  type="button"
+                  role="radio"
+                  aria-checked={weight === w}
+                  className={`seg-btn${weight === w ? ' is-on' : ''}`}
+                  onClick={() => setWeight(w)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="hint">{t('spectro.weightHint')}</div>
+          </div>
         </>
       )}
 
@@ -482,7 +516,48 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
                   measurements that print the same R². */}
               <div><span>{t('spectro.slopeError')}</span><strong>± {fmtSci(shown.fit.slopeStdError, 3)}</strong></div>
               <div><span>{t('spectro.residError')}</span><strong>{fmtSci(shown.fit.standardError, 3)}</strong></div>
+              <div>
+                <span>{t('spectro.weightMethod')}</span>
+                <strong>{t(`spectro.weight_${WEIGHT_KEY_SUFFIX[shown.fit.weight ?? 'none'] ?? 'none'}`)}</strong>
+              </div>
             </div>
+
+            {shown.fit.backCalc?.length > 0 && (
+              <div style={{ marginTop: 'var(--s4)' }}>
+                <div className="hint">{t('spectro.backCalcTitle')}</div>
+                <table className="series-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('spectro.backCalcNominal')}</th>
+                      <th scope="col">{t('spectro.backCalcMeasured')}</th>
+                      <th scope="col">{t('spectro.backCalcConc')}</th>
+                      <th scope="col">{t('spectro.backCalcRe')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.fit.backCalc.map((row, idx) => {
+                      const highRe = row.rePct != null && Math.abs(row.rePct) > 15;
+                      return (
+                        <tr
+                          key={idx}
+                          style={highRe ? { background: 'var(--warn-soft)', color: 'var(--warn-ink)' } : undefined}
+                        >
+                          <td style={{ fontFamily: 'var(--font-num)' }}>{fmt(row.x, 4)}</td>
+                          <td style={{ fontFamily: 'var(--font-num)' }}>{fmt(row.y, 4)}</td>
+                          <td style={{ fontFamily: 'var(--font-num)' }}>{row.xCalc != null ? fmt(row.xCalc, 4) : '—'}</td>
+                          <td style={{ fontFamily: 'var(--font-num)' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              {highRe && <Icons.warning />}
+                              {row.rePct != null ? `${row.rePct >= 0 ? '+' : ''}${fmt(row.rePct, 1)}%` : '—'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {/* The residual plot, which is what actually answers "is a line
                 appropriate here" — see the note on ResidualPlot. */}

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import ProcedureDiagram from './diagrams/ProcedureDiagram.jsx';
+import BenchMode from './BenchMode.jsx';
+import { Icons, ICON_SIZE } from '../icons.jsx';
 import { procedureFor } from '../procedure.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 
@@ -34,6 +36,7 @@ import { useI18n } from '../LocaleContext.jsx';
 export default function ProcedureFlow({ kind, inputs, outputs, theme }) {
   const { t, locale } = useI18n();
   const [show, setShow] = useState(false);
+  const [benchOpen, setBenchOpen] = useState(false);
   const steps = useMemo(
     () => (outputs ? procedureFor({ kind, inputs, outputs }, locale) : null),
     [kind, inputs, outputs, locale],
@@ -45,7 +48,17 @@ export default function ProcedureFlow({ kind, inputs, outputs, theme }) {
       <button className="link-btn" onClick={() => setShow((v) => !v)}>
         {show ? t('procedure.hide') : t('procedure.show')}
       </button>
+      <button type="button" className="link-btn" onClick={() => setBenchOpen(true)}>
+        <Icons.scale size={ICON_SIZE.inline} aria-hidden="true" />
+        {t('bench.open')}
+      </button>
       {show && <ProcedureDiagram title={steps.title} steps={steps.steps} theme={theme} />}
+      <BenchMode
+        open={benchOpen}
+        onClose={() => setBenchOpen(false)}
+        title={steps.title || t('procedure.title')}
+        steps={steps.steps}
+      />
     </>
   );
 }

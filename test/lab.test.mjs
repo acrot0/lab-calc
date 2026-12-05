@@ -8,6 +8,7 @@ import {
   cfuPerMl,
   nucleicAcid,
   masterMix,
+  inVivoFormulation,
 } from '../src/calc/lab.mjs';
 
 /**
@@ -214,5 +215,88 @@ describe('masterMix', () => {
 
   it('should reject a negative overage', () => {
     expect(() => masterMix({ components, reactions: 24, excessPercent: -5 })).toThrow();
+  });
+});
+
+describe('inVivoFormulation', () => {
+  it('should compute dosing, total volume with overage, and co-solvent volumes', () => {
+    // 10 mg/kg, 25 g mouse = 0.25 mg/animal; in 200 uL = 1.25 mg/mL.
+    // 10 mice + 10% overage = 2.2 mL total -> 2.75 mg compound.
+    // 10% DMSO (0.22 mL), 40% PEG300 (0.88 mL), 5% Tween80 (0.11 mL), 45% saline (0.99 mL).
+    const r = inVivoFormulation({
+      doseMgKg: 10,
+      weightG: 25,
+      doseVolumeUl: 200,
+      animalCount: 10,
+    });
+    expect(r.dosePerAnimalMg).toBeCloseTo(0.25, 9);
+    expect(r.workingConcMgMl).toBeCloseTo(1.25, 9);
+    expect(r.totalVolumeMl).toBeCloseTo(2.2, 9);
+    expect(r.totalCompoundMg).toBeCloseTo(2.75, 9);
+    expect(r.salinePct).toBeCloseTo(45, 9);
+    expect(r.dmsoMl).toBeCloseTo(0.22, 9);
+    expect(r.peg300Ml).toBeCloseTo(0.88, 9);
+    expect(r.tween80Ml).toBeCloseTo(0.11, 9);
+    expect(r.salineMl).toBeCloseTo(0.99, 9);
+    expect(r.dmsoStockConcMgMl).toBeCloseTo(12.5, 9);
+    expect(r.orderOfAddition).toEqual(['dmso', 'peg300', 'tween80', 'saline']);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('should omit zero-volume co-solvents from orderOfAddition and handle zero DMSO', () => {
+    const r = inVivoFormulation({
+      doseMgKg: 5,
+      weightG: 20,
+      doseVolumeUl: 100,
+      animalCount: 5,
+      overagePct: 0,
+      dmsoPct: 0,
+      peg300Pct: 0,
+      tween80Pct: 0,
+    });
+    expect(r.salinePct).toBe(100);
+    expect(r.dmsoMl).toBe(0);
+    expect(r.dmsoStockConcMgMl).toBeNull();
+    expect(r.orderOfAddition).toEqual(['saline']);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('should warn when DMSO exceeds 10%', () => {
+    const r = inVivoFormulation({
+      doseMgKg: 10,
+      weightG: 25,
+      doseVolumeUl: 200,
+      animalCount: 5,
+      dmsoPct: 15,
+      peg300Pct: 40,
+      tween80Pct: 5,
+    });
+    expect(r.warnings).toContain('high_dmso');
+    expect(r.salinePct).toBe(40);
+  });
+
+  it('should reject invalid inputs or co-solvent sums over 100%', () => {
+    expect(() => inVivoFormulation({
+      doseMgKg: 10,
+      weightG: 25,
+      doseVolumeUl: 200,
+      animalCount: 5,
+      dmsoPct: 60,
+      peg300Pct: 45,
+      tween80Pct: 0,
+    })).toThrow();
+    expect(() => inVivoFormulation({
+      doseMgKg: 0,
+      weightG: 25,
+      doseVolumeUl: 200,
+      animalCount: 5,
+    })).toThrow();
+    expect(() => inVivoFormulation({
+      doseMgKg: 10,
+      weightG: 25,
+      doseVolumeUl: 200,
+      animalCount: 5,
+      overagePct: -1,
+    })).toThrow();
   });
 });

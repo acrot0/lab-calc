@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] — 2026-12-05
+
+### Added
+
+- **Pipette-aware rounding & auto multi-stage serial dilution (`src/calc/pipette.mjs`).** Added ISO 8655-2:2022 / Gilson PIPETMAN specifications (`P2`, `P10`, `P20`, `P200`, `P1000`), optimal pipette selection, dial-step rounding error and combined uncertainty calculation, and automatic 2–3 stage serial dilution splitting (`planAutoSerialDilution`) wired into `DiluteTab` and `SeriesTab`.
+- **Reagent shelf closed loop (`src/ui/inventory.mjs`, `InventoryTab`, `WeighTab`, `DiluteTab`).** Extended inventory items with backward-compatible optional `formula`, `purity` (%), `density` (g/mL), and `stockConc` (mol/L) fields; added a shelf picker in `WeighTab` and `DiluteTab` with purity-corrected mass, pre-weighing expiry alerts, and automatic lot/location binding into record metadata.
+- **Wake Lock Bench Mode (`src/ui/wake-lock.mjs`, `BenchMode.jsx`, `ProcedureFlow.jsx`).** Added a fullscreen, glove-friendly, high-contrast step-by-step checklist overlay with Screen Wake Lock API support (graceful fallback + visibility re-acquire) and an inline countdown/stopwatch timer.
+- **Standard buffer & media recipe library (`src/calc/recipes.mjs`, `BufferTab`).** Bundled 10 Cold Spring Harbor / Sambrook & Russell standard protocols (`1×/10× PBS`, `50× TAE`, `5× TBE`, `LB Miller`, `LB Agar`, `1× RIPA`, `1 M Tris-HCl`, `10× SDS-PAGE`, `1× TE`) with dynamic volume scaling and local custom recipe persistence.
+- **High-demand bio, pharmacology, and analytical engines.** Added DNA ligation molar ratio (`1:1`–`5:1`) and Neubauer hemocytometer + Trypan Blue viability in `src/calc/bio.mjs` & `BioTab`; In Vivo co-solvent animal dosing formulation with strict Order of Addition in `src/calc/lab.mjs` & `LabTab`; and weighted linear regression (`OLS`, `1/x`, `1/x²`) with per-standard `%RE` back-calculation in `src/calc/reagent.mjs` & `SpectroTab`.
+- **Expanded live calculation.** Wired `useLiveCalc` into `PercentTab`, `PhTab`, `ReagentTab`, `ColligativeTab`, and `ElectroTab`.
+
 ## [1.5.1] — 2026-12-04
 
 ### Fixed

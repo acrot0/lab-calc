@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/github/v/release/acrot0/lab-calc?style=flat-square&color=0f766e" alt="Release" />
     <img src="https://img.shields.io/github/actions/workflow/status/acrot0/lab-calc/ci.yml?style=flat-square" alt="CI" />
-    <img src="https://img.shields.io/badge/tests-2769%20passing-0f766e?style=flat-square" alt="Tests" />
+    <img src="https://img.shields.io/badge/tests-2821%20passing-0f766e?style=flat-square" alt="Tests" />
     <img src="https://img.shields.io/github/license/acrot0/lab-calc?style=flat-square" alt="MIT" />
     <img src="https://img.shields.io/badge/offline--first-PWA%20%7C%20Tauri%20%7C%20Android-334155?style=flat-square" alt="Platforms" />
   </p>
@@ -121,13 +121,13 @@ SHA-1    B8:2E:6B:A6:7F:FB:8D:34:31:37:FE:50:C3:AD:26:F3:69:C0:DB:D1
 npm install
 npm run dev      # 启动开发服务器
 npm run build    # 构建纯静态产物到 dist/
-npm test         # 运行 2769 个测试（140 个测试文件）
+npm test         # 运行 2821 个测试（143 个测试文件）
 npm run verify   # 导入完整性 + 死导出 + 图标测量 + 许可 + 设计审计 + 文档数字核对 + 冒烟检查
 ```
 
 | 指标 | 状态 |
 |---|---|
-| **代码与测试** | 测试 2769 通过 / 140 文件 · 纯函数计算层（`src/calc/`）零 DOM/i18n 副作用 |
+| **代码与测试** | 测试 2821 通过 / 143 文件 · 纯函数计算层（`src/calc/`）零 DOM/i18n 副作用 |
 | **多端与导出** | Web (PWA) · Windows (Tauri / Electron) · Android · Excel / CSV / Markdown / PDF / JSON / 期刊 SVG |
 | **字体与图标** | [Geist](https://vercel.com/font) & [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL-1.1) · [Phosphor Icons](https://phosphoricons.com) (MIT) |
 

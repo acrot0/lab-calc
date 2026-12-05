@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   nernst, nernstLine, cellFromHalfCells, STANDARD_POTENTIALS,
 } from '../../calc/electro.mjs';
@@ -9,6 +9,7 @@ import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /**
  * Electrochemistry — cell potential under non-standard conditions.
@@ -19,6 +20,20 @@ import Card from '../components/Card.jsx';
  */
 const MODES = ['nernst', 'cell'];
 
+function computeElectro({ mode, e0, electrons, q, tempC, cathode, anode }) {
+  let inputs;
+  let r;
+  if (mode === 'cell') {
+    inputs = { mode, cathode, anode };
+    const cell = cellFromHalfCells(inputs);
+    r = { ...cell, ...nernst({ e0: cell.e0, n: n(electrons), q: n(q), tempC: n(tempC) }), e0: cell.e0 };
+  } else {
+    inputs = { mode, e0: n(e0), n: n(electrons), q: n(q), tempC: n(tempC) };
+    r = nernst(inputs);
+  }
+  return { inputs, rawOutputs: r, outputs: { mode, ...r } };
+}
+
 export default function ElectroTab({ onRecord, restored, theme = 'dark' }) {
   const { t } = useI18n();
   const [mode, setMode] = useState(restored?.mode ?? 'nernst');
@@ -28,34 +43,72 @@ export default function ElectroTab({ onRecord, restored, theme = 'dark' }) {
   const [tempC, setTempC] = useState(restored?.tempC != null ? String(restored.tempC) : '25');
   const [cathode, setCathode] = useState(restored?.cathode ?? 'Cu2+/Cu');
   const [anode, setAnode] = useState(restored?.anode ?? 'Zn2+/Zn');
-  const [out, setOut] = useState(null);
-  const [err, setErr] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
   const [showLine, setShowLine] = useState(false);
 
-  useEffect(() => {
-    setOut(null); setErr(null);
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    if (!String(electrons).trim() || !String(q).trim() || !String(tempC).trim()) return null;
+    if (mode !== 'cell' && !String(e0).trim()) return null;
+    return computeElectro({ mode, e0, electrons, q, tempC, cathode, anode });
   }, [mode, e0, electrons, q, tempC, cathode, anode]);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    setSubmittedErr(null);
+  }, [mode, e0, electrons, q, tempC, cathode, anode]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify(liveResult.inputs);
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'electro',
+      inputs: liveResult.inputs,
+      outputs: liveResult.rawOutputs,
+      summary: recordSummary({ kind: 'electro', inputs: liveResult.inputs, outputs: liveResult.rawOutputs }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   const halves = Object.keys(STANDARD_POTENTIALS);
 
   function run() {
     try {
-      let inputs;
-      let r;
-      if (mode === 'cell') {
-        inputs = { mode, cathode, anode };
-        const cell = cellFromHalfCells(inputs);
-        r = { ...cell, ...nernst({ e0: cell.e0, n: n(electrons), q: n(q), tempC: n(tempC) }), e0: cell.e0 };
-      } else {
-        inputs = { mode, e0: n(e0), n: n(electrons), q: n(q), tempC: n(tempC) };
-        r = nernst(inputs);
-      }
-      setOut({ mode, ...r });
-      setErr(null);
-      onRecord({ kind: 'electro', inputs, outputs: r, summary: recordSummary({ kind: 'electro', inputs, outputs: r }, t) });
+      const res = computeElectro({ mode, e0, electrons, q, tempC, cathode, anode });
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify(res.inputs);
+      onRecord({
+        kind: 'electro',
+        inputs: res.inputs,
+        outputs: res.rawOutputs,
+        summary: recordSummary({ kind: 'electro', inputs: res.inputs, outputs: res.rawOutputs }, t),
+      });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 

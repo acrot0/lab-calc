@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { percentToMolarity, molarityToPercent, preparePercentSolution } from '../../calc/titration.mjs';
 import { molarMass } from '../../calc/solution.mjs';
 import { NumField, TextField, Result, Warn, Err } from '../components/Fields.jsx';
@@ -10,6 +10,7 @@ import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
 import { glasswareUncertainty, weighingUncertainty } from '../../calc/instruments.mjs';
 import { productUncertainty } from '../../calc/uncertainty.mjs';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /*
  * The budget for a percent solution.
@@ -39,6 +40,28 @@ function percentBudget({ massG, volumeMl, flaskMl, flaskGrade, tempC, readabilit
   };
 }
 
+function computePercent({ mode, formula, percent, volume, molarity, molarMassVal }) {
+  if (mode === 'prepare') {
+    const inputs = { percent: n(percent), volumeMl: n(volume), formula };
+    const r = preparePercentSolution(inputs);
+    const conv = percentToMolarity({ percent: inputs.percent, formula });
+    return {
+      inputs,
+      outputs: { ...r, mode, molarity: conv, molarMass: molarMassVal },
+      recordOutputs: { massG: r.massG, molarity: conv },
+      summaryOutputs: { massG: r.massG },
+    };
+  }
+  const inputs = { molarity: n(molarity), formula };
+  const pct = molarityToPercent(inputs);
+  return {
+    inputs,
+    outputs: { percent: pct, mode, molarity: inputs.molarity, molarMass: molarMassVal },
+    recordOutputs: { percent: pct },
+    summaryOutputs: {},
+  };
+}
+
 export default function PercentTab({ onRecord, restored }) {
   const { t } = useI18n();
   const [mode, setMode] = useState(restored?.mode ?? 'prepare');
@@ -46,8 +69,10 @@ export default function PercentTab({ onRecord, restored }) {
   const [percent, setPercent] = useState(restored?.percent != null ? String(restored.percent) : '10');
   const [volume, setVolume] = useState(restored?.volumeMl != null ? String(restored.volumeMl) : '100');
   const [molarity, setMolarity] = useState(restored?.molarity != null ? String(restored.molarity) : '1');
-  const [out, setOut] = useState(null);
-  const [err, setErr] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
 
   /*
    * The glassware and the balance, collapsed by default.
@@ -63,37 +88,70 @@ export default function PercentTab({ onRecord, restored }) {
   const [readabilityG, setReadabilityG] = useState('0.0001');
   const [linearityG, setLinearityG] = useState('0.0002');
 
-  useEffect(() => { setOut(null); setErr(null); }, [mode, formula, percent, volume, molarity]);
+  const M = useMemo(() => {
+    try { return molarMass(formula); } catch { return null; }
+  }, [formula]);
 
-  const M = (() => { try { return molarMass(formula); } catch { return null; } })();
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    if (!formula.trim() || !M) return null;
+    if (mode === 'prepare') {
+      if (!String(percent).trim() || !String(volume).trim()) return null;
+    } else if (!String(molarity).trim()) {
+      return null;
+    }
+    return computePercent({ mode, formula, percent, volume, molarity, molarMassVal: M });
+  }, [mode, formula, percent, volume, molarity, M]);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError && M ? errorMessage(liveError, t) : null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => { setSubmittedErr(null); }, [mode, formula, percent, volume, molarity]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify({ mode: liveResult.outputs.mode, inputs: liveResult.inputs });
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'percentSolution',
+      inputs: liveResult.inputs,
+      outputs: liveResult.recordOutputs,
+      summary: recordSummary({ kind: 'percentSolution', inputs: liveResult.inputs, outputs: liveResult.summaryOutputs }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   function run() {
     try {
-      if (mode === 'prepare') {
-        const inputs = { percent: n(percent), volumeMl: n(volume), formula };
-        const r = preparePercentSolution(inputs);
-        const conv = percentToMolarity({ percent: inputs.percent, formula });
-        setOut({ ...r, mode, molarity: conv, molarMass: M });
-        setErr(null);
-        onRecord({
-          kind: 'percentSolution', inputs,
-          outputs: { massG: r.massG, molarity: conv },
-          summary: recordSummary({ kind: 'percentSolution', inputs, outputs: { massG: r.massG } }, t),
-        });
-      } else {
-        const inputs = { molarity: n(molarity), formula };
-        const pct = molarityToPercent(inputs);
-        setOut({ percent: pct, mode, molarity: inputs.molarity, molarMass: M });
-        setErr(null);
-        onRecord({
-          kind: 'percentSolution', inputs,
-          outputs: { percent: pct },
-          summary: recordSummary({ kind: 'percentSolution', inputs, outputs: {} }, t),
-        });
-      }
+      const res = computePercent({ mode, formula, percent, volume, molarity, molarMassVal: M });
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify({ mode, inputs: res.inputs });
+      onRecord({
+        kind: 'percentSolution',
+        inputs: res.inputs,
+        outputs: res.recordOutputs,
+        summary: recordSummary({ kind: 'percentSolution', inputs: res.inputs, outputs: res.summaryOutputs }, t),
+      });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 

@@ -195,15 +195,73 @@ export function beerLambert({ epsilon, conc, absorbance, pathCm = 1 }) {
   };
 }
 
+const WEIGHT_FNS = {
+  none: null,
+  '1/x': (x) => 1 / x,
+  '1/x2': (x) => 1 / (x * x),
+};
+
+function weightedLinearFit(xs, ys, weightFn) {
+  const n = xs.length;
+  const weights = xs.map(weightFn);
+
+  let sumW = 0;
+  let sumWX = 0;
+  let sumWY = 0;
+  for (let i = 0; i < n; i += 1) {
+    sumW += weights[i];
+    sumWX += weights[i] * xs[i];
+    sumWY += weights[i] * ys[i];
+  }
+  const xBar = sumWX / sumW;
+  const yBar = sumWY / sumW;
+
+  let sxxW = 0;
+  let sxyW = 0;
+  for (let i = 0; i < n; i += 1) {
+    const dx = xs[i] - xBar;
+    sxxW += weights[i] * dx * dx;
+    sxyW += weights[i] * dx * (ys[i] - yBar);
+  }
+  if (sxxW === 0) fail('curveNoXVariance', {});
+
+  const slope = sxyW / sxxW;
+  const intercept = yBar - slope * xBar;
+
+  let ssTotW = 0;
+  let ssResW = 0;
+  const residuals = new Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const yHat = slope * xs[i] + intercept;
+    const res = ys[i] - yHat;
+    residuals[i] = res;
+    ssTotW += weights[i] * (ys[i] - yBar) ** 2;
+    ssResW += weights[i] * res * res;
+  }
+
+  return {
+    slope,
+    intercept,
+    r2: ssTotW === 0 ? 0 : 1 - ssResW / ssTotW,
+    residuals,
+    sxx: sxxW,
+    ssRes: ssResW,
+  };
+}
+
 /**
- * Least-squares fit of a standard curve.
+ * Least-squares fit of a standard curve, with optional 1/x or 1/x² weighting.
  *
  * Returns the range of the standards alongside the fit, because the most common
  * error with a calibration curve is not a bad fit — it is reading a sample that
  * sits outside the range the curve was built from, where the line no longer
  * means anything.
  */
-export function standardCurve(points) {
+export function standardCurve(points, options = {}) {
+  const { weight = 'none' } = options ?? {};
+  if (!Object.hasOwn(WEIGHT_FNS, weight)) {
+    fail('curveInvalidWeight', { weight });
+  }
   if (!Array.isArray(points) || points.length < 3) {
     fail('curveTooFewPoints', { n: Array.isArray(points) ? points.length : 0 });
   }
@@ -211,10 +269,19 @@ export function standardCurve(points) {
   const ys = points.map((p) => p.y);
   for (const v of [...xs, ...ys]) requireFinite(v, 'point');
 
+  const weightFn = WEIGHT_FNS[weight];
+  if (weightFn !== null) {
+    for (const x of xs) {
+      if (x <= 0) fail('curveWeightedNonPositiveX', { x, weight });
+    }
+  }
+
   const n = points.length;
-  // The line itself is `stats.mjs`'s — the same arithmetic a Kohlrausch
-  // extrapolation needs, and previously written out twice.
-  const { slope, intercept, r2, residuals, sxx, ssRes } = linearFit(xs, ys);
+  // The unweighted line itself is `stats.mjs`'s — the same arithmetic a
+  // Kohlrausch extrapolation needs, and previously written out twice.
+  const { slope, intercept, r2, residuals, sxx, ssRes } = weightFn === null
+    ? linearFit(xs, ys)
+    : weightedLinearFit(xs, ys, weightFn);
 
   /*
    * Residuals, and the standard error of the fit.
@@ -242,6 +309,15 @@ export function standardCurve(points) {
   // slope of 15000 ± 4000 is not the same measurement as 15000 ± 20.
   const slopeStdError = sxx > 0 && dof > 0 ? Math.sqrt((ssRes / dof) / sxx) : 0;
 
+  const backCalc = points.map((_, i) => {
+    const x = xs[i];
+    const y = ys[i];
+    const yHat = slope * x + intercept;
+    const xCalc = slope !== 0 ? (y - intercept) / slope : null;
+    const rePct = x !== 0 && xCalc !== null ? ((xCalc - x) / x) * 100 : null;
+    return { x, y, yHat, xCalc, rePct };
+  });
+
   return {
     slope,
     intercept,
@@ -252,6 +328,8 @@ export function standardCurve(points) {
     residuals,
     standardError,
     slopeStdError,
+    weight,
+    backCalc,
   };
 }
 

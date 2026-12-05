@@ -348,3 +348,98 @@ export function catalyticEfficiency(kcat, km) {
     diffusionLimited: efficiency > 1e8,
   };
 }
+
+/**
+ * Vector-to-insert molar ligation ratio calculator (NEB / Promega BioMath).
+ *
+ * Uses the standard dsDNA average residue mass of 650 Da/bp so pmol converts
+ * directly from mass and length: `pmol = (ng × 10⁻⁹) / (bp × 650) × 10¹²`.
+ *
+ * @param {object} params
+ * @param {number} params.vectorBp
+ * @param {number} params.insertBp
+ * @param {number} params.vectorNg
+ * @param {number[]} [params.ratios=[1, 2, 3, 5]]
+ * @param {number|null} [params.vectorConcNgUl=null]
+ * @param {number|null} [params.insertConcNgUl=null]
+ * @returns {{ vectorBp: number, insertBp: number, vectorNg: number, vectorPmol: number, rows: Array<{ ratio: number, insertNg: number, insertPmol: number, vectorUl: number|null, insertUl: number|null }> }}
+ */
+export function ligationRatio({
+  vectorBp,
+  insertBp,
+  vectorNg,
+  ratios = [1, 2, 3, 5],
+  vectorConcNgUl = null,
+  insertConcNgUl = null,
+}) {
+  requirePositive(vectorBp, 'vectorBp');
+  requirePositive(insertBp, 'insertBp');
+  requirePositive(vectorNg, 'vectorNg');
+  if (!Array.isArray(ratios) || ratios.length === 0) {
+    fail('bio.ligationRatiosRequired');
+  }
+  for (const r of ratios) requireNonNegative(r, 'ratio');
+  if (vectorConcNgUl !== null && vectorConcNgUl !== undefined) {
+    requireNonNegative(vectorConcNgUl, 'vectorConcNgUl');
+  }
+  if (insertConcNgUl !== null && insertConcNgUl !== undefined) {
+    requireNonNegative(insertConcNgUl, 'insertConcNgUl');
+  }
+
+  const vectorPmol = ((vectorNg * 1e-9) / (vectorBp * 650)) * 1e12;
+  const vectorUl = vectorConcNgUl > 0 ? vectorNg / vectorConcNgUl : null;
+
+  const rows = ratios.map((ratio) => {
+    const insertNg = vectorNg * (insertBp / vectorBp) * ratio;
+    const insertPmol = ((insertNg * 1e-9) / (insertBp * 650)) * 1e12;
+    const insertUl = insertConcNgUl > 0 ? insertNg / insertConcNgUl : null;
+    return { ratio, insertNg, insertPmol, vectorUl, insertUl };
+  });
+
+  return { vectorBp, insertBp, vectorNg, vectorPmol, rows };
+}
+
+/**
+ * Cell concentration and viability from a standard Neubauer hemocytometer.
+ *
+ * One large corner square (1 mm × 1 mm × 0.1 mm) holds 0.1 µL = 10⁻⁴ mL.
+ *
+ * @param {object} params
+ * @param {number} params.liveCount
+ * @param {number} [params.deadCount=0]
+ * @param {number} [params.squares=4]
+ * @param {number} [params.dilutionFactor=1]
+ * @param {number|null} [params.totalVolumeMl=null]
+ * @returns {{ livePerMl: number, deadPerMl: number, totalPerMl: number, viabilityPct: number, totalCounted: number, totalLiveCells: number|null }}
+ */
+export function hemocytometer({
+  liveCount,
+  deadCount = 0,
+  squares = 4,
+  dilutionFactor = 1,
+  totalVolumeMl = null,
+}) {
+  requireNonNegative(liveCount, 'liveCount');
+  requireNonNegative(deadCount, 'deadCount');
+  requirePositive(squares, 'squares');
+  requirePositive(dilutionFactor, 'dilutionFactor');
+  if (totalVolumeMl !== null && totalVolumeMl !== undefined) {
+    requireNonNegative(totalVolumeMl, 'totalVolumeMl');
+  }
+
+  const livePerMl = (liveCount / squares) * dilutionFactor * 1e4;
+  const deadPerMl = (deadCount / squares) * dilutionFactor * 1e4;
+  const totalPerMl = livePerMl + deadPerMl;
+  const totalCounted = liveCount + deadCount;
+  const viabilityPct = totalCounted > 0 ? (liveCount / totalCounted) * 100 : 0;
+  const totalLiveCells = totalVolumeMl > 0 ? livePerMl * totalVolumeMl : null;
+
+  return {
+    livePerMl,
+    deadPerMl,
+    totalPerMl,
+    viabilityPct,
+    totalCounted,
+    totalLiveCells,
+  };
+}

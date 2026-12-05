@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   colligative, osmoticPressure, molarMassFromFreezingPoint, SOLVENTS, DILUTE_LIMIT,
 } from '../../calc/colligative.mjs';
@@ -8,6 +8,7 @@ import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /**
  * Colligative properties: boiling point, freezing point, osmotic pressure, and
@@ -36,6 +37,29 @@ const SOLUTES = [
   { formula: 'CO(NH₂)₂', name: 'solute_urea', i: 1 },
 ];
 
+function hasRequiredColligativeInputs({ mode, molality, iFactor, molarity, tempC, deltaTf, massG, solventKg }) {
+  if (!String(iFactor).trim()) return false;
+  if (mode === 'shift') return Boolean(String(molality).trim());
+  if (mode === 'osmotic') return Boolean(String(molarity).trim() && String(tempC).trim());
+  return Boolean(String(deltaTf).trim() && String(massG).trim() && String(solventKg).trim());
+}
+
+function computeColligative({ mode, solvent, molality, iFactor, molarity, tempC, deltaTf, massG, solventKg }) {
+  let inputs;
+  let r;
+  if (mode === 'shift') {
+    inputs = { mode, solvent, molality: n(molality), i: n(iFactor) };
+    r = colligative(inputs);
+  } else if (mode === 'osmotic') {
+    inputs = { mode, molarity: n(molarity), i: n(iFactor), tempC: n(tempC) };
+    r = osmoticPressure(inputs);
+  } else {
+    inputs = { mode, solvent, deltaTf: n(deltaTf), massG: n(massG), solventKg: n(solventKg), i: n(iFactor) };
+    r = molarMassFromFreezingPoint(inputs);
+  }
+  return { inputs, rawOutputs: r, outputs: { mode, ...r } };
+}
+
 export default function ColligativeTab({ onRecord, restored }) {
   const { t } = useI18n();
   const [mode, setMode] = useState(restored?.mode ?? 'shift');
@@ -47,33 +71,69 @@ export default function ColligativeTab({ onRecord, restored }) {
   const [deltaTf, setDeltaTf] = useState(restored?.deltaTf != null ? String(restored.deltaTf) : '1.28');
   const [massG, setMassG] = useState(restored?.massG != null ? String(restored.massG) : '1');
   const [solventKg, setSolventKg] = useState(restored?.solventKg != null ? String(restored.solventKg) : '0.02');
-  const [out, setOut] = useState(null);
-  const [err, setErr] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
+
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    const spec = { mode, solvent, molality, iFactor, molarity, tempC, deltaTf, massG, solventKg };
+    if (!hasRequiredColligativeInputs(spec)) return null;
+    return computeColligative(spec);
+  }, [mode, solvent, molality, iFactor, molarity, tempC, deltaTf, massG, solventKg]);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
 
   useEffect(() => {
-    setOut(null); setErr(null);
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    setSubmittedErr(null);
   }, [mode, solvent, molality, iFactor, molarity, tempC, deltaTf, massG, solventKg]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify(liveResult.inputs);
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'colligative',
+      inputs: liveResult.inputs,
+      outputs: liveResult.rawOutputs,
+      summary: recordSummary({ kind: 'colligative', inputs: liveResult.inputs, outputs: liveResult.rawOutputs }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   function run() {
     try {
-      let inputs;
-      let r;
-      if (mode === 'shift') {
-        inputs = { mode, solvent, molality: n(molality), i: n(iFactor) };
-        r = colligative(inputs);
-      } else if (mode === 'osmotic') {
-        inputs = { mode, molarity: n(molarity), i: n(iFactor), tempC: n(tempC) };
-        r = osmoticPressure(inputs);
-      } else {
-        inputs = { mode, solvent, deltaTf: n(deltaTf), massG: n(massG), solventKg: n(solventKg), i: n(iFactor) };
-        r = molarMassFromFreezingPoint(inputs);
-      }
-      setOut({ mode, ...r });
-      setErr(null);
-      onRecord({ kind: 'colligative', inputs, outputs: r, summary: recordSummary({ kind: 'colligative', inputs, outputs: r }, t) });
+      const res = computeColligative({ mode, solvent, molality, iFactor, molarity, tempC, deltaTf, massG, solventKg });
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify(res.inputs);
+      onRecord({
+        kind: 'colligative',
+        inputs: res.inputs,
+        outputs: res.rawOutputs,
+        summary: recordSummary({ kind: 'colligative', inputs: res.inputs, outputs: res.rawOutputs }, t),
+      });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 

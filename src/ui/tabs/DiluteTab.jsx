@@ -13,6 +13,9 @@ import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import TabEmpty from '../components/TabEmpty.jsx';
 import { ArtFlask } from '../components/Illustrations.jsx';
 import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
+import { Icons, ICON_SIZE } from '../icons.jsx';
+import { loadInventory, expiryStatus, daysLeft } from '../inventory.mjs';
+import { planPipetteTransfer, planAutoSerialDilution } from '../../calc/pipette.mjs';
 
 /**
  * The uncertainty budget for a dilution.
@@ -67,6 +70,10 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
   const [pipetteMl, setPipetteMl] = useState('25');
   const [flaskGrade, setFlaskGrade] = useState('A');
   const [tempC, setTempC] = useState('20');
+  const [shelfItems, setShelfItems] = useState(() => loadInventory(
+    typeof localStorage !== 'undefined' ? localStorage : null,
+  ));
+  const [selectedBottleId, setSelectedBottleId] = useState('');
 
   const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
     if (!String(stock).trim() || !String(target).trim() || !String(volume).trim()) return null;
@@ -150,6 +157,70 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
     }
   }, [stock, target, volume, pipetteMl, flaskMl, flaskGrade, tempC]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const syncShelf = () => setShelfItems(loadInventory(
+      typeof localStorage !== 'undefined' ? localStorage : null,
+    ));
+    syncShelf();
+    window.addEventListener('focus', syncShelf);
+    window.addEventListener('storage', syncShelf);
+    window.addEventListener('lab-calc:storage', syncShelf);
+    return () => {
+      window.removeEventListener('focus', syncShelf);
+      window.removeEventListener('storage', syncShelf);
+      window.removeEventListener('lab-calc:storage', syncShelf);
+    };
+  }, []);
+
+  const selectedBottle = useMemo(
+    () => shelfItems.find((item) => item.id === selectedBottleId) ?? null,
+    [shelfItems, selectedBottleId],
+  );
+  const bottleStatus = selectedBottle ? expiryStatus(selectedBottle) : 'none';
+  const bottleDays = selectedBottle?.expiry ? daysLeft(selectedBottle.expiry) : null;
+
+  const bottleMeta = useMemo(() => (selectedBottle ? {
+    reagentName: selectedBottle.name,
+    reagentLot: selectedBottle.lot,
+    reagentLocation: selectedBottle.location,
+    reagentStockConc: selectedBottle.stockConc || undefined,
+  } : null), [selectedBottle]);
+
+  function handlePickBottle(e) {
+    const id = e.target.value;
+    setSelectedBottleId(id);
+    const bottle = shelfItems.find((item) => item.id === id);
+    if (bottle?.stockConc) {
+      setStock(String(bottle.stockConc));
+    }
+  }
+
+  function handleStockChange(next) {
+    setStock(next);
+    if (selectedBottle?.stockConc && next.trim() !== String(selectedBottle.stockConc).trim()) {
+      setSelectedBottleId('');
+    }
+  }
+
+  const pipettePlan = useMemo(() => {
+    if (!out || !(out.stockVolumeMl > 0)) return null;
+    return planPipetteTransfer(out.stockVolumeMl * 1000);
+  }, [out]);
+
+  const serialPlan = useMemo(() => {
+    if (!out) return null;
+    const c1M = n(stock);
+    const c2M = n(target);
+    const v2Ml = n(volume);
+    if (!(c1M > 0) || !(c2M > 0) || !(v2Ml > 0) || c1M <= c2M) return null;
+    try {
+      return planAutoSerialDilution({ stockConc: c1M, targetConc: c2M, finalVolumeMl: v2Ml });
+    } catch {
+      return null;
+    }
+  }, [out, stock, target, volume]);
+
   useEffect(() => { setSubmittedErr(null); }, [stock, target, volume]);
 
   useEffect(() => {
@@ -158,16 +229,18 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
       return;
     }
     if (!autoSave || !liveResult?.outputs) return;
-    const stamp = JSON.stringify(liveResult.inputs);
+    const stamp = JSON.stringify({ inputs: liveResult.inputs, bottleId: selectedBottle?.id ?? '' });
     if (stamp === lastSavedStampRef.current) return;
     lastSavedStampRef.current = stamp;
-    onRecord({
+    const entry = {
       kind: 'dilution',
       inputs: liveResult.inputs,
       outputs: liveResult.outputs,
       summary: recordSummary({ kind: 'dilution', inputs: liveResult.inputs, outputs: liveResult.outputs }, t),
-    });
-  }, [autoSave, liveResult, onRecord, t]);
+    };
+    if (bottleMeta) entry.meta = { ...(entry.meta || {}), ...bottleMeta };
+    onRecord(entry);
+  }, [autoSave, liveResult, onRecord, t, selectedBottle, bottleMeta]);
 
   function run() {
     try {
@@ -175,11 +248,13 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
       const r = dilution(inputs);
       triggerNow();
       setSubmittedErr(null);
-      lastSavedStampRef.current = JSON.stringify(inputs);
-      onRecord({
+      lastSavedStampRef.current = JSON.stringify({ inputs, bottleId: selectedBottle?.id ?? '' });
+      const entry = {
         kind: 'dilution', inputs, outputs: r,
         summary: recordSummary({ kind: 'dilution', inputs, outputs: r }, t),
-      });
+      };
+      if (bottleMeta) entry.meta = { ...(entry.meta || {}), ...bottleMeta };
+      onRecord(entry);
     } catch (e) {
       setSubmittedErr(errorMessage(e, t));
     }
@@ -187,8 +262,39 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
 
   return (
     <Card>
+      {shelfItems.length > 0 && (
+        <div className="shelf-picker-row">
+          <label className="sr-only" htmlFor="dilute-shelf-picker">{t('shelf.label')}</label>
+          <select
+            id="dilute-shelf-picker"
+            className="shelf-picker"
+            value={selectedBottleId}
+            onChange={handlePickBottle}
+            aria-label={t('shelf.pick')}
+          >
+            <option value="">{t('shelf.pick')}</option>
+            {shelfItems.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+                {item.stockConc ? ` (${item.stockConc} M)` : ''}
+                {item.lot ? ` · ${item.lot}` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {selectedBottle && (bottleStatus === 'expired' || bottleStatus === 'expiring') && (
+        <div className={`shelf-expiry-warn is-${bottleStatus}`} role="alert">
+          <Icons.warning size={ICON_SIZE.control} aria-hidden="true" />
+          <span>
+            {bottleStatus === 'expired'
+              ? t('shelf.expiredWarn', { name: selectedBottle.name })
+              : t('shelf.expiringWarn', { name: selectedBottle.name, n: Math.max(bottleDays ?? 0, 0) })}
+          </span>
+        </div>
+      )}
       <div className="row">
-        <NumField label={t('dilute.stockConc')} value={stock} onChange={setStock} min="0" />
+        <NumField label={t('dilute.stockConc')} value={stock} onChange={handleStockChange} min="0" />
         <NumField label={t('dilute.targetConc')} value={target} onChange={setTarget} min="0" />
       </div>
       <NumField label={t('dilute.targetVolume')} value={volume} onChange={setVolume} min="0" />
@@ -221,6 +327,93 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
         worked={worked}
         workedLabel={t('common.worked')}
       />
+
+      {pipettePlan && (
+        <div className={`pipette-card is-${pipettePlan.status}`}>
+          <div className="pipette-card-head">
+            <span className="pipette-card-title">
+              <Icons.dilute size={ICON_SIZE.inline} aria-hidden="true" />
+              {t('pipette.title')} · <strong>{pipettePlan.pipette.label}</strong>
+            </span>
+            <span className={`pipette-badge is-${pipettePlan.status}`}>
+              {pipettePlan.status !== 'ok' && (
+                <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />
+              )}
+              {t(`pipette.status_${pipettePlan.status}`)}
+            </span>
+          </div>
+          <div className="pipette-card-metrics">
+            <div>
+              <span>{t('pipette.dialed')}</span>
+              <strong>
+                {pipettePlan.dialedUl.toFixed(pipettePlan.stepUl < 0.1 ? 2 : 1)} µL
+                {pipettePlan.status === 'multi_dispense' && pipettePlan.perSplitUl != null
+                  ? ` (${t('pipette.splits', { n: pipettePlan.splits, perSplit: pipettePlan.perSplitUl.toFixed(pipettePlan.stepUl < 0.1 ? 2 : 1) })})`
+                  : ''}
+              </strong>
+            </div>
+            <div>
+              <span>{t('pipette.roundingErr')}</span>
+              <strong>{pipettePlan.roundingErrPct >= 0 ? '+' : ''}{fmt(pipettePlan.roundingErrPct, 2)}%</strong>
+            </div>
+            <div>
+              <span>{t('pipette.uncertainty')}</span>
+              <strong>±{fmtSci(pipettePlan.combinedUncUl, 3)} µL</strong>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {serialPlan?.needed && (
+        <div className="serial-plan">
+          <div className="serial-plan-head">
+            <strong>{t('dilute.serialTitle')}</strong>
+            <span className="serial-plan-summary">
+              {t('dilute.serialSummary', {
+                stages: serialPlan.stageCount,
+                fold: fmtSci(serialPlan.totalDf, 3),
+                conc: fmtSci(serialPlan.actualTargetConc, 4),
+                err: `${serialPlan.totalErrPct >= 0 ? '+' : ''}${fmt(serialPlan.totalErrPct, 2)}`,
+              })}
+            </span>
+          </div>
+          <table className="series-table serial-plan-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('dilute.colStage')}</th>
+                <th scope="col">{t('dilute.colTransfer')}</th>
+                <th scope="col">{t('dilute.colPipette')}</th>
+                <th scope="col">{t('dilute.colDiluent')}</th>
+                <th scope="col">{t('dilute.colConc')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {serialPlan.stages.map((st, idx) => {
+                const isLast = idx === serialPlan.stages.length - 1;
+                const stageLabel = isLast ? t('dilute.stageFinal') : t('dilute.stageInt', { n: idx + 1 });
+                const pip = st.pipette;
+                const decimals = pip && pip.stepUl < 0.1 ? 2 : 1;
+                return (
+                  <tr key={st.label}>
+                    <th scope="row">{stageLabel}</th>
+                    <td>{st.transferUl.toFixed(decimals)} µL</td>
+                    <td>
+                      {pip ? (
+                        <span className={`pipette-badge is-${pip.status}`} title={t(`pipette.status_${pip.status}`)}>
+                          {pip.status !== 'ok' && <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />}
+                          {pip.pipette.label}
+                        </span>
+                      ) : '—'}
+                    </td>
+                    <td>{fmt(st.diluentUl, 1)} µL</td>
+                    <td>{fmtSci(st.targetConc, 4)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <UncertaintyPanel
         open={uncOpen}

@@ -19,16 +19,28 @@ import { saveInventoryLive } from '../use-storage-value.mjs';
  * form for the new container, a searchable list, and status that is visible
  * without opening anything.
  */
+const INITIAL_DRAFT = {
+  name: '',
+  lot: '',
+  location: '',
+  openedAt: '',
+  expiry: '',
+  note: '',
+  formula: '',
+  purity: '',
+  density: '',
+  stockConc: '',
+};
+
 export default function InventoryTab() {
   const { t } = useI18n();
   const [items, setItems] = useState(() => loadInventory(
     typeof localStorage !== 'undefined' ? localStorage : null,
   ));
-  const [draft, setDraft] = useState({
-    name: '', lot: '', location: '', openedAt: '', expiry: '', note: '',
-  });
+  const [draft, setDraft] = useState(INITIAL_DRAFT);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
   const [saveFailed, setSaveFailed] = useState(false);
 
   const write = (next) => {
@@ -54,10 +66,28 @@ export default function InventoryTab() {
     e.preventDefault();
     if (!draft.name.trim()) return;
     write(addItem(items, draft));
-    setDraft({ name: '', lot: '', location: '', openedAt: '', expiry: '', note: '' });
+    setDraft(INITIAL_DRAFT);
   }
 
   function set(k, v) { setDraft((d) => ({ ...d, [k]: v })); }
+
+  function startEdit(item) {
+    setEditing(item.id);
+    setEditDraft({
+      name: item.name ?? '',
+      lot: item.lot ?? '',
+      location: item.location ?? '',
+      openedAt: item.openedAt ?? '',
+      expiry: item.expiry ?? '',
+      note: item.note ?? '',
+      formula: item.formula ?? '',
+      purity: item.purity ?? '',
+      density: item.density ?? '',
+      stockConc: item.stockConc ?? '',
+    });
+  }
+
+  function setEdit(k, v) { setEditDraft((d) => ({ ...d, [k]: v })); }
 
   return (
     <Card>
@@ -90,6 +120,26 @@ export default function InventoryTab() {
           <label>
             <span>{t('inv.expiry')}</span>
             <input type="date" value={draft.expiry} onChange={(e) => set('expiry', e.target.value)} aria-label={t('inv.expiry')} />
+          </label>
+        </div>
+        <div className="inv-row">
+          <label>
+            <span>{t('inv.formula')}</span>
+            <input value={draft.formula} onChange={(e) => set('formula', e.target.value)} placeholder={t('inv.formulaHint')} aria-label={t('inv.formula')} />
+          </label>
+          <label>
+            <span>{t('inv.purity')}</span>
+            <input type="number" step="any" min="0" max="100" inputMode="decimal" value={draft.purity} onChange={(e) => set('purity', e.target.value)} placeholder={t('inv.purityHint')} aria-label={t('inv.purity')} />
+          </label>
+        </div>
+        <div className="inv-row">
+          <label>
+            <span>{t('inv.density')}</span>
+            <input type="number" step="any" min="0" inputMode="decimal" value={draft.density} onChange={(e) => set('density', e.target.value)} placeholder={t('inv.densityHint')} aria-label={t('inv.density')} />
+          </label>
+          <label>
+            <span>{t('inv.stockConc')}</span>
+            <input type="number" step="any" min="0" inputMode="decimal" value={draft.stockConc} onChange={(e) => set('stockConc', e.target.value)} placeholder={t('inv.stockConcHint')} aria-label={t('inv.stockConc')} />
           </label>
         </div>
         <label>
@@ -129,40 +179,106 @@ export default function InventoryTab() {
             const d = daysLeft(item.expiry);
             return (
               <li key={item.id} className={`inv-item is-${status}`}>
-                {editing === item.id ? (
+                {editing === item.id && editDraft ? (
                   <form
                     className="inv-edit"
                     onSubmit={(e) => {
                       e.preventDefault();
+                      write(updateItem(items, item.id, editDraft));
                       setEditing(null);
+                      setEditDraft(null);
                     }}
                   >
-                    <input
-                      value={item.name}
-                      aria-label={t('inv.name')}
-                      onChange={(e) => write(updateItem(items, item.id, { name: e.target.value }))}
-                    />
-                    <input
-                      value={item.lot}
-                      aria-label={t('inv.lot')}
-                      onChange={(e) => write(updateItem(items, item.id, { lot: e.target.value }))}
-                    />
-                    <input
-                      value={item.location}
-                      aria-label={t('inv.location')}
-                      onChange={(e) => write(updateItem(items, item.id, { location: e.target.value }))}
-                    />
-                    <input
-                      type="date"
-                      value={item.expiry}
-                      aria-label={t('inv.expiry')}
-                      onChange={(e) => write(updateItem(items, item.id, { expiry: e.target.value }))}
-                    />
-                    <input
-                      value={item.note}
-                      aria-label={t('inv.note')}
-                      onChange={(e) => write(updateItem(items, item.id, { note: e.target.value }))}
-                    />
+                    <label>
+                      <span>{t('inv.name')}</span>
+                      <input
+                        value={editDraft.name}
+                        aria-label={t('inv.name')}
+                        onChange={(e) => setEdit('name', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('inv.lot')}</span>
+                      <input
+                        value={editDraft.lot}
+                        aria-label={t('inv.lot')}
+                        onChange={(e) => setEdit('lot', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('inv.location')}</span>
+                      <input
+                        value={editDraft.location}
+                        aria-label={t('inv.location')}
+                        onChange={(e) => setEdit('location', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('inv.expiry')}</span>
+                      <input
+                        type="date"
+                        value={editDraft.expiry}
+                        aria-label={t('inv.expiry')}
+                        onChange={(e) => setEdit('expiry', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('inv.formula')}</span>
+                      <input
+                        value={editDraft.formula}
+                        placeholder={t('inv.formulaHint')}
+                        aria-label={t('inv.formula')}
+                        onChange={(e) => setEdit('formula', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('inv.purity')}</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        max="100"
+                        inputMode="decimal"
+                        value={editDraft.purity}
+                        placeholder={t('inv.purityHint')}
+                        aria-label={t('inv.purity')}
+                        onChange={(e) => setEdit('purity', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('inv.density')}</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        inputMode="decimal"
+                        value={editDraft.density}
+                        placeholder={t('inv.densityHint')}
+                        aria-label={t('inv.density')}
+                        onChange={(e) => setEdit('density', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('inv.stockConc')}</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        inputMode="decimal"
+                        value={editDraft.stockConc}
+                        placeholder={t('inv.stockConcHint')}
+                        aria-label={t('inv.stockConc')}
+                        onChange={(e) => setEdit('stockConc', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('inv.note')}</span>
+                      <input
+                        value={editDraft.note}
+                        aria-label={t('inv.note')}
+                        onChange={(e) => setEdit('note', e.target.value)}
+                      />
+                    </label>
                     <button type="submit" className="control">{t('inv.done')}</button>
                   </form>
                 ) : (
@@ -185,6 +301,14 @@ export default function InventoryTab() {
                         {item.location && <span>{t('inv.locationShort')}: {item.location}</span>}
                         {item.openedAt && <span>{t('inv.openedShort')}: {item.openedAt}</span>}
                       </div>
+                      {(item.formula || item.purity || item.density || item.stockConc) && (
+                        <div className="inv-chem-pills">
+                          {item.formula && <span className="inv-chem-pill">{item.formula}</span>}
+                          {item.purity && <span className="inv-chem-pill">{item.purity}%</span>}
+                          {item.density && <span className="inv-chem-pill">{item.density} g/mL</span>}
+                          {item.stockConc && <span className="inv-chem-pill">{item.stockConc} M</span>}
+                        </div>
+                      )}
                       {item.note && <div className="inv-note">{item.note}</div>}
                     </div>
                     <div className="inv-actions">
@@ -193,7 +317,7 @@ export default function InventoryTab() {
                         className="icon-btn"
                         title={t('inv.edit')}
                         aria-label={`${t('inv.edit')}: ${item.name}`}
-                        onClick={() => setEditing(item.id)}
+                        onClick={() => startEdit(item)}
                       >
                         <Icons.meta size={ICON_SIZE.inline} aria-hidden="true" />
                       </button>
@@ -202,7 +326,13 @@ export default function InventoryTab() {
                         className="icon-btn"
                         title={t('inv.remove')}
                         aria-label={`${t('inv.remove')}: ${item.name}`}
-                        onClick={() => write(removeItem(items, item.id))}
+                        onClick={() => {
+                          if (editing === item.id) {
+                            setEditing(null);
+                            setEditDraft(null);
+                          }
+                          write(removeItem(items, item.id));
+                        }}
                       >
                         <Icons.remove size={ICON_SIZE.inline} aria-hidden="true" />
                       </button>

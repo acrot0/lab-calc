@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { weakAcidPh, weakBasePh } from '../../calc/titration.mjs';
 import { weakAcidPhActivity, BUFFER_PRESETS } from '../../calc/activity.mjs';
 import { speciationCurve } from '../../calc/curve.mjs';
@@ -9,6 +9,7 @@ import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /**
  * The common lab acids and bases, taken from the buffer table.
@@ -26,6 +27,19 @@ import Card from '../components/Card.jsx';
  * Tris-HCl and HEPES are the charged cases where the correction actually moves
  * the answer, and leaving them out would keep the new row showing zero.
  */
+function computePh({ kind, pk, conc, charge, salt }) {
+  const inputs = {
+    kind, pk: n(pk), conc: n(conc), charge, salt: Math.max(0, n(salt) || 0),
+  };
+  const ph = kind === 'acid'
+    ? weakAcidPh({ pKa: inputs.pk, conc: inputs.conc })
+    : weakBasePh({ pKb: inputs.pk, conc: inputs.conc });
+  return {
+    inputs,
+    outputs: { ph, pOH: 14 - ph, ...inputs },
+  };
+}
+
 const PRESETS = BUFFER_PRESETS;
 
 export default function PhTab({ onRecord, restored, theme = 'dark' }) {
@@ -57,9 +71,19 @@ export default function PhTab({ onRecord, restored, theme = 'dark' }) {
   const [chosen, setChosen] = useState(
     () => BUFFER_PRESETS.find((p) => p.name === restored?.preset) ?? null,
   );
-  const [out, setOut] = useState(null);
-  const [err, setErr] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
   const [showCurve, setShowCurve] = useState(false);
+
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    if (!String(pk).trim() || !String(conc).trim()) return null;
+    return computePh({ kind, pk, conc, charge, salt });
+  }, [kind, pk, conc, charge, salt]);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
 
   /*
    * Loading a preset writes all three fields at once.
@@ -81,7 +105,38 @@ export default function PhTab({ onRecord, restored, theme = 'dark' }) {
     setChosen(p);
   }
 
-  useEffect(() => { setOut(null); setErr(null); }, [kind, pk, conc]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => { setSubmittedErr(null); }, [kind, pk, conc, charge, salt]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify(liveResult.inputs);
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'phCalc',
+      inputs: liveResult.inputs,
+      outputs: { ph: liveResult.outputs.ph },
+      summary: recordSummary({ kind: 'phCalc', inputs: liveResult.inputs, outputs: { ph: liveResult.outputs.ph } }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   /*
    * The distribution behind the approximation this tab uses.
@@ -117,22 +172,18 @@ export default function PhTab({ onRecord, restored, theme = 'dark' }) {
    */
   function run() {
     try {
-      const inputs = {
-        kind, pk: n(pk), conc: n(conc), charge, salt: Math.max(0, n(salt) || 0),
-      };
-      const ph = kind === 'acid'
-        ? weakAcidPh({ pKa: inputs.pk, conc: inputs.conc })
-        : weakBasePh({ pKb: inputs.pk, conc: inputs.conc });
-      const r = { ph, pOH: 14 - ph, ...inputs };
-      setOut(r);
-      setErr(null);
+      const res = computePh({ kind, pk, conc, charge, salt });
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify(res.inputs);
       onRecord({
-        kind: 'phCalc', inputs, outputs: { ph },
-        summary: recordSummary({ kind: 'phCalc', inputs, outputs: { ph } }, t),
+        kind: 'phCalc',
+        inputs: res.inputs,
+        outputs: { ph: res.outputs.ph },
+        summary: recordSummary({ kind: 'phCalc', inputs: res.inputs, outputs: { ph: res.outputs.ph } }, t),
       });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 

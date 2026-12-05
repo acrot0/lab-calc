@@ -270,6 +270,48 @@ describe('standardCurve', () => {
   it('should reject points that do not vary in x', () => {
     expect(() => standardCurve([{ x: 1, y: 1 }, { x: 1, y: 2 }, { x: 1, y: 3 }])).toThrow();
   });
+
+  it('should default to weight "none" and provide backCalc rows', () => {
+    const f = standardCurve(pts);
+    expect(f.weight).toBe('none');
+    expect(f.backCalc).toHaveLength(5);
+    expect(f.backCalc[0].x).toBe(0);
+    expect(f.backCalc[0].y).toBe(0.02);
+    expect(f.backCalc[0].yHat).toBeCloseTo(0.02, 9);
+    expect(f.backCalc[0].xCalc).toBeCloseTo(0, 9);
+    expect(f.backCalc[0].rePct).toBeNull();
+    expect(f.backCalc[2].xCalc).toBeCloseTo(2, 6);
+    expect(f.backCalc[2].rePct).toBeCloseTo(0, 6);
+  });
+
+  it('should match hand-computed 1/x weighted regression', () => {
+    const weightedPts = [{ x: 1, y: 2 }, { x: 2, y: 4 }, { x: 10, y: 15 }];
+    const f = standardCurve(weightedPts, { weight: '1/x' });
+    expect(f.weight).toBe('1/x');
+    expect(f.slope).toBeCloseTo(171 / 118, 9);
+    expect(f.intercept).toBeCloseTo(3.4375 - (171 / 118) * 1.875, 9);
+    expect(f.backCalc[0].xCalc).toBeCloseTo((2 - f.intercept) / f.slope, 9);
+    expect(f.backCalc[0].rePct).toBeCloseTo(((f.backCalc[0].xCalc - 1) / 1) * 100, 9);
+  });
+
+  it('should match hand-computed 1/x2 weighted regression', () => {
+    const weightedPts = [{ x: 1, y: 2 }, { x: 2, y: 4 }, { x: 10, y: 15 }];
+    const f = standardCurve(weightedPts, { weight: '1/x2' });
+    expect(f.weight).toBe('1/x2');
+    expect(f.slope).toBeCloseTo(189 / 122, 9);
+    expect(f.intercept).toBeCloseTo(65 / 122, 9);
+    expect(f.r2).toBeGreaterThan(0.9);
+  });
+
+  it('should reject non-positive x values for weighted regressions', () => {
+    expect(() => standardCurve(pts, { weight: '1/x' })).toThrow();
+    expect(() => standardCurve(pts, { weight: '1/x2' })).toThrow();
+    expect(() => standardCurve([{ x: -1, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 3 }], { weight: '1/x' })).toThrow();
+  });
+
+  it('should reject an unknown weighting mode', () => {
+    expect(() => standardCurve(pts, { weight: '1/y' })).toThrow();
+  });
 });
 
 describe('predictFromCurve', () => {

@@ -13,6 +13,8 @@ import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import TabEmpty from '../components/TabEmpty.jsx';
 import { ArtBalance } from '../components/Illustrations.jsx';
 import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
+import { Icons, ICON_SIZE } from '../icons.jsx';
+import { loadInventory, expiryStatus, daysLeft } from '../inventory.mjs';
 
 /**
  * The uncertainty budget for a "weigh out a solid" calculation.
@@ -82,6 +84,10 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
   const [autoSave, setAutoSave] = useState(() => loadAutoSave());
   const didMountRef = useRef(false);
   const lastSavedStampRef = useRef('');
+  const [shelfItems, setShelfItems] = useState(() => loadInventory(
+    typeof localStorage !== 'undefined' ? localStorage : null,
+  ));
+  const [selectedBottleId, setSelectedBottleId] = useState('');
 
   /*
    * The instrument panel is collapsed by default and its values are the ones
@@ -213,6 +219,55 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const syncShelf = () => setShelfItems(loadInventory(
+      typeof localStorage !== 'undefined' ? localStorage : null,
+    ));
+    syncShelf();
+    window.addEventListener('focus', syncShelf);
+    window.addEventListener('storage', syncShelf);
+    window.addEventListener('lab-calc:storage', syncShelf);
+    return () => {
+      window.removeEventListener('focus', syncShelf);
+      window.removeEventListener('storage', syncShelf);
+      window.removeEventListener('lab-calc:storage', syncShelf);
+    };
+  }, []);
+
+  const selectedBottle = useMemo(
+    () => shelfItems.find((item) => item.id === selectedBottleId) ?? null,
+    [shelfItems, selectedBottleId],
+  );
+  const bottleStatus = selectedBottle ? expiryStatus(selectedBottle) : 'none';
+  const bottleDays = selectedBottle?.expiry ? daysLeft(selectedBottle.expiry) : null;
+  const purityPct = selectedBottle?.purity ? Number(selectedBottle.purity) : NaN;
+  const hasPurityCorrection = Number.isFinite(purityPct) && purityPct > 0 && purityPct < 100;
+  const actualMassG = out && hasPurityCorrection ? out.massG / (purityPct / 100) : null;
+
+  const bottleMeta = useMemo(() => (selectedBottle ? {
+    reagentName: selectedBottle.name,
+    reagentLot: selectedBottle.lot,
+    reagentLocation: selectedBottle.location,
+    reagentPurity: selectedBottle.purity || undefined,
+  } : null), [selectedBottle]);
+
+  function handlePickBottle(e) {
+    const id = e.target.value;
+    setSelectedBottleId(id);
+    const bottle = shelfItems.find((item) => item.id === id);
+    if (bottle?.formula) {
+      setFormula(bottle.formula);
+    }
+  }
+
+  function handleFormulaChange(next) {
+    setFormula(next);
+    if (selectedBottle?.formula && next.trim() !== selectedBottle.formula.trim()) {
+      setSelectedBottleId('');
+    }
+  }
+
   useEffect(() => { setSubmittedErr(null); }, [formula, molarity, volume]);
 
   useEffect(() => {
@@ -221,16 +276,18 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
       return;
     }
     if (!autoSave || !liveResult?.outputs) return;
-    const stamp = JSON.stringify(liveResult.inputs);
+    const stamp = JSON.stringify({ inputs: liveResult.inputs, bottleId: selectedBottle?.id ?? '' });
     if (stamp === lastSavedStampRef.current) return;
     lastSavedStampRef.current = stamp;
-    onRecord({
+    const entry = {
       kind: 'stockFromSolid',
       inputs: liveResult.inputs,
       outputs: liveResult.outputs,
       summary: recordSummary({ kind: 'stockFromSolid', inputs: liveResult.inputs, outputs: liveResult.outputs }, t),
-    });
-  }, [autoSave, liveResult, onRecord, t]);
+    };
+    if (bottleMeta) entry.meta = { ...(entry.meta || {}), ...bottleMeta };
+    onRecord(entry);
+  }, [autoSave, liveResult, onRecord, t, selectedBottle, bottleMeta]);
 
   function run() {
     try {
@@ -238,13 +295,15 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
       const r = stockFromSolid(inputs);
       triggerNow();
       setSubmittedErr(null);
-      lastSavedStampRef.current = JSON.stringify(inputs);
-      onRecord({
+      lastSavedStampRef.current = JSON.stringify({ inputs, bottleId: selectedBottle?.id ?? '' });
+      const entry = {
         kind: 'stockFromSolid',
         inputs,
         outputs: r,
         summary: recordSummary({ kind: 'stockFromSolid', inputs, outputs: r }, t),
-      });
+      };
+      if (bottleMeta) entry.meta = { ...(entry.meta || {}), ...bottleMeta };
+      onRecord(entry);
     } catch (e) {
       setSubmittedErr(errorMessage(e, t));
     }
@@ -252,8 +311,40 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
 
   return (
     <Card>
+      {shelfItems.length > 0 && (
+        <div className="shelf-picker-row">
+          <label className="sr-only" htmlFor="weigh-shelf-picker">{t('shelf.label')}</label>
+          <select
+            id="weigh-shelf-picker"
+            className="shelf-picker"
+            value={selectedBottleId}
+            onChange={handlePickBottle}
+            aria-label={t('shelf.pick')}
+          >
+            <option value="">{t('shelf.pick')}</option>
+            {shelfItems.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+                {item.formula ? ` (${item.formula})` : ''}
+                {item.purity ? ` · ${item.purity}%` : ''}
+                {item.lot ? ` · ${item.lot}` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {selectedBottle && (bottleStatus === 'expired' || bottleStatus === 'expiring') && (
+        <div className={`shelf-expiry-warn is-${bottleStatus}`} role="alert">
+          <Icons.warning size={ICON_SIZE.control} aria-hidden="true" />
+          <span>
+            {bottleStatus === 'expired'
+              ? t('shelf.expiredWarn', { name: selectedBottle.name })
+              : t('shelf.expiringWarn', { name: selectedBottle.name, n: Math.max(bottleDays ?? 0, 0) })}
+          </span>
+        </div>
+      )}
       <TextField
-        label={t('common.formula')} value={formula} onChange={setFormula}
+        label={t('common.formula')} value={formula} onChange={handleFormulaChange}
         placeholder={t('common.formulaPlaceholder')}
         hint={M
           ? `${t('common.molarMass')} ${M.toFixed(3)} g/mol`
@@ -286,6 +377,9 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
         unit={t('weigh.unit')}
         note={out ? t('weigh.note', { volume: out.finalVolumeMl }) : null}
         rows={out ? [
+          ...(actualMassG !== null
+            ? [[t('weigh.actualMass', { purity: selectedBottle.purity }), `${fmtSci(actualMassG, 4)} ${t('weigh.unit')}`]]
+            : []),
           [t('common.molarMass'), `${fmt(out.molarMass, 3)} g/mol`],
           [t('weigh.amount'), `${fmtSci(out.moles, 4)} mol`],
           [t('weigh.finalVolume'), `${out.finalVolumeMl} mL`],

@@ -67,6 +67,31 @@ const MAX_NOTE = 300;
 
 const clean = (s, max = MAX_TEXT) => String(s ?? '').trim().slice(0, max);
 
+function cleanPositive(val, max = Infinity) {
+  if (typeof val !== 'string' && typeof val !== 'number') return '';
+  const s = clean(val);
+  if (!s) return '';
+  const num = Number(s);
+  if (!Number.isFinite(num) || num <= 0 || num > max) return '';
+  return s;
+}
+
+const CHEM_CLEANERS = {
+  formula: (v) => clean(v),
+  purity: (v) => cleanPositive(v, 100),
+  density: (v) => cleanPositive(v),
+  stockConc: (v) => cleanPositive(v),
+};
+
+function normalizeChemFields(src) {
+  return {
+    formula: CHEM_CLEANERS.formula(src?.formula),
+    purity: CHEM_CLEANERS.purity(src?.purity),
+    density: CHEM_CLEANERS.density(src?.density),
+    stockConc: CHEM_CLEANERS.stockConc(src?.stockConc),
+  };
+}
+
 let seq = 0;
 function newId(now = new Date()) {
   seq = (seq + 1) % 1000;
@@ -96,6 +121,7 @@ export function loadInventory(store) {
         expiry: typeof x.expiry === 'string' ? x.expiry : '',
         note: typeof x.note === 'string' ? x.note.trim().slice(0, MAX_NOTE) : '',
         createdAt: typeof x.createdAt === 'string' ? x.createdAt : new Date().toISOString(),
+        ...normalizeChemFields(x),
       }))
       .slice(0, MAX_ITEMS);
   } catch {
@@ -126,6 +152,7 @@ export function addItem(items, draft, now = new Date()) {
     expiry: draft?.expiry || '',
     note: String(draft?.note ?? '').trim().slice(0, MAX_NOTE),
     createdAt: now.toISOString(),
+    ...normalizeChemFields(draft),
   };
   return [item, ...(items ?? [])].slice(0, MAX_ITEMS);
 }
@@ -140,6 +167,9 @@ export function updateItem(items, id, patch) {
     }
     for (const key of ['openedAt', 'expiry']) {
       if (key in (patch ?? {})) next[key] = patch[key] || '';
+    }
+    for (const [key, cleaner] of Object.entries(CHEM_CLEANERS)) {
+      if (key in (patch ?? {})) next[key] = cleaner(patch[key]);
     }
     if (!next.name.trim()) return x;
     return next;
@@ -203,7 +233,7 @@ export function searchInventory(items, query) {
   const q = String(query ?? '').trim().toLowerCase();
   if (!q) return items ?? [];
   return (items ?? []).filter((x) => {
-    const hay = [x?.name, x?.lot, x?.location, x?.note].join(' ').toLowerCase();
+    const hay = [x?.name, x?.formula, x?.lot, x?.location, x?.note].join(' ').toLowerCase();
     return hay.includes(q);
   });
 }

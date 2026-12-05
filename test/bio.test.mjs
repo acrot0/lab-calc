@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc,
   seedingVolume, doublingTime, centrifuge, kFactor,
-  michaelisMenten, catalyticEfficiency,
+  michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer,
 } from '../src/calc/bio.mjs';
 
 /**
@@ -364,5 +364,84 @@ describe('catalyticEfficiency', () => {
   it('should reject a non-positive kcat or Km', () => {
     expect(() => catalyticEfficiency(0, 1)).toThrow();
     expect(() => catalyticEfficiency(1, 0)).toThrow();
+  });
+});
+
+describe('ligationRatio', () => {
+  it('should compute insert mass and pmol across default ratios', () => {
+    // 100 ng of 4000 bp vector = 100 / (4000 * 0.65) = 1/26 pmol.
+    // 1000 bp insert at 1:1 = 25 ng = 1/26 pmol; at 3:1 = 75 ng; at 5:1 = 125 ng.
+    const r = ligationRatio({ vectorBp: 4000, insertBp: 1000, vectorNg: 100 });
+    expect(r.vectorPmol).toBeCloseTo(100 / (4000 * 0.65), 9);
+    expect(r.rows.map((row) => row.ratio)).toEqual([1, 2, 3, 5]);
+    expect(r.rows[0].insertNg).toBeCloseTo(25, 9);
+    expect(r.rows[0].insertPmol).toBeCloseTo(r.vectorPmol, 9);
+    expect(r.rows[2].insertNg).toBeCloseTo(75, 9);
+    expect(r.rows[2].insertPmol).toBeCloseTo(r.vectorPmol * 3, 9);
+    expect(r.rows[3].insertNg).toBeCloseTo(125, 9);
+    expect(r.rows[0].vectorUl).toBeNull();
+    expect(r.rows[0].insertUl).toBeNull();
+  });
+
+  it('should compute pipetting volumes when stock concentrations are given', () => {
+    const r = ligationRatio({
+      vectorBp: 4000,
+      insertBp: 1000,
+      vectorNg: 100,
+      ratios: [1, 3],
+      vectorConcNgUl: 50,
+      insertConcNgUl: 25,
+    });
+    expect(r.rows[0].vectorUl).toBeCloseTo(2, 9);
+    expect(r.rows[0].insertUl).toBeCloseTo(1, 9);
+    expect(r.rows[1].vectorUl).toBeCloseTo(2, 9);
+    expect(r.rows[1].insertUl).toBeCloseTo(3, 9);
+  });
+
+  it('should reject non-positive vector/insert sizes or vector mass', () => {
+    expect(() => ligationRatio({ vectorBp: 0, insertBp: 1000, vectorNg: 100 })).toThrow();
+    expect(() => ligationRatio({ vectorBp: 4000, insertBp: -1, vectorNg: 100 })).toThrow();
+    expect(() => ligationRatio({ vectorBp: 4000, insertBp: 1000, vectorNg: NaN })).toThrow();
+  });
+});
+
+describe('hemocytometer', () => {
+  it('should compute live, dead, total concentrations, viability, and total cells', () => {
+    // 120 live + 30 dead in 4 squares at 2x dilution -> 6e5 live/mL, 1.5e5 dead/mL, 80% viable.
+    const r = hemocytometer({
+      liveCount: 120,
+      deadCount: 30,
+      squares: 4,
+      dilutionFactor: 2,
+      totalVolumeMl: 5,
+    });
+    expect(r.livePerMl).toBeCloseTo(6e5, 6);
+    expect(r.deadPerMl).toBeCloseTo(1.5e5, 6);
+    expect(r.totalPerMl).toBeCloseTo(7.5e5, 6);
+    expect(r.totalCounted).toBe(150);
+    expect(r.viabilityPct).toBeCloseTo(80, 9);
+    expect(r.totalLiveCells).toBeCloseTo(3e6, 6);
+  });
+
+  it('should apply defaults and return null totalLiveCells without volume', () => {
+    const r = hemocytometer({ liveCount: 80 });
+    expect(r.livePerMl).toBeCloseTo(2e5, 6);
+    expect(r.deadPerMl).toBe(0);
+    expect(r.totalPerMl).toBeCloseTo(2e5, 6);
+    expect(r.viabilityPct).toBe(100);
+    expect(r.totalLiveCells).toBeNull();
+  });
+
+  it('should report 0% viability when zero cells are counted', () => {
+    const r = hemocytometer({ liveCount: 0, deadCount: 0 });
+    expect(r.totalCounted).toBe(0);
+    expect(r.viabilityPct).toBe(0);
+  });
+
+  it('should reject negative counts or non-positive squares/dilution', () => {
+    expect(() => hemocytometer({ liveCount: -1 })).toThrow();
+    expect(() => hemocytometer({ liveCount: 10, deadCount: -1 })).toThrow();
+    expect(() => hemocytometer({ liveCount: 10, squares: 0 })).toThrow();
+    expect(() => hemocytometer({ liveCount: 10, dilutionFactor: 0 })).toThrow();
   });
 });

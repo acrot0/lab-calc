@@ -275,6 +275,23 @@ const COMMON = {
   /* --- The titration table. --- */
   rowsText: { zh: '滴定数据', en: 'Titration data' },
   initialVolumeMl: { zh: '滴定前体积 (mL)', en: 'Initial volume (mL)' },
+
+  /* --- v1.6 In Vivo dosing & bio additions. --- */
+  doseMgKg: { zh: '给药剂量 (mg/kg)', en: 'Dose (mg/kg)' },
+  weightG: { zh: '动物体重 (g)', en: 'Animal weight (g)' },
+  doseVolumeUl: { zh: '单只给药体积 (µL)', en: 'Dose volume (µL)' },
+  animalCount: { zh: '动物只数', en: 'Animal count' },
+  overagePct: { zh: '配制余量 (%)', en: 'Overage (%)' },
+  dmsoPct: { zh: 'DMSO 占比 (%)', en: 'DMSO (%)' },
+  peg300Pct: { zh: 'PEG300 占比 (%)', en: 'PEG300 (%)' },
+  tween80Pct: { zh: 'Tween-80 占比 (%)', en: 'Tween-80 (%)' },
+  vectorBp: { zh: '载体长度 (bp)', en: 'Vector length (bp)' },
+  insertBp: { zh: '插入片段长度 (bp)', en: 'Insert length (bp)' },
+  vectorNg: { zh: '载体质量 (ng)', en: 'Vector mass (ng)' },
+  liveCount: { zh: '活细胞计数', en: 'Live cells counted' },
+  deadCount: { zh: '死细胞计数', en: 'Dead cells counted' },
+  squares: { zh: '计数大格数', en: 'Squares counted' },
+  weight: { zh: '回归权重', en: 'Regression weight' },
 };
 
 
