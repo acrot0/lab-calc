@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5177",
     "beforeDevCommand": "npx vite --host 127.0.0.1 --port 5177",
-    "beforeBuildCommand": "npx vite build --mode desktop"
+    "beforeBuildCommand": "npx vite build --mode tauri"
   },
   "app": {
     "windows": [
@@ -40,7 +40,8 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "compression": "lzma"
       }
     },
     "createUpdaterArtifacts": true

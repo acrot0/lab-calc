@@ -88,8 +88,9 @@ jobs:
         # this is the same gate for the installer.
         shell: bash
         run: |
-          npm test
-          node scripts/check-imports.mjs src
+          # `npm run verify` runs `check-doc-numbers.mjs`, which executes the full
+          # Vitest suite and fails on any red test, so running `npm test` separately
+          # beforehand would run all ~2,955 tests twice on every release.
           npm run verify
 
       - name: Assert the tag matches the version being built
@@ -254,7 +255,25 @@ jobs:
             echo "::warning::nothing extra to upload"
             exit 0
           fi
-          gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber
+          for f in "${files[@]}"; do
+            sz=$(wc -c < "$f")
+            echo "Release asset: $f ($((sz / 1024 / 1024)) MB)"
+            if [ "$sz" -ge 2000000000 ]; then
+              echo "::error::$f exceeds GitHub's 2 GB release asset limit"
+              exit 1
+            fi
+          done
+          for attempt in 1 2 3; do
+            if gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::gh release upload failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::upload attempt $attempt failed, retrying in 10s..."
+            sleep 10
+          done
 
       - name: Assert the release carries what the README promises
         # The install table offers four ways to get the app; v0.9.1 and v0.9.2

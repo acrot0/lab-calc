@@ -27,3 +27,14 @@ tauri-plugin-log = "2"
 # here at all, and why the signed-verification design is what makes it safe.
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+[profile.release]
+# Optimise the native desktop shell for minimal installer footprint and fast
+# cold startup: size-optimised LLVM codegen, whole-program LTO dead-code
+# elimination (which also strips the debug-only log plugin branch), single
+# codegen unit, abort-on-panic (no unwind tables), and stripped debug symbols.
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "z"
+strip = true

@@ -48,6 +48,7 @@ describe('desktop build and the service worker', () => {
     // eslint-disable-next-line no-new-func
     const resolve = new Function('mode', `return (${expr});`);
     expect(resolve('desktop')).toBe(true);
+    expect(resolve('tauri')).toBe(true);
     expect(resolve('web')).toBe(false);
     expect(resolve(undefined)).toBe(false);
   });
@@ -64,10 +65,11 @@ describe('desktop build and the service worker', () => {
     expect(mainJsx).toContain("'serviceWorker' in navigator");
   });
 
-  it('should route the Tauri build through the desktop mode', () => {
-    // If the Tauri build used a mode other than `desktop`, the constant would
-    // never be set and the worker would register again.
-    expect(tauriConf).toContain('--mode desktop');
+  it('should route the Tauri build through the tauri mode (ESM split, no SW)', () => {
+    // Tauri serves from `http://tauri.localhost` (native ESM support) and sets
+    // `__NO_SW__ = true` via `--mode tauri`, avoiding the 2 MB single-file IIFE
+    // needed only for Electron's `file://` origin while still disabling the SW.
+    expect(tauriConf).toContain('--mode tauri');
   });
 
   it('should not claim the API is unavailable under file://', () => {

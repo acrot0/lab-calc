@@ -29,8 +29,7 @@ import { createRoot } from 'react-dom/client';
  * permanent in the bundle — Space Grotesk did that, and then Instrument Serif
  * did it. Check that a removal also removed the import.
  */
-import '@fontsource-variable/geist/wght.css';
-import '@fontsource-variable/jetbrains-mono/wght.css';
+import './styles/fonts.css';
 import './styles.css';
 import AppRoot from './AppRoot.jsx';
 import { resolveStore } from './history.mjs';

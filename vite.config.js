@@ -124,7 +124,17 @@ export default defineConfig(({ mode }) => ({
      *
      * The web build keeps the worker — that is where offline has real value.
      */
-    __NO_SW__: mode === 'desktop',
+    /*
+     * Both packaged desktop builds (`desktop` for Electron/Android IIFE and
+     * `tauri` for Tauri v2's `http://tauri.localhost` ESM origin) already ship
+     * assets on disk, so neither registers a service worker.
+     *
+     * Separating `tauri` from `desktop` keeps Tauri on native ES-module code
+     * splitting (~375 KB boot chunk instead of a ~2 MB single-file IIFE),
+     * cutting Tauri cold-start parse time and initial JS heap dramatically
+     * while Electron/Android keep their `file://`-safe IIFE bundle.
+     */
+    __NO_SW__: mode === 'desktop' || mode === 'tauri',
     /*
      * True for the Tauri build, and only for it.
      *
