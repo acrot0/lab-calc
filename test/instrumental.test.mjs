@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   AAS_LINEAR_MAX, capacityFactor, characteristicConcentration, detectionLimit,
-  detectionStatus, innerFilterCorrection, plateHeight, quantumYield, resolution,
-  selectivity, theoreticalPlates, withinAasRange,
+  detectionStatus, hplcMethodTransfer, innerFilterCorrection, plateHeight,
+  quantumYield, resolution, selectivity, theoreticalPlates, withinAasRange,
 } from '../src/calc/instrumental.mjs';
 
 /*
@@ -438,5 +438,174 @@ describe('innerFilterCorrection', () => {
     const low = innerFilterCorrection({ observed: 100, absorbanceEx: 0.1, absorbanceEm: 0.1 });
     const high = innerFilterCorrection({ observed: 100, absorbanceEx: 0.4, absorbanceEm: 0.1 });
     expect(high.corrected).toBeGreaterThan(low.corrected);
+  });
+});
+
+describe('hplcMethodTransfer', () => {
+  const baseTransfer = {
+    L1: 250,
+    dc1: 4.6,
+    dp1: 5,
+    L2: 100,
+    dc2: 2.1,
+    dp2: 1.8,
+    F1: 1.0,
+    vinj1: 20,
+    runTime1: 30,
+  };
+
+  it('should scale HPLC to UHPLC geometry per USP <621>', () => {
+    const r = hplcMethodTransfer(baseTransfer);
+    const dcRatioSq = (2.1 / 4.6) ** 2;
+    const expectedF2 = 1.0 * dcRatioSq * (5 / 1.8);
+    const expectedTimeScale = (100 / 250) * dcRatioSq * (1.0 / expectedF2);
+
+    expect(r.mode).toBe('gradient');
+    expect(r.lDp1).toBeCloseTo(50, 10);
+    expect(r.lDp2).toBeCloseTo(100 / 1.8, 10);
+    expect(r.lDpChangePct).toBeCloseTo(((100 / 1.8 - 50) / 50) * 100, 8);
+    expect(r.usp621Pass).toBe(true);
+
+    expect(r.scaledF2).toBeCloseTo(expectedF2, 10);
+    expect(r.F2).toBeCloseTo(expectedF2, 10);
+    expect(r.isCustomFlow).toBe(false);
+    expect(r.isocraticFlowRange).toBeNull();
+
+    expect(r.vinj2).toBeCloseTo(20 * (100 / 250) * dcRatioSq, 10);
+    expect(r.vm1).toBeCloseTo((Math.PI / 4) * 0.46 ** 2 * 25 * 0.68, 10);
+    expect(r.vm2).toBeCloseTo((Math.PI / 4) * 0.21 ** 2 * 10 * 0.68, 10);
+
+    expect(r.timeScale).toBeCloseTo(expectedTimeScale, 10);
+    expect(r.runTime2).toBeCloseTo(30 * expectedTimeScale, 10);
+    expect(r.scaledGradient).toBeNull();
+
+    const expectedPressure = (100 / 250) * (5 / 1.8) ** 2 * (expectedF2 / 1.0) * (4.6 / 2.1) ** 2;
+    expect(r.pressureRatio).toBeCloseTo(expectedPressure, 8);
+    expect(r.highPressureWarning).toBe(true);
+
+    expect(r.solvent1Ml).toBeCloseTo(30, 10);
+    expect(r.solvent2Ml).toBeCloseTo(expectedF2 * r.runTime2, 10);
+    expect(r.solventSavedMl).toBeCloseTo(30 - r.solvent2Ml, 10);
+    expect(r.solventSavedPct).toBeCloseTo(((30 - r.solvent2Ml) / 30) * 100, 8);
+    expect(r.speedupFactor).toBeCloseTo(1 / expectedTimeScale, 8);
+
+    expect(Array.isArray(r.worked)).toBe(true);
+    expect(r.worked.length).toBeGreaterThanOrEqual(4);
+    expect(r.worked.length).toBeLessThanOrEqual(6);
+    for (const step of r.worked) {
+      expect(typeof step.label).toBe('string');
+      expect(typeof step.expr).toBe('string');
+      expect(typeof step.result).toBe('string');
+    }
+  });
+
+  it('should flag L/dp change outside -25% to +50% as failing USP <621>', () => {
+    const tooLow = hplcMethodTransfer({
+      ...baseTransfer,
+      L2: 50,
+      dp2: 3.5, // L/dp = 14.29 vs 50 -> -71.4%
+    });
+    expect(tooLow.lDpChangePct).toBeLessThan(-25);
+    expect(tooLow.usp621Pass).toBe(false);
+
+    const tooHigh = hplcMethodTransfer({
+      ...baseTransfer,
+      L2: 150,
+      dp2: 1.7, // L/dp = 88.24 vs 50 -> +76.5%
+    });
+    expect(tooHigh.lDpChangePct).toBeGreaterThan(50);
+    expect(tooHigh.usp621Pass).toBe(false);
+
+    const boundaryPass = hplcMethodTransfer({
+      ...baseTransfer,
+      L2: 150,
+      dp2: 2, // L/dp = 75 vs 50 -> exactly +50%
+    });
+    expect(boundaryPass.lDpChangePct).toBeCloseTo(50, 10);
+    expect(boundaryPass.usp621Pass).toBe(true);
+  });
+
+  it('should support custom F2 override and isocratic flow range', () => {
+    const r = hplcMethodTransfer({
+      ...baseTransfer,
+      mode: 'isocratic',
+      F2: 0.4,
+    });
+    expect(r.isCustomFlow).toBe(true);
+    expect(r.F2).toBeCloseTo(0.4, 10);
+    expect(r.scaledF2).not.toBeCloseTo(0.4, 2);
+    expect(r.isocraticFlowRange).toEqual({
+      min: r.scaledF2 * 0.5,
+      max: r.scaledF2 * 1.5,
+    });
+    const expectedTimeScale = (100 / 250) * (2.1 / 4.6) ** 2 * (1.0 / 0.4);
+    expect(r.timeScale).toBeCloseTo(expectedTimeScale, 10);
+    expect(r.runTime2).toBeCloseTo(30 * expectedTimeScale, 10);
+  });
+
+  it('should fall back to scaled F2 when F2 is null, undefined, or NaN', () => {
+    const rNull = hplcMethodTransfer({ ...baseTransfer, F2: null });
+    const rNaN = hplcMethodTransfer({ ...baseTransfer, F2: Number.NaN });
+    expect(rNull.isCustomFlow).toBe(false);
+    expect(rNull.F2).toBeCloseTo(rNull.scaledF2, 10);
+    expect(rNaN.isCustomFlow).toBe(false);
+    expect(rNaN.F2).toBeCloseTo(rNaN.scaledF2, 10);
+  });
+
+  it('should scale gradientSteps and use final step time for solvent savings', () => {
+    const gradientSteps = [
+      { timeMin: 0, pctB: 5 },
+      { timeMin: 20, pctB: 95 },
+      { timeMin: 25, pctB: 95 },
+    ];
+    const r = hplcMethodTransfer({
+      ...baseTransfer,
+      gradientSteps,
+    });
+    expect(r.scaledGradient).toHaveLength(3);
+    expect(r.scaledGradient[0]).toEqual({ timeMin: 0, pctB: 5 });
+    expect(r.scaledGradient[1].timeMin).toBeCloseTo(20 * r.timeScale, 10);
+    expect(r.scaledGradient[1].pctB).toBe(95);
+    expect(r.scaledGradient[2].timeMin).toBeCloseTo(25 * r.timeScale, 10);
+    expect(r.effectiveRunTime1).toBe(25);
+    expect(r.solvent1Ml).toBeCloseTo(25, 10);
+    expect(r.solvent2Ml).toBeCloseTo(r.F2 * 25 * r.timeScale, 10);
+  });
+
+  it('should compute dwell volume compensation and warn when negative', () => {
+    const positiveDwell = hplcMethodTransfer({
+      ...baseTransfer,
+      dwell1: 1.5,
+      dwell2: 0.1,
+    });
+    expect(positiveDwell.r1).toBeCloseTo(1.5 / positiveDwell.vm1, 10);
+    expect(positiveDwell.r2).toBeCloseTo(0.1 / positiveDwell.vm2, 10);
+    expect(positiveDwell.dwellDeltaMin).toBeGreaterThan(0);
+    expect(positiveDwell.dwellWarning).toBe(false);
+    expect(positiveDwell.worked).toHaveLength(6);
+
+    const negativeDwell = hplcMethodTransfer({
+      ...baseTransfer,
+      dwell1: 0.4,
+      dwell2: 0.5,
+    });
+    expect(negativeDwell.dwellDeltaMin).toBeLessThan(0);
+    expect(negativeDwell.dwellWarning).toBe(true);
+  });
+
+  it('should reject invalid inputs', () => {
+    expect(() => hplcMethodTransfer({ ...baseTransfer, L1: 0 })).toThrow();
+    expect(() => hplcMethodTransfer({ ...baseTransfer, dp2: -1 })).toThrow();
+    expect(() => hplcMethodTransfer({ ...baseTransfer, F2: 0 })).toThrow();
+    expect(() => hplcMethodTransfer({ ...baseTransfer, mode: 'uhplc' })).toThrow();
+    expect(() => hplcMethodTransfer({ ...baseTransfer, porosity: 1.2 })).toThrow();
+    expect(() => hplcMethodTransfer({ ...baseTransfer, dwell1: -0.1, dwell2: 0.2 })).toThrow();
+    expect(() => hplcMethodTransfer({
+      ...baseTransfer,
+      gradientSteps: [
+        { timeMin: 10, pctB: 5 },
+        { timeMin: 5, pctB: 95 },
+      ],
+    })).toThrow();
   });
 });

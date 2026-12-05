@@ -10,6 +10,7 @@ import { ACTIONS } from '../components/calculator-actions.mjs';
 import CalculatorKeypad from '../components/CalculatorKeypad.jsx';
 import Card from '../components/Card.jsx';
 import UnitConverter, { DIMENSIONS_SHOWN } from '../components/UnitConverter.jsx';
+import { useLiveCalc } from '../use-live-calc.mjs';
 
 /**
  * Unit conversion, and a calculator.
@@ -124,7 +125,7 @@ function Calculator() {
   const [memory, setMemory] = useState(null);
   const [last, setLast] = useState(null);
 
-  const result = useMemo(() => {
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
     if (src.trim() === '') return null;
 
     // The arrow form, handled before the evaluator sees it. Only a plain
@@ -132,32 +133,30 @@ function Calculator() {
     const arrow = /^([\d.eE+-]+)\s*([A-Za-z]+)\s*->\s*([A-Za-z]+)$/.exec(src.trim());
     if (arrow) {
       const [, numText, fromUnit, toUnit] = arrow;
-      try {
-        // No picker to consult here, so the dimension is the one both symbols
-        // share. `180 deg -> rad` is obviously an angle; the bare lookup would
-        // read `rad` as the absorbed dose and refuse. `g -> mL` shares no
-        // dimension and still fails, so this cannot hide a real mismatch.
-        const v = convert(
-          Number.parseFloat(numText), fromUnit, toUnit, sharedDimension(fromUnit, toUnit),
-        );
-        return { value: v, unit: toUnit, dimension: null, error: null };
-      } catch (e) {
-        return { value: null, error: errorMessage(e, t) };
-      }
+      // No picker to consult here, so the dimension is the one both symbols
+      // share. `180 deg -> rad` is obviously an angle; the bare lookup would
+      // read `rad` as the absorbed dose and refuse. `g -> mL` shares no
+      // dimension and still fails, so this cannot hide a real mismatch.
+      const v = convert(
+        Number.parseFloat(numText), fromUnit, toUnit, sharedDimension(fromUnit, toUnit),
+      );
+      return { value: v, unit: toUnit, dimension: null };
     }
 
-    try {
-      const r = evaluate(src);
-      return {
-        value: r.value,
-        unit: r.unit,
-        dimension: r.dimension,
-        error: null,
-      };
-    } catch (e) {
-      return { value: null, error: errorMessage(e, t) };
-    }
-  }, [src, t]);
+    const r = evaluate(src);
+    return {
+      value: r.value,
+      unit: r.unit,
+      dimension: r.dimension,
+    };
+  }, [src]);
+
+  const result = useMemo(() => {
+    if (src.trim() === '') return null;
+    if (liveError) return { value: null, error: errorMessage(liveError, t) };
+    if (!liveResult) return null;
+    return { ...liveResult, error: null };
+  }, [src, liveResult, liveError, t]);
 
   /*
    * A dimension with no familiar name is reported as its composed exponents
@@ -189,17 +188,25 @@ function Calculator() {
     memory,
     formatNumber: (n) => fmt(n, 10),
     commit: () => {
-      if (result && !result.error && result.value !== null) setLast(result.value);
+      const fresh = triggerNow();
+      const target = fresh ?? result;
+      if (target && !target.error && target.value !== null) setLast(target.value);
     },
-  }), [result, last, memory]);
+  }), [result, last, memory, triggerNow]);
 
   const pressKey = useCallback((k) => {
     if (k.action) {
+      if (k.action === 'equals') {
+        const fresh = triggerNow();
+        const freshResult = fresh ? { ...fresh, error: null } : result;
+        ACTIONS.equals({ ...actionCtx, result: freshResult });
+        return;
+      }
       ACTIONS[k.action]?.(actionCtx);
       return;
     }
     setSrc((s) => s + k.insert);
-  }, [actionCtx]);
+  }, [actionCtx, result, triggerNow]);
 
   // Focus returns to the entry after a key press so a hybrid device — a tablet
   // with a keyboard case — can carry on typing on the hardware one.

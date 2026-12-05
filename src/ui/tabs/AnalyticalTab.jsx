@@ -1,9 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   EDTA_FORMATION, conditionalLogK, edtaTitration, gravimetricFactor,
   gravimetricPercent, recoveryBias, redoxEquivalence, spikeRecovery,
 } from '../../calc/analytical.mjs';
-import { detectionLimit, resolution, theoreticalPlates } from '../../calc/instrumental.mjs';
+import {
+  detectionLimit, hplcMethodTransfer, resolution, theoreticalPlates,
+} from '../../calc/instrumental.mjs';
 import { speciate } from '../../calc/equilibrium.mjs';
 import { EQUILIBRIUM_PRESETS, presetById } from '../../calc/equilibrium-presets.mjs';
 import { NumField, TextField, Result, Err, Warn } from '../components/Fields.jsx';
@@ -12,8 +14,25 @@ import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
+import DiagramToolbar from '../components/DiagramToolbar.jsx';
+import { Icons } from '../icons.jsx';
+import { niceTicks } from '../components/chart-axis.mjs';
 
-const MODES = ['edta', 'redox', 'gravimetric', 'recovery', 'lod', 'chromatography', 'equilibrium'];
+const MODES = [
+  'edta', 'redox', 'gravimetric', 'recovery', 'lod', 'chromatography', 'equilibrium', 'hplcTransfer',
+];
+
+const DEFAULT_GRADIENT_ROWS = [
+  { timeMin: '0', pctB: '5' },
+  { timeMin: '20', pctB: '95' },
+  { timeMin: '25', pctB: '95' },
+];
+
+const HPLC_SVG = {
+  w: 480,
+  h: 264,
+  pad: { l: 54, r: 22, t: 34, b: 48 },
+};
 
 /** The metals the conditional-constant table covers, in the order shown. */
 const METALS = Object.keys(EDTA_FORMATION);
@@ -36,11 +55,16 @@ function parseNumbers(text) {
   return { values, bad };
 }
 
-export default function AnalyticalTab({ onRecord, restored }) {
+export default function AnalyticalTab({ onRecord, restored, theme = 'dark' }) {
   const { t, locale } = useI18n();
-  const [mode, setMode] = useState(restored?.mode ?? 'edta');
+  const [mode, setMode] = useState(
+    restored?.mode === 'gradient' || restored?.mode === 'isocratic'
+      ? 'hplcTransfer'
+      : (restored?.mode ?? 'edta'),
+  );
   const [out, setOut] = useState(null);
   const [err, setErr] = useState(null);
+  const hplcSvgRef = useRef(null);
 
   /*
    * Equilibrium. The preset id is the only state — the system itself lives in
@@ -93,8 +117,51 @@ export default function AnalyticalTab({ onRecord, restored }) {
   const [w1, setW1] = useState(restored?.w1 ?? '0.5');
   const [w2, setW2] = useState(restored?.w2 ?? '0.6');
 
+  // HPLC method transfer (USP <621>)
+  const [transferMode, setTransferMode] = useState(
+    restored?.transferMode ?? (restored?.mode === 'isocratic' ? 'isocratic' : 'gradient'),
+  );
+  const [hplcL1, setHplcL1] = useState(restored?.L1 != null ? String(restored.L1) : '250');
+  const [hplcDc1, setHplcDc1] = useState(restored?.dc1 != null ? String(restored.dc1) : '4.6');
+  const [hplcDp1, setHplcDp1] = useState(restored?.dp1 != null ? String(restored.dp1) : '5');
+  const [hplcF1, setHplcF1] = useState(restored?.F1 != null ? String(restored.F1) : '1.0');
+  const [hplcVinj1, setHplcVinj1] = useState(restored?.vinj1 != null ? String(restored.vinj1) : '10');
+  const [hplcRunTime1, setHplcRunTime1] = useState(
+    restored?.runTime1 != null ? String(restored.runTime1) : '30',
+  );
+  const [hplcDwell1, setHplcDwell1] = useState(restored?.dwell1 != null ? String(restored.dwell1) : '');
+  const [hplcL2, setHplcL2] = useState(restored?.L2 != null ? String(restored.L2) : '50');
+  const [hplcDc2, setHplcDc2] = useState(restored?.dc2 != null ? String(restored.dc2) : '2.1');
+  const [hplcDp2, setHplcDp2] = useState(restored?.dp2 != null ? String(restored.dp2) : '1.7');
+  const [hplcF2, setHplcF2] = useState(restored?.F2 != null ? String(restored.F2) : '');
+  const [hplcDwell2, setHplcDwell2] = useState(restored?.dwell2 != null ? String(restored.dwell2) : '');
+  const [gradientRows, setGradientRows] = useState(() => (
+    Array.isArray(restored?.gradientSteps) && restored.gradientSteps.length >= 2
+      ? restored.gradientSteps.map((s) => ({ timeMin: String(s.timeMin), pctB: String(s.pctB) }))
+      : DEFAULT_GRADIENT_ROWS
+  ));
+
   const parsedRecoveries = useMemo(() => parseNumbers(recoveries), [recoveries]);
   const parsedBlanks = useMemo(() => parseNumbers(blanks), [blanks]);
+
+  function updateGradientRow(index, key, value) {
+    setGradientRows((prev) => prev.map((row, idx) => (
+      idx === index ? { ...row, [key]: value } : row
+    )));
+  }
+
+  function addGradientRow() {
+    setGradientRows((prev) => {
+      const last = prev[prev.length - 1];
+      const lastTime = Number(last?.timeMin);
+      const nextTime = Number.isFinite(lastTime) ? String(lastTime + 5) : '';
+      return [...prev, { timeMin: nextTime, pctB: last?.pctB ?? '95' }];
+    });
+  }
+
+  function removeGradientRow(index) {
+    setGradientRows((prev) => (prev.length <= 2 ? prev : prev.filter((_, idx) => idx !== index)));
+  }
 
   function run() {
     try {
@@ -107,9 +174,11 @@ export default function AnalyticalTab({ onRecord, restored }) {
        * preset without it would recompute a different answer than the one
        * stored beside it.
        */
-      const inputs = mode === 'equilibrium'
-        ? { mode, eqPreset, eqPh }
-        : { mode };
+      const inputs = mode === 'hplcTransfer'
+        ? { ...result.inputs, mode: 'hplcTransfer', hplcMode: result.inputs.mode }
+        : mode === 'equilibrium'
+          ? { mode, eqPreset, eqPh }
+          : { mode };
       onRecord({
         kind: 'analytical',
         inputs,
@@ -189,6 +258,55 @@ export default function AnalyticalTab({ onRecord, restored }) {
           ph: res.ph,
           topSpecies: top?.label ?? '',
           topConc: top?.conc ?? 0,
+        },
+      };
+    }
+    if (mode === 'hplcTransfer') {
+      const parsedSteps = transferMode === 'gradient'
+        ? gradientRows.map((row) => ({
+          timeMin: n(row.timeMin),
+          pctB: n(row.pctB),
+        }))
+        : undefined;
+      const transferInputs = {
+        mode: transferMode,
+        L1: n(hplcL1),
+        dc1: n(hplcDc1),
+        dp1: n(hplcDp1),
+        L2: n(hplcL2),
+        dc2: n(hplcDc2),
+        dp2: n(hplcDp2),
+        F1: n(hplcF1),
+        ...(String(hplcF2).trim() !== '' ? { F2: n(hplcF2) } : {}),
+        vinj1: n(hplcVinj1),
+        runTime1: n(hplcRunTime1),
+        ...(String(hplcDwell1).trim() !== '' ? { dwell1: n(hplcDwell1) } : {}),
+        ...(String(hplcDwell2).trim() !== '' ? { dwell2: n(hplcDwell2) } : {}),
+        ...(parsedSteps ? { gradientSteps: parsedSteps } : {}),
+      };
+      const res = hplcMethodTransfer(transferInputs);
+      return {
+        mode,
+        inputs: transferInputs,
+        origGradient: parsedSteps ?? null,
+        res,
+        record: {
+          lDp1: res.lDp1,
+          lDp2: res.lDp2,
+          lDpChangePct: res.lDpChangePct,
+          usp621Pass: res.usp621Pass,
+          scaledF2: res.scaledF2,
+          F2: res.F2,
+          vinj2: res.vinj2,
+          timeScale: res.timeScale,
+          effectiveRunTime1: res.effectiveRunTime1,
+          effectiveRunTime2: res.effectiveRunTime2,
+          pressureRatio: res.pressureRatio,
+          highPressureWarning: res.highPressureWarning,
+          solventSavedMl: res.solventSavedMl,
+          solventSavedPct: res.solventSavedPct,
+          speedupFactor: res.speedupFactor,
+          dwellDeltaMin: res.dwellDeltaMin,
         },
       };
     }
@@ -332,6 +450,13 @@ export default function AnalyticalTab({ onRecord, restored }) {
         { term: t('analytical.eqResidual'), value: fmtSci(out.res.residual, 3) },
       ];
     }
+    if (out.mode === 'hplcTransfer') {
+      return out.res.worked.map((step) => ({
+        term: step.label,
+        value: step.result,
+        detail: step.expr,
+      }));
+    }
     return null;
   }, [out, t, edtaConc, edtaVol, sampleVol, edtaPh, e1, e2, n1, n2, pptMass, sampleMass, spiked, unspiked, added, slope, t1, t2, w1, w2]);
 
@@ -448,6 +573,139 @@ export default function AnalyticalTab({ onRecord, restored }) {
           </div>
           <NumField label={t('analytical.eqPh')} value={eqPh} onChange={setEqPh}
             hint={t('analytical.eqPhHint')} />
+        </>
+      )}
+
+      {mode === 'hplcTransfer' && (
+        <>
+          <div className="field">
+            <label htmlFor="hplc-transfer-mode">{t('analytical.hplcMode')}</label>
+            <select
+              id="hplc-transfer-mode"
+              value={transferMode}
+              onChange={(e) => { setTransferMode(e.target.value); setOut(null); setErr(null); }}
+            >
+              <option value="gradient">{t('analytical.hplcMode_gradient')}</option>
+              <option value="isocratic">{t('analytical.hplcMode_isocratic')}</option>
+            </select>
+          </div>
+
+          <div className="hplc-columns-grid">
+            <fieldset className="hplc-col-group">
+              <legend>{t('analytical.hplcOriginalCol')}</legend>
+              <div className="row">
+                <NumField label={t('analytical.hplcL1')} value={hplcL1} onChange={setHplcL1} min="0" />
+                <NumField label={t('analytical.hplcDc1')} value={hplcDc1} onChange={setHplcDc1} min="0" />
+              </div>
+              <div className="row">
+                <NumField label={t('analytical.hplcDp1')} value={hplcDp1} onChange={setHplcDp1} min="0" />
+                <NumField label={t('analytical.hplcF1')} value={hplcF1} onChange={setHplcF1} min="0" />
+              </div>
+              <div className="row">
+                <NumField label={t('analytical.hplcVinj1')} value={hplcVinj1} onChange={setHplcVinj1} min="0" />
+                <NumField
+                  label={t('analytical.hplcRunTime1')}
+                  value={hplcRunTime1}
+                  onChange={setHplcRunTime1}
+                  min="0"
+                  hint={transferMode === 'gradient' ? t('analytical.hplcRunTimeHint') : undefined}
+                />
+              </div>
+              <NumField
+                label={t('analytical.hplcDwell1')}
+                value={hplcDwell1}
+                onChange={setHplcDwell1}
+                min="0"
+                hint={t('analytical.hplcDwellHint')}
+              />
+            </fieldset>
+
+            <fieldset className="hplc-col-group">
+              <legend>{t('analytical.hplcTargetCol')}</legend>
+              <div className="row">
+                <NumField label={t('analytical.hplcL2')} value={hplcL2} onChange={setHplcL2} min="0" />
+                <NumField label={t('analytical.hplcDc2')} value={hplcDc2} onChange={setHplcDc2} min="0" />
+              </div>
+              <div className="row">
+                <NumField label={t('analytical.hplcDp2')} value={hplcDp2} onChange={setHplcDp2} min="0" />
+                <NumField
+                  label={t('analytical.hplcF2Custom')}
+                  value={hplcF2}
+                  onChange={setHplcF2}
+                  min="0"
+                  hint={t('analytical.hplcF2CustomHint')}
+                />
+              </div>
+              <NumField
+                label={t('analytical.hplcDwell2')}
+                value={hplcDwell2}
+                onChange={setHplcDwell2}
+                min="0"
+                hint={t('analytical.hplcDwellHint')}
+              />
+            </fieldset>
+          </div>
+
+          {transferMode === 'gradient' && (
+            <div className="hplc-gradient-editor">
+              <div className="hplc-gradient-head">
+                <span className="field-label">{t('analytical.hplcGradientTable')}</span>
+                <button type="button" className="ghost" onClick={addGradientRow}>
+                  <Icons.add />
+                  <span>{t('analytical.hplcAddStep')}</span>
+                </button>
+              </div>
+              <table className="series-table hplc-gradient-input-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">{t('analytical.hplcColTimeMin')}</th>
+                    <th scope="col">{t('analytical.hplcColPctB')}</th>
+                    <th scope="col" className="sr-only">{t('analytical.hplcRemoveStep')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {gradientRows.map((row, idx) => (
+                    <tr key={idx}>
+                      <th scope="row">{idx + 1}</th>
+                      <td>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={row.timeMin}
+                          aria-label={`${t('analytical.hplcColTimeMin')} ${idx + 1}`}
+                          onChange={(e) => updateGradientRow(idx, 'timeMin', e.target.value)}
+                          style={{ fontFamily: 'var(--font-num)' }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={row.pctB}
+                          aria-label={`${t('analytical.hplcColPctB')} ${idx + 1}`}
+                          onChange={(e) => updateGradientRow(idx, 'pctB', e.target.value)}
+                          style={{ fontFamily: 'var(--font-num)' }}
+                        />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => removeGradientRow(idx)}
+                          disabled={gradientRows.length <= 2}
+                          aria-label={t('analytical.hplcRemoveStep')}
+                          title={t('analytical.hplcRemoveStep')}
+                        >
+                          <Icons.remove />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
 
@@ -645,6 +903,263 @@ export default function AnalyticalTab({ onRecord, restored }) {
           {!out.res.baselineResolved && <Warn>{t('analytical.notResolved')}</Warn>}
         </>
       )}
+
+      {out?.mode === 'hplcTransfer' && (() => {
+        const res = out.res;
+        const deltaSign = res.lDpChangePct >= 0 ? '+' : '';
+        const metricsRows = [
+          ...(res.isocraticFlowRange
+            ? [[
+              t('analytical.hplcIsocraticRange'),
+              `${fmt(res.isocraticFlowRange.min, 3)} – ${fmt(res.isocraticFlowRange.max, 3)} mL/min`,
+            ]]
+            : []),
+          [t('analytical.hplcScaledF2'), `${fmt(res.scaledF2, 3)} mL/min`],
+          [t('analytical.hplcVinj2'), `${fmtSci(res.vinj2, 3)} µL`],
+          [
+            t('analytical.hplcRunTime2'),
+            `${fmt(res.effectiveRunTime2, 2)} min (${fmt(res.speedupFactor, 2)}×)`,
+          ],
+          [
+            t('analytical.hplcPressureRatio'),
+            `${fmt(res.pressureRatio, 2)}×${res.highPressureWarning ? ` (${t('analytical.hplcHighPressureTag')})` : ''}`,
+          ],
+          [
+            t('analytical.hplcSolventSaved'),
+            `${fmtSci(res.solventSavedMl, 3)} mL (${fmt(res.solventSavedPct, 1)}%)`,
+          ],
+          [
+            t('analytical.hplcVoidVolumes'),
+            `${fmtSci(res.vm1, 3)} → ${fmtSci(res.vm2, 3)} mL`,
+          ],
+          ...(res.dwellDeltaMin !== null
+            ? [[
+              t('analytical.hplcDwellDelta'),
+              `${res.dwellDeltaMin >= 0 ? '+' : ''}${fmt(res.dwellDeltaMin, 3)} min`,
+            ]]
+            : []),
+        ];
+
+        const { w: svgW, h: svgH, pad } = HPLC_SVG;
+        const plotW = svgW - pad.l - pad.r;
+        const plotH = svgH - pad.t - pad.b;
+        const origPts = out.origGradient ?? [];
+        const scaledPts = res.scaledGradient ?? [];
+        const xMax = Math.max(
+          res.effectiveRunTime1,
+          res.effectiveRunTime2,
+          ...origPts.map((p) => p.timeMin),
+          ...scaledPts.map((p) => p.timeMin),
+          1,
+        );
+        const xTicks = niceTicks(xMax, 5);
+        const xDomainMax = Math.max(xMax, xTicks[xTicks.length - 1] ?? xMax);
+        const xOf = (tVal) => pad.l + (tVal / xDomainMax) * plotW;
+        const yOf = (pctVal) => pad.t + plotH - (pctVal / 100) * plotH;
+        const pathOf = (pts) => pts
+          .map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(p.timeMin).toFixed(2)},${yOf(p.pctB).toFixed(2)}`)
+          .join(' ');
+        const yTicks = [0, 25, 50, 75, 100];
+
+        return (
+          <>
+            <div className="hplc-badge-row">
+              <span className={`usp-badge ${res.usp621Pass ? 'is-pass' : 'is-warn'}`}>
+                {res.usp621Pass ? <Icons.check /> : <Icons.warning />}
+                <span>
+                  {t(res.usp621Pass ? 'analytical.hplcUspPass' : 'analytical.hplcUspWarn')}
+                  {' · L/dp '}
+                  {`${fmt(res.lDp1, 0)} → ${fmt(res.lDp2, 0)} (${deltaSign}${fmt(res.lDpChangePct, 1)}%)`}
+                </span>
+              </span>
+              {res.highPressureWarning && (
+                <span className="usp-badge is-warn">
+                  <Icons.warning />
+                  <span>{t('analytical.hplcHighPressureBadge', { ratio: fmt(res.pressureRatio, 2) })}</span>
+                </span>
+              )}
+            </div>
+
+            <Result
+              value={fmt(res.F2, 3)}
+              unit="mL/min"
+              note={t('analytical.hplcNote', {
+                time1: fmt(res.effectiveRunTime1, 2),
+                time2: fmt(res.effectiveRunTime2, 2),
+                speedup: fmt(res.speedupFactor, 2),
+              })}
+              rows={metricsRows}
+              worked={worked}
+              workedLabel={t('common.worked')}
+            />
+
+            {!res.usp621Pass && (
+              <Warn>
+                {t('analytical.hplcUspOutOfRange', {
+                  pct: `${deltaSign}${fmt(res.lDpChangePct, 1)}%`,
+                })}
+              </Warn>
+            )}
+            {res.highPressureWarning && (
+              <Warn>
+                {t('analytical.hplcHighPressureWarn', { ratio: fmt(res.pressureRatio, 2) })}
+              </Warn>
+            )}
+            {res.dwellWarning && (
+              <Warn>
+                {t('analytical.hplcDwellWarn', { delta: fmt(res.dwellDeltaMin, 3) })}
+              </Warn>
+            )}
+
+            {scaledPts.length >= 2 && (
+              <div className="result">
+                <div className="result-note">{t('analytical.hplcScaledGradientTitle')}</div>
+                <table className="series-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">{t('analytical.hplcColOrigTime')}</th>
+                      <th scope="col">{t('analytical.hplcColScaledTime')}</th>
+                      <th scope="col">{t('analytical.hplcColPctB')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scaledPts.map((step, idx) => (
+                      <tr key={idx}>
+                        <th scope="row">{idx + 1}</th>
+                        <td style={{ fontFamily: 'var(--font-num)' }}>
+                          {`${fmt(origPts[idx]?.timeMin ?? 0, 2)} min`}
+                        </td>
+                        <td style={{ fontFamily: 'var(--font-num)' }}>
+                          {`${fmt(step.timeMin, 2)} min`}
+                        </td>
+                        <td style={{ fontFamily: 'var(--font-num)' }}>
+                          {`${fmt(step.pctB, 1)}%`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <figure className="diagram">
+                  <svg
+                    ref={hplcSvgRef}
+                    viewBox={`0 0 ${svgW} ${svgH}`}
+                    className="diagram-svg"
+                    role="img"
+                    aria-label={t('analytical.hplcDiagramTitle')}
+                    preserveAspectRatio="xMidYMid meet"
+                  >
+                    <g className="diagram-key">
+                      <line
+                        x1={pad.l}
+                        y1={16}
+                        x2={pad.l + 22}
+                        y2={16}
+                        className="diagram-line diagram-line-alt"
+                      />
+                      <text x={pad.l + 28} y={19}>
+                        {t('analytical.hplcLegendOriginal', { time: fmt(res.effectiveRunTime1, 1) })}
+                      </text>
+                      <line
+                        x1={pad.l + plotW * 0.5}
+                        y1={16}
+                        x2={pad.l + plotW * 0.5 + 22}
+                        y2={16}
+                        className="diagram-line"
+                      />
+                      <text x={pad.l + plotW * 0.5 + 28} y={19}>
+                        {t('analytical.hplcLegendScaled', { time: fmt(res.effectiveRunTime2, 1) })}
+                      </text>
+                    </g>
+
+                    {yTicks.slice(1).map((pctVal) => (
+                      <line
+                        key={`gy-${pctVal}`}
+                        x1={pad.l}
+                        y1={yOf(pctVal)}
+                        x2={pad.l + plotW}
+                        y2={yOf(pctVal)}
+                        stroke="var(--border)"
+                        strokeWidth="1"
+                        strokeDasharray="2 3"
+                      />
+                    ))}
+
+                    <g className="diagram-axis">
+                      <line x1={pad.l} y1={pad.t + plotH} x2={pad.l + plotW} y2={pad.t + plotH} />
+                      <line x1={pad.l} y1={pad.t} x2={pad.l} y2={pad.t + plotH} />
+                      {xTicks.map((tVal) => (
+                        <g key={`xt-${tVal}`}>
+                          <line x1={xOf(tVal)} y1={pad.t + plotH} x2={xOf(tVal)} y2={pad.t + plotH + 4} />
+                          <text x={xOf(tVal)} y={pad.t + plotH + 15} textAnchor="middle">
+                            {fmt(tVal, 1)}
+                          </text>
+                        </g>
+                      ))}
+                      {yTicks.map((pctVal) => (
+                        <g key={`yt-${pctVal}`}>
+                          <line x1={pad.l - 4} y1={yOf(pctVal)} x2={pad.l} y2={yOf(pctVal)} />
+                          <text x={pad.l - 7} y={yOf(pctVal) + 3} textAnchor="end">
+                            {pctVal}
+                          </text>
+                        </g>
+                      ))}
+                      <text x={pad.l + plotW / 2} y={svgH - 8} textAnchor="middle" className="diagram-axis-label">
+                        {t('analytical.hplcAxisTime')}
+                      </text>
+                      <text
+                        x={14}
+                        y={pad.t + plotH / 2}
+                        textAnchor="middle"
+                        className="diagram-axis-label"
+                        transform={`rotate(-90 14 ${pad.t + plotH / 2})`}
+                      >
+                        {t('analytical.hplcAxisPctB')}
+                      </text>
+                    </g>
+
+                    <path d={pathOf(origPts)} className="diagram-line diagram-line-alt" />
+                    <path d={pathOf(scaledPts)} className="diagram-line" />
+
+                    {origPts.map((p, idx) => (
+                      <circle
+                        key={`op-${idx}`}
+                        cx={xOf(p.timeMin)}
+                        cy={yOf(p.pctB)}
+                        r="2.8"
+                        fill="var(--surface-2)"
+                        stroke="var(--text-mid)"
+                        strokeWidth="1.4"
+                      />
+                    ))}
+                    {scaledPts.map((p, idx) => (
+                      <circle
+                        key={`sp-${idx}`}
+                        cx={xOf(p.timeMin)}
+                        cy={yOf(p.pctB)}
+                        r="3"
+                        fill="var(--accent)"
+                      />
+                    ))}
+                  </svg>
+                  <div className="diagram-foot">
+                    <figcaption className="diagram-caption">
+                      {t('analytical.hplcDiagramCaption')}
+                    </figcaption>
+                  </div>
+                  <DiagramToolbar
+                    svgRef={hplcSvgRef}
+                    filenameBase="hplc-gradient-transfer"
+                    title={t('analytical.hplcDiagramTitle')}
+                    theme={theme}
+                  />
+                </figure>
+              </div>
+            )}
+          </>
+        );
+      })()}
     </Card>
   );
 }

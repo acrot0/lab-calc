@@ -12,6 +12,7 @@ import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
+import BottleLabelModal from '../components/BottleLabelModal.jsx';
 import { Icons } from '../icons.jsx';
 import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
@@ -32,6 +33,7 @@ export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
   const [autoSave, setAutoSave] = useState(() => loadAutoSave());
   const didMountRef = useRef(false);
   const lastSavedStampRef = useRef('');
+  const [labelInitial, setLabelInitial] = useState(null);
 
   // Standard & custom recipe library state
   const [customRecipes, setCustomRecipes] = useState(() => loadCustomRecipes());
@@ -184,6 +186,46 @@ export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
       },
     ];
   }, [out, ph, total, t]);
+
+  const calcLabelInitial = useMemo(() => {
+    if (!out) return null;
+    const name = chosen ? t(`buffer.preset_${chosen.name}`) : t('buffer.labelCustomTitle');
+    const workingPh = real?.ph ?? n(ph);
+    const parts = [
+      `${t('buffer.acid')} ${fmtSci(out.acidConc, 3)} M`,
+      `${t('buffer.base')} ${fmtSci(out.baseConc, 3)} M`,
+    ];
+    if (n(salt) > 0) {
+      parts.push(`${t('buffer.backgroundSalt')} ${fmt(n(salt), 3)} M`);
+    }
+    return {
+      title: name,
+      concentration: `${fmtSci(n(total), 4)} mol/L · pH ${fmt(workingPh, 2)}`,
+      summary: parts.join(' · '),
+      lot: '',
+      location: '',
+      storage: 'RT',
+    };
+  }, [out, chosen, real, ph, total, salt, t]);
+
+  const recipeLabelInitial = useMemo(() => {
+    if (!scaledRecipe) return null;
+    const name = scaledRecipe.nameKey ? t(scaledRecipe.nameKey) : scaledRecipe.name;
+    const concParts = [];
+    if (scaledRecipe.ph != null) concParts.push(`pH ${fmt(scaledRecipe.ph, 2)}`);
+    concParts.push(`${fmt(scaledRecipe.targetVolumeMl, 1)} mL`);
+    const summary = scaledRecipe.ingredients
+      .map((ing) => `${ing.name} ${fmt(ing.scaledAmount, 3)} ${ing.unit}`)
+      .join(', ');
+    return {
+      title: name,
+      concentration: concParts.join(' · '),
+      summary,
+      lot: '',
+      location: '',
+      storage: 'RT',
+    };
+  }, [scaledRecipe, t]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -404,6 +446,19 @@ export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
       {out && !out.inRange && <Warn>{t('buffer.warning')}</Warn>}
 
       {real && !real.inDaviesRange && <Warn>{t('buffer.tooSalty')}</Warn>}
+
+      {out && (
+        <div className="result-actions">
+          <button
+            type="button"
+            className="control bottle-label-btn"
+            onClick={() => setLabelInitial(calcLabelInitial)}
+          >
+            <Icons.meta aria-hidden="true" />
+            <span>{t('label.button')}</span>
+          </button>
+        </div>
+      )}
 
       <Result
         value={out ? fmt(out.ratio, 3) : null}
@@ -644,6 +699,16 @@ export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
 
           {scaledRecipe && (
             <div>
+              <div className="result-actions">
+                <button
+                  type="button"
+                  className="control bottle-label-btn"
+                  onClick={() => setLabelInitial(recipeLabelInitial)}
+                >
+                  <Icons.meta aria-hidden="true" />
+                  <span>{t('label.button')}</span>
+                </button>
+              </div>
               <Result
                 value={fmt(scaledRecipe.targetVolumeMl, 1)}
                 unit="mL"
@@ -692,6 +757,11 @@ export default function BufferTab({ onRecord, restored, theme = 'dark' }) {
           )}
         </>
       )}
+      <BottleLabelModal
+        open={Boolean(labelInitial)}
+        onClose={() => setLabelInitial(null)}
+        initial={labelInitial}
+      />
     </Card>
   );
 }

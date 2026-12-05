@@ -3,14 +3,9 @@
 Where this project is going, and why in this order. Written down because the
 sequencing has dependencies that are not obvious from the feature list.
 
-## Where it stands (v1.2.0)
+## Where it stands (v1.7.0)
 
-20 calculation tabs, a 118-element periodic table with exam properties, six
-charts drawn from the calculations themselves, bilingual UI, ten themes plus
-follow-the-system and a user override layer, PWA-installable, offline-capable,
-and signed desktop builds with a working update channel. 2,821 tests. No
-charting dependency — the charts are hand-drawn canvas, and the .xlsx writer is
-hand-written too.
+24 calculation and bench tabs organized across 5 domain groups, a 118-element periodic table with 0–6000 K physical-state slider and SMILES 2D viewer, USP <621> / Ph. Eur. 2.2.46 HPLC method transfer with gradient comparison SVG, SantaLucia (1998) + Owczarzy (2004) primer nearest-neighbor Tm and PCR annealing calculator, organic synthesis stoichiometry & equivalents table, ISO 8655-2 customizable pipette rack (`P2`–`P5000`), printable 70 × 38 mm thermal bottle labels, GLP reagent-lot traceability in printed audit reports, bilingual UI, 11 themes plus follow-the-system and a user override layer, PWA-installable, offline-capable, and signed desktop builds with a working update channel. 2,845 tests. No charting dependency — the charts are hand-drawn canvas and inline SVG, and the .xlsx writer is hand-written too.
 
 **Uncertainty reaches seven tabs.** Every result that comes off an instrument
 carries a ± and a disclosure naming each source's contribution: glassware

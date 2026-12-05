@@ -388,3 +388,216 @@ export function innerFilterCorrection({ observed, absorbanceEx, absorbanceEm }) 
     exponent,
   };
 }
+
+function isOmittedNumber(value) {
+  return value === undefined || value === null || (typeof value === 'number' && Number.isNaN(value));
+}
+
+function validateGradientSteps(gradientSteps) {
+  if (!Array.isArray(gradientSteps)) {
+    fail('hplcInvalidGradientSteps', { reason: 'notArray' });
+  }
+  for (let i = 0; i < gradientSteps.length; i += 1) {
+    const step = gradientSteps[i];
+    if (!step || typeof step !== 'object') {
+      fail('hplcInvalidGradientSteps', { index: i });
+    }
+    requireNonNegative(step.timeMin, `gradientSteps[${i}].timeMin`);
+    requireFinite(step.pctB, `gradientSteps[${i}].pctB`);
+    if (step.pctB < 0 || step.pctB > 100) {
+      fail('hplcInvalidPctB', { index: i, pctB: step.pctB });
+    }
+    if (i > 0 && step.timeMin < gradientSteps[i - 1].timeMin) {
+      fail('hplcGradientNotMonotonic', { index: i, timeMin: step.timeMin });
+    }
+  }
+}
+
+/**
+ * USP <621> / Ph. Eur. 2.2.46 HPLC method transfer engine.
+ *
+ * Translates column geometry, flow rate, injection volume, gradient program,
+ * and instrument dwell volume from an original column (L1, dc1, dp1) to a
+ * target column (L2, dc2, dp2), and estimates Kozeny-Carman backpressure ratio
+ * and solvent/time savings.
+ */
+export function hplcMethodTransfer({
+  mode = 'gradient',
+  L1,
+  dc1,
+  dp1,
+  L2,
+  dc2,
+  dp2,
+  F1,
+  F2,
+  vinj1 = 10,
+  runTime1 = 30,
+  gradientSteps,
+  dwell1,
+  dwell2,
+  porosity = 0.68,
+} = {}) {
+  if (mode !== 'gradient' && mode !== 'isocratic') {
+    fail('hplcInvalidMode', { mode });
+  }
+  requirePositive(L1, 'L1');
+  requirePositive(dc1, 'dc1');
+  requirePositive(dp1, 'dp1');
+  requirePositive(L2, 'L2');
+  requirePositive(dc2, 'dc2');
+  requirePositive(dp2, 'dp2');
+  requirePositive(F1, 'F1');
+
+  const effectiveVinj1 = isOmittedNumber(vinj1) ? 10 : vinj1;
+  const effectiveRunTimeParam = isOmittedNumber(runTime1) ? 30 : runTime1;
+  const effectivePorosity = isOmittedNumber(porosity) ? 0.68 : porosity;
+
+  requirePositive(effectiveVinj1, 'vinj1');
+  requirePositive(effectiveRunTimeParam, 'runTime1');
+  requirePositive(effectivePorosity, 'porosity');
+  if (effectivePorosity > 1) {
+    fail('hplcInvalidPorosity', { porosity: effectivePorosity });
+  }
+
+  const hasCustomF2 = !isOmittedNumber(F2);
+  if (hasCustomF2) {
+    requirePositive(F2, 'F2');
+  }
+
+  const hasGradientParam = gradientSteps !== undefined && gradientSteps !== null;
+  if (hasGradientParam) {
+    validateGradientSteps(gradientSteps);
+  }
+  const hasGradient = Array.isArray(gradientSteps) && gradientSteps.length >= 2;
+  const effectiveRunTime1 = hasGradient
+    ? gradientSteps[gradientSteps.length - 1].timeMin
+    : effectiveRunTimeParam;
+  if (effectiveRunTime1 <= 0) {
+    fail('mustBePositive', { name: 'effectiveRunTime1', value: effectiveRunTime1 });
+  }
+
+  const hasDwell1 = !isOmittedNumber(dwell1);
+  const hasDwell2 = !isOmittedNumber(dwell2);
+  if (hasDwell1) requireNonNegative(dwell1, 'dwell1');
+  if (hasDwell2) requireNonNegative(dwell2, 'dwell2');
+  const hasDwell = hasDwell1 && hasDwell2;
+
+  // 1. USP <621> L/dp ratio check (-25% to +50%).
+  const lDp1 = L1 / dp1;
+  const lDp2 = L2 / dp2;
+  const lDpChangePct = ((lDp2 - lDp1) / lDp1) * 100;
+  const usp621Pass = lDpChangePct >= -25 && lDpChangePct <= 50;
+
+  // 2. Scaled and active flow rate.
+  const dcRatioSq = (dc2 / dc1) ** 2;
+  const scaledF2 = F1 * dcRatioSq * (dp1 / dp2);
+  const activeF2 = hasCustomF2 ? F2 : scaledF2;
+  const isocraticFlowRange = mode === 'isocratic'
+    ? { min: scaledF2 * 0.5, max: scaledF2 * 1.5 }
+    : null;
+
+  // 3. Injection volume scaling.
+  const vinj2 = effectiveVinj1 * (L2 / L1) * dcRatioSq;
+
+  // 4. Column void volumes (mL), converting mm to cm via /10.
+  const vm1 = (Math.PI / 4) * ((dc1 / 10) ** 2) * (L1 / 10) * effectivePorosity;
+  const vm2 = (Math.PI / 4) * ((dc2 / 10) ** 2) * (L2 / 10) * effectivePorosity;
+
+  // 5. Gradient time scaling.
+  const timeScale = (L2 / L1) * dcRatioSq * (F1 / activeF2);
+  const runTime2 = effectiveRunTimeParam * timeScale;
+  const effectiveRunTime2 = effectiveRunTime1 * timeScale;
+  const scaledGradient = hasGradient
+    ? gradientSteps.map((step) => ({
+      timeMin: step.timeMin * timeScale,
+      pctB: step.pctB,
+    }))
+    : null;
+
+  // 6. Dwell volume compensation.
+  const r1 = hasDwell ? dwell1 / vm1 : null;
+  const r2 = hasDwell ? dwell2 / vm2 : null;
+  const dwellDeltaMin = hasDwell ? ((r1 - r2) * vm2) / activeF2 : null;
+  const dwellWarning = hasDwell ? dwellDeltaMin < 0 : false;
+
+  // 7. Kozeny-Carman backpressure ratio.
+  const pressureRatio = (L2 / L1) * ((dp1 / dp2) ** 2) * (activeF2 / F1) * ((dc1 / dc2) ** 2);
+  const highPressureWarning = pressureRatio > 3;
+
+  // 8. Solvent & time savings.
+  const solvent1Ml = F1 * effectiveRunTime1;
+  const solvent2Ml = activeF2 * effectiveRunTime2;
+  const solventSavedMl = solvent1Ml - solvent2Ml;
+  const solventSavedPct = (solventSavedMl / solvent1Ml) * 100;
+  const speedupFactor = effectiveRunTime1 / effectiveRunTime2;
+
+  const worked = [
+    {
+      label: 'L/dp ratio (USP <621>)',
+      expr: `(${L2}/${dp2} - ${L1}/${dp1}) / (${L1}/${dp1}) * 100`,
+      result: `${lDp1.toFixed(1)} -> ${lDp2.toFixed(1)} mm/um (${lDpChangePct >= 0 ? '+' : ''}${lDpChangePct.toFixed(1)}%, ${usp621Pass ? 'PASS' : 'OUT OF RANGE'})`,
+    },
+    {
+      label: 'Target flow rate (F2)',
+      expr: `${F1} * (${dc2}/${dc1})^2 * (${dp1}/${dp2})`,
+      result: hasCustomF2
+        ? `${activeF2.toFixed(3)} mL/min (custom; scaled ${scaledF2.toFixed(3)} mL/min)`
+        : `${scaledF2.toFixed(3)} mL/min`,
+    },
+    {
+      label: 'Injection volume (Vinj2)',
+      expr: `${effectiveVinj1} * (${L2}/${L1}) * (${dc2}/${dc1})^2`,
+      result: `${vinj2.toFixed(2)} uL`,
+    },
+    {
+      label: 'Time scaling & run time',
+      expr: `(${L2}/${L1}) * (${dc2}/${dc1})^2 * (${F1}/${activeF2.toFixed(3)})`,
+      result: `${timeScale.toFixed(4)}x (${effectiveRunTime1.toFixed(2)} -> ${effectiveRunTime2.toFixed(2)} min, ${speedupFactor.toFixed(2)}x faster)`,
+    },
+    ...(hasDwell
+      ? [{
+        label: 'Dwell volume compensation',
+        expr: `((${dwell1}/${vm1.toFixed(3)} - ${dwell2}/${vm2.toFixed(3)}) * ${vm2.toFixed(3)}) / ${activeF2.toFixed(3)}`,
+        result: `${dwellDeltaMin >= 0 ? '+' : ''}${dwellDeltaMin.toFixed(3)} min${dwellWarning ? ' (warning: larger relative dwell)' : ''}`,
+      }]
+      : []),
+    {
+      label: 'Pressure ratio & solvent saved',
+      expr: `P2/P1 = (${L2}/${L1})*(${dp1}/${dp2})^2*(${activeF2.toFixed(3)}/${F1})*(${dc1}/${dc2})^2`,
+      result: `${pressureRatio.toFixed(2)}x pressure${highPressureWarning ? ' (>3x HIGH)' : ''}; ${solventSavedMl.toFixed(2)} mL saved (${solventSavedPct.toFixed(1)}%)`,
+    },
+  ];
+
+  return {
+    mode,
+    lDp1,
+    lDp2,
+    lDpChangePct,
+    usp621Pass,
+    scaledF2,
+    F2: activeF2,
+    isCustomFlow: hasCustomF2,
+    isocraticFlowRange,
+    vinj2,
+    vm1,
+    vm2,
+    timeScale,
+    runTime2,
+    effectiveRunTime1,
+    effectiveRunTime2,
+    scaledGradient,
+    r1,
+    r2,
+    dwellDeltaMin,
+    dwellWarning,
+    pressureRatio,
+    highPressureWarning,
+    solvent1Ml,
+    solvent2Ml,
+    solventSavedMl,
+    solventSavedPct,
+    speedupFactor,
+    worked,
+  };
+}

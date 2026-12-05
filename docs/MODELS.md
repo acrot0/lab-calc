@@ -106,7 +106,57 @@ Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm
 
 ---
 
-## 6. 所有模块共同的未建模边界
+## 6. USP <621> / Ph. Eur. 2.2.46 色谱方法转移（`src/calc/instrumental.mjs`）
+
+`hplcMethodTransfer` 按药典几何等效准则完成传统 HPLC 到亚二微米 UHPLC 色谱柱的尺度换算，并输出原方法与缩放后梯度对比曲线：
+
+- **柱长与粒径比校核（USP <621>）**：在等度或梯度转移中校验柱效几何比 $L / d_p$ 的相对变化，必须落在 **$-25\%$ 至 $+50\%$** 允许区间内：
+  $$\Delta(L/d_p) = \frac{L_2 / d_{p2} - L_1 / d_{p1}}{L_1 / d_{p1}} \times 100\% \in [-25\%,\ +50\%]$$
+- **线速度等效流速与进样体积缩放**：
+  $$F_2 = F_1 \left(\frac{d_{c2}}{d_{c1}}\right)^2 \frac{d_{p1}}{d_{p2}},\qquad V_{\text{inj},2} = V_{\text{inj},1} \frac{L_2}{L_1} \left(\frac{d_{c2}}{d_{c1}}\right)^2$$
+  等度模式下同步给出 $0.5\,F_2\text{–}1.5\,F_2$ 的允许流速微调范围；用户亦可覆盖自定义目标流速 $F_{2,\text{active}}$。
+- **柱死体积、梯度时间缩放与滞留体积补偿**：设柱床总孔隙率 $\varepsilon$（默认 $0.68$，$d_c, L$ 换算为 $\text{cm}$），柱死体积与梯度时间缩放倍数为：
+  $$V_m = \frac{\pi}{4} d_c^2 L \varepsilon,\qquad t_{\text{scale}} = \frac{L_2}{L_1}\left(\frac{d_{c2}}{d_{c1}}\right)^2 \frac{F_1}{F_{2,\text{active}}}$$
+  当输入原系统与目标系统滞留体积 $V_{D,1}, V_{D,2}$ 时，由相对死体积比 $r_i = V_{D,i}/V_{m,i}$ 计算梯度前等度保持补偿时间 $\Delta t_{\text{hold}} = \dfrac{(r_1 - r_2)V_{m,2}}{F_{2,\text{active}}}$；若 $\Delta t_{\text{hold}} < 0$，提示目标仪器相对死体积偏大且无法仅通过前延保持消除。
+- **Kozeny–Carman 反压比**：在流动相黏度与柱温恒定假设下估算反压变化：
+  $$\frac{P_2}{P_1} = \frac{L_2}{L_1}\left(\frac{d_{p1}}{d_{p2}}\right)^2 \frac{F_{2,\text{active}}}{F_1}\left(\frac{d_{c1}}{d_{c2}}\right)^2$$
+  当 $P_2/P_1 > 3$ 时触发高压警示。
+
+**参考文献与边界**：*USP–NF* General Chapter ⟨621⟩ Chromatography；*Ph. Eur.* 2.2.46；Guillarme et al. (2008), *Eur. J. Pharm. Biopharm.* 68:430–440。模型假设固定相键合化学、柱温与流动相黏度保持一致，未计入颗粒压缩或梯度混合延迟引起的峰展宽差异。
+
+---
+
+## 7. DNA 寡核苷酸与双引物最近邻 $T_m$ 热力学（`src/calc/bio.mjs`）
+
+`oligoTm` 与 `primerPairTm` 采用双态（two-state）最近邻热力学模型计算单链 DNA 引物熔解温度及 PCR 退火温度起点：
+
+- **SantaLucia (1998) 统一最近邻参数求和**：沿 $5'\to 3'$ 累加全部二核苷酸步长的标准焓变与熵变，并计入首尾末端起始修正与自互补对称熵惩罚（$\Delta S^\circ_{\text{sym}} = -1.4\text{ cal/(mol}\cdot\text{K)}$）：
+  $$\Delta H^\circ = \sum_{k=1}^{N-1} \Delta H^\circ_{\text{NN}}(b_k b_{k+1}) + \Delta H^\circ_{\text{init},5'} + \Delta H^\circ_{\text{init},3'},\qquad \Delta S^\circ = \sum_{k=1}^{N-1} \Delta S^\circ_{\text{NN}}(b_k b_{k+1}) + \Delta S^\circ_{\text{init},5'} + \Delta S^\circ_{\text{init},3'} + \Delta S^\circ_{\text{sym}}$$
+  其中 G/C 末端起始项为 $(+0.1\text{ kcal/mol},\ -2.8\text{ cal/(mol}\cdot\text{K)})$，A/T 末端起始项为 $(+2.3\text{ kcal/mol},\ +4.1\text{ cal/(mol}\cdot\text{K)})$。在 $1\text{ mol/L Na}^+$ 基准条件下（$R = 1.987\text{ cal/(mol}\cdot\text{K)}$，非自互补取 $C_{\text{eff}} = C_T/4$，自互补取 $C_T$）：
+  $$T_m(1\text{ M}) = \frac{1000\,\Delta H^\circ}{\Delta S^\circ + R \ln C_{\text{eff}}}$$
+- **Owczarzy et al. (2004) Eq. (22) 单价阳离子盐度校正**：以 GC 摩尔分数 $f_{\text{GC}}$ 与 $\mathrm{Na^+}$ 摩尔浓度 $[\mathrm{Na}^+]$（由输入的 $\text{mmol/L}$ 换算）修正熔解温度：
+  $$\frac{1}{T_m([\mathrm{Na}^+])} = \frac{1}{T_m(1\text{ M})} + (4.29\,f_{\text{GC}} - 3.95)\times 10^{-5}\ln[\mathrm{Na}^+] + 9.40\times 10^{-6}(\ln[\mathrm{Na}^+])^2$$
+- **派生热力学量与退火温度建议**：按 $\Delta G^\circ_{37} = \Delta H^\circ - 310.15\times 10^{-3}\Delta S^\circ$ 给出 $37\ ^\circ\text{C}$ 杂交自由能，并并列输出 Wallace 经验公式与无修饰 $5'\text{-OH}$ 单链 DNA 摩尔质量、$\varepsilon_{260}$；双引物配对时给出 Taq 酶推荐退火温度 $T_a = \min(T_{m,\text{F}}, T_{m,\text{R}}) - 3\ ^\circ\text{C}$ 与高保真聚合酶起点 $T_a = \min(T_{m,\text{F}}, T_{m,\text{R}}) + 1\ ^\circ\text{C}$，当 $|\Delta T_m| > 5\ ^\circ\text{C}$ 时高亮失配提示。
+
+**参考文献与边界**：SantaLucia J. Jr. (1998), *Proc. Natl. Acad. Sci. USA* 95(4):1460–1465；Owczarzy R. et al. (2004), *Biochemistry* 43(12):3537–3554。本模型仅对单价阳离子 $[\mathrm{Na}^+]$ 校正，未计入 $\mathrm{Mg^{2+}}$、dNTP、DMSO/甜菜碱等助溶剂以及发夹、引物二聚体或错配碱基影响。
+
+---
+
+## 8. 有机合成化学计量、当量表与原子经济性（`src/calc/reaction.mjs`）
+
+`stoichiometryTable` 面向合成投料、纯度折算与放大计算，将限量反应物与各辅助试剂的物理形态统一到同一毫摩尔基准：
+
+- **限量反应物换算与一键放大**：设放大倍数为 $s$、质量分数纯度为 $p \in (0, 100]\%$，若按毛重 $m_{\text{gross},0}$ 投料，则 $m_{\text{pure}} = s\,m_{\text{gross},0}(p/100)$、$n_{\text{lim}} = 1000\,m_{\text{pure}}/M_{\text{lim}}$（$\text{mmol}$）；若按物质的量 $n_0$ 指定，则 $n_{\text{lim}} = s\,n_0$、$m_{\text{gross}} = n_{\text{lim}} M_{\text{lim}} / (1000\cdot p/100)$。
+- **多形态当量试剂换算**：任一试剂按当量比 $\text{eq}_i$ 计算 $n_i = n_{\text{lim}}\cdot\text{eq}_i$：固体直接给出纯度折算毛重 $m_{\text{gross},i}$；纯液体再按密度换算体积 $V_i = m_{\text{gross},i}/\rho_i$；溶液态试剂按已知摩尔浓度换算体积 $V_i = n_i / C_i$；当 $0 < V_i \le 5000\ \mu\text{L}$ 时，自动调用 ISO 8655-2:2022 可定制移液器枪架规划分度读数。
+- **理论产量、分离收率与原子经济性（Trost 1991）**：
+  $$m_{\text{theo}} = \frac{n_{\text{lim}}\cdot\text{eq}_{\text{prod}}\cdot M_{\text{prod}}}{1000},\qquad \text{Yield (\%)} = \frac{m_{\text{actual}}}{m_{\text{theo}}}\times 100\%,\qquad \text{AE (\%)} = \frac{M_{\text{prod}}\cdot\text{eq}_{\text{prod}}}{M_{\text{lim}} + \sum_{\text{eq}_i \ge 0.5} M_i\cdot\text{eq}_i}\times 100\%$$
+  原子经济性仅计入化学计量反应物（默认忽略 $\text{eq}_i < 0.5$ 的催化组分及溶剂）。
+
+**参考文献与边界**：Trost B. M. (1991), *Science* 254(5037):1471–1477；ISO 8655-2:2022。模型仅作质量守恒与计量放大折算，不校核反应平衡转化率、副反应选择性或放热安全边界。
+
+---
+
+## 9. 所有模块共同的未建模边界
 
 - **CO₂ 溶解**：敞口放置的碱液会吸收空气中 $\mathrm{CO_2}$ 导致 pH 缓慢漂移，未纳入静态计算。
 - **溶剂混合体积收缩**：乙醇/水等非理想混合体系的偏摩尔体积收缩未纳入体积加和。

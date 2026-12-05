@@ -3,7 +3,9 @@ import {
   EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc,
   seedingVolume, doublingTime, centrifuge, kFactor,
   michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer,
+  reverseComplement, oligoTm, primerPairTm,
 } from '../src/calc/bio.mjs';
+import { CalcError } from '../src/calc/errors.mjs';
 
 /**
  * Every expected value here is worked out by hand in the test, from the
@@ -443,5 +445,138 @@ describe('hemocytometer', () => {
     expect(() => hemocytometer({ liveCount: 10, deadCount: -1 })).toThrow();
     expect(() => hemocytometer({ liveCount: 10, squares: 0 })).toThrow();
     expect(() => hemocytometer({ liveCount: 10, dilutionFactor: 0 })).toThrow();
+  });
+});
+
+describe('reverseComplement', () => {
+  it('should strip whitespace, uppercase, and return 5-to-3 reverse complement', () => {
+    expect(reverseComplement('atgc')).toBe('GCAT');
+    expect(reverseComplement('  a t g c \n g g t a  ')).toBe('TACCGCAT');
+    expect(reverseComplement('AACCGGTT')).toBe('AACCGGTT');
+  });
+
+  it('should reject empty or non-ATGC sequences with CalcError', () => {
+    expect(() => reverseComplement('')).toThrow(CalcError);
+    expect(() => reverseComplement('   \t\n ')).toThrow(CalcError);
+    expect(() => reverseComplement('AUGC')).toThrow(CalcError);
+    expect(() => reverseComplement('ATGCN')).toThrow(CalcError);
+    expect(() => reverseComplement('ATG1')).toThrow(CalcError);
+  });
+});
+
+describe('oligoTm', () => {
+  it('should match hand-calculated SantaLucia 1998 and Owczarzy 2004 values for M13-20 primer', () => {
+    // M13-20: 5'-GTAAAACGACGGCCAGT-3' (17 nt: 6 A, 2 T, 5 G, 4 C)
+    const r = oligoTm({ sequence: ' gtaaaacgacggccagt ', oligoConcNm: 250, naMm: 50 });
+    expect(r.sequence).toBe('GTAAAACGACGGCCAGT');
+    expect(r.length).toBe(17);
+    expect(r.gcCount).toBe(9);
+    expect(r.fGc).toBeCloseTo(9 / 17, 9);
+    expect(r.gcPct).toBeCloseTo((9 / 17) * 100, 9);
+    expect(r.revComp).toBe('ACTGGCCGTCGTTTTAC');
+    expect(r.isSelfComp).toBe(false);
+    expect(r.gcClamp3Prime).toBe(false);
+
+    // MW = 6*313.21 + 2*304.2 + 5*329.21 + 4*289.18 - 61.96 = 5228.47
+    expect(r.mw).toBeCloseTo(5228.47, 6);
+    // eps260 = 6*15400 + 2*8700 + 5*11500 + 4*7400 = 196900
+    expect(r.epsilon260).toBe(196900);
+
+    // NN dH = -136.0 + init(G:0.1, T:2.3) = -133.6 kcal/mol
+    // NN dS = -362.0 + init(G:-2.8, T:4.1) = -360.7 cal/(mol*K)
+    expect(r.dH).toBeCloseTo(-133.6, 6);
+    expect(r.dS).toBeCloseTo(-360.7, 6);
+    expect(r.dG37).toBeCloseTo(-133.6 - (310.15 * -360.7) / 1000, 6);
+
+    const expectedTm1MK = (-133.6 * 1000) / (-360.7 + 1.987 * Math.log(250e-9 / 4));
+    expect(r.tm1MK).toBeCloseTo(expectedTm1MK, 6);
+    expect(r.tm1MC).toBeCloseTo(expectedTm1MK - 273.15, 6);
+
+    const lnNa = Math.log(0.05);
+    const invTmK =
+      1 / expectedTm1MK +
+      (4.29 * (9 / 17) - 3.95) * 1e-5 * lnNa +
+      9.40e-6 * lnNa * lnNa;
+    expect(r.tmC).toBeCloseTo(1 / invTmK - 273.15, 6);
+    expect(r.tmWallaceC).toBeCloseTo(64.9 + (41 * (9 - 16.4)) / 17, 6);
+    expect(r.worked.length).toBeGreaterThanOrEqual(4);
+    for (const step of r.worked) {
+      expect(typeof step.term).toBe('string');
+      expect(typeof step.value).toBe('string');
+    }
+  });
+
+  it('should apply self-complementarity symmetry correction and Ct concentration term', () => {
+    // 8-mer palindrome: 5'-CGCGCGCG-3'
+    const r = oligoTm({ sequence: 'CGCGCGCG', oligoConcNm: 250, naMm: 1000 });
+    expect(r.isSelfComp).toBe(true);
+    expect(r.gcClamp3Prime).toBe(true);
+    // 4*CG + 3*GC + 2*termGC: dH = -71.6, dS = -182.0 - 5.6 - 1.4 = -189.0
+    expect(r.dH).toBeCloseTo(-71.6, 6);
+    expect(r.dS).toBeCloseTo(-189.0, 6);
+    const expectedTm1MK = -71600 / (-189.0 + 1.987 * Math.log(250e-9));
+    expect(r.tm1MK).toBeCloseTo(expectedTm1MK, 6);
+    // At 1 M Na+ (1000 mM), ln(1) = 0, so Owczarzy Eq. 22 equals 1 M reference Tm.
+    expect(r.tmC).toBeCloseTo(r.tm1MC, 9);
+    // Short oligo (< 14 nt) Wallace rule: 4 * 8 = 32 °C
+    expect(r.tmWallaceC).toBe(32);
+  });
+
+  it('should increase Tm with higher monovalent salt concentration and higher oligo concentration', () => {
+    const seq = 'GACTCGATCGATGCTAGCTA';
+    const tmLowSalt = oligoTm({ sequence: seq, naMm: 10 }).tmC;
+    const tmMidSalt = oligoTm({ sequence: seq, naMm: 50 }).tmC;
+    const tmHighSalt = oligoTm({ sequence: seq, naMm: 500 }).tmC;
+    expect(tmMidSalt).toBeGreaterThan(tmLowSalt);
+    expect(tmHighSalt).toBeGreaterThan(tmMidSalt);
+
+    const tmLowConc = oligoTm({ sequence: seq, oligoConcNm: 50 }).tmC;
+    const tmHighConc = oligoTm({ sequence: seq, oligoConcNm: 1000 }).tmC;
+    expect(tmHighConc).toBeGreaterThan(tmLowConc);
+  });
+
+  it('should reject invalid sequences, single-base oligos, and non-positive concentrations', () => {
+    expect(() => oligoTm({ sequence: '' })).toThrow(CalcError);
+    expect(() => oligoTm({ sequence: 'A' })).toThrow(CalcError);
+    expect(() => oligoTm({ sequence: 'AUGC' })).toThrow(CalcError);
+    expect(() => oligoTm({ sequence: 'ATGC', oligoConcNm: 0 })).toThrow(CalcError);
+    expect(() => oligoTm({ sequence: 'ATGC', naMm: -5 })).toThrow(CalcError);
+  });
+});
+
+describe('primerPairTm', () => {
+  it('should compute matched pair annealing temperatures without warning', () => {
+    const r = primerPairTm({
+      forward: 'GACTCGATCGATGCTAGCTA',
+      reverse: 'TAGCTAGCATCGATCGAGTC',
+      oligoConcNm: 250,
+      naMm: 50,
+    });
+    expect(r.deltaTmC).toBeCloseTo(0, 9);
+    expect(r.mismatchWarning).toBe(false);
+    expect(r.taTaqC).toBeCloseTo(r.forward.tmC - 3, 9);
+    expect(r.taHighFidelityC).toBeCloseTo(r.forward.tmC + 1, 9);
+    expect(r.worked.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('should flag mismatchWarning when deltaTmC exceeds 5 C', () => {
+    const r = primerPairTm({
+      forward: 'ATATATATATAT',
+      reverse: 'GCGCGCGCGCGCGCGCGCGCGCGC',
+    });
+    const minTm = Math.min(r.forward.tmC, r.reverse.tmC);
+    expect(r.deltaTmC).toBeGreaterThan(5);
+    expect(r.mismatchWarning).toBe(true);
+    expect(r.taTaqC).toBeCloseTo(minTm - 3, 9);
+    expect(r.taHighFidelityC).toBeCloseTo(minTm + 1, 9);
+  });
+
+  it('should support single forward primer when reverse is omitted or empty', () => {
+    const r = primerPairTm({ forward: 'GTAAAACGACGGCCAGT', reverse: '' });
+    expect(r.reverse).toBeNull();
+    expect(r.deltaTmC).toBe(0);
+    expect(r.mismatchWarning).toBe(false);
+    expect(r.taTaqC).toBeCloseTo(r.forward.tmC - 3, 9);
+    expect(r.taHighFidelityC).toBeCloseTo(r.forward.tmC + 1, 9);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseEquation, balanceEquation, limitingReagent, empiricalFormula, percentComposition,
-  yieldSweep,
+  yieldSweep, stoichiometryTable,
 } from '../src/calc/reaction.mjs';
 
 const coef = (r, side) => r[side].map((s) => s.coefficient);
@@ -357,5 +357,153 @@ describe('yieldSweep', () => {
 
   it('should reject a product that is not in the equation', () => {
     expect(() => yieldSweep({ ...base, yieldOf: 'H2O' })).toThrow();
+  });
+});
+
+describe('stoichiometryTable', () => {
+  it('should compute scaled stoichiometry across g, mg, mmol, and mol limiting units with formula MW parsing', () => {
+    // Benzaldehyde (C7H6O, MW ≈ 106.124) at 98% purity, 10 mmol * scale 2 = 20 mmol
+    const res = stoichiometryTable({
+      scale: 2,
+      limiting: {
+        name: 'Benzaldehyde',
+        formula: 'C7H6O',
+        amount: 10,
+        amountUnit: 'mmol',
+        purityPct: 98,
+        state: 'liquid',
+        densityGml: 1.044,
+      },
+      reagents: [
+        {
+          id: 'r1',
+          name: 'NaBH4',
+          formula: 'NaBH4',
+          eq: 1.5,
+          state: 'solid',
+          purityPct: 95,
+        },
+        {
+          id: 'r2',
+          name: 'Cat. Acid',
+          mw: 100,
+          eq: 0.1,
+          state: 'solution',
+          molarityM: 2,
+        },
+      ],
+      product: {
+        name: 'Benzyl alcohol',
+        formula: 'C7H8O',
+        eq: 1,
+        actualMassG: 1.946,
+      },
+    });
+
+    expect(res.scale).toBe(2);
+    expect(res.limiting.mw).toBeCloseTo(106.124, 2);
+    expect(res.limiting.mmol).toBeCloseTo(20, 9);
+    expect(res.limiting.pureMassG).toBeCloseTo((20 / 1000) * res.limiting.mw, 6);
+    expect(res.limiting.grossMassG).toBeCloseTo(res.limiting.pureMassG / 0.98, 6);
+    expect(res.limiting.volumeMl).toBeCloseTo(res.limiting.grossMassG / 1.044, 6);
+    expect(res.limiting.volumeUl).toBeCloseTo(res.limiting.volumeMl * 1000, 6);
+    expect(res.limiting.pipette).not.toBeNull();
+    expect(res.limiting.pipette.pipette.id).toBe('P1000');
+
+    // Solid reagent: 30 mmol NaBH4
+    const nabh4 = res.reagents[0];
+    expect(nabh4.id).toBe('r1');
+    expect(nabh4.mmol).toBeCloseTo(30, 9);
+    expect(nabh4.pureMassG).toBeCloseTo((30 / 1000) * nabh4.mw, 6);
+    expect(nabh4.grossMassG).toBeCloseTo(nabh4.pureMassG / 0.95, 6);
+    expect(nabh4.volumeMl).toBeNull();
+    expect(nabh4.pipette).toBeNull();
+
+    // Solution reagent: 2 mmol in 2 M = 1 mL = 1000 uL -> P1000
+    const cat = res.reagents[1];
+    expect(cat.mmol).toBeCloseTo(2, 9);
+    expect(cat.volumeMl).toBeCloseTo(1, 9);
+    expect(cat.volumeUl).toBeCloseTo(1000, 9);
+    expect(cat.grossMassG).toBeNull();
+    expect(cat.pureMassG).toBeCloseTo(0.2, 9);
+    expect(cat.pipette.pipette.id).toBe('P1000');
+    expect(cat.pipette.dialedUl).toBe(1000);
+
+    // Product yield and atom economy (catalyst eq=0.1 < 0.5 excluded from atom economy)
+    expect(res.product.theoreticalMmol).toBeCloseTo(20, 9);
+    expect(res.product.theoreticalMassG).toBeCloseTo((20 / 1000) * res.product.mw, 6);
+    expect(res.product.yieldPct).toBeCloseTo((1.946 / res.product.theoreticalMassG) * 100, 6);
+    const expectedAe = (res.product.mw / (res.limiting.mw + nabh4.mw * 1.5)) * 100;
+    expect(res.product.atomEconomyPct).toBeCloseTo(expectedAe, 6);
+
+    expect(Array.isArray(res.worked)).toBe(true);
+    expect(res.worked.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('should support g, mg, and mol limiting units and respect purityPct', () => {
+    const byG = stoichiometryTable({
+      scale: 0.5,
+      limiting: { mw: 100, amount: 10, amountUnit: 'g', purityPct: 80 },
+    });
+    expect(byG.limiting.grossMassG).toBeCloseTo(5, 9);
+    expect(byG.limiting.pureMassG).toBeCloseTo(4, 9);
+    expect(byG.limiting.mmol).toBeCloseTo(40, 9);
+
+    const byMg = stoichiometryTable({
+      limiting: { mw: 100, amount: 500, amountUnit: 'mg', purityPct: 90 },
+    });
+    expect(byMg.limiting.grossMassG).toBeCloseTo(0.5, 9);
+    expect(byMg.limiting.pureMassG).toBeCloseTo(0.45, 9);
+    expect(byMg.limiting.mmol).toBeCloseTo(4.5, 9);
+
+    const byMol = stoichiometryTable({
+      limiting: { mw: 100, amount: 0.02, amountUnit: 'mol', purityPct: 50 },
+    });
+    expect(byMol.limiting.mmol).toBeCloseTo(20, 9);
+    expect(byMol.limiting.pureMassG).toBeCloseTo(2, 9);
+    expect(byMol.limiting.grossMassG).toBeCloseTo(4, 9);
+    expect(byMol.product).toBeNull();
+  });
+
+  it('should handle liquid reagents, activePipettes, >5000 uL omission, and missing solution MW in atom economy', () => {
+    const res = stoichiometryTable({
+      limiting: { mw: 100, amount: 10, amountUnit: 'mmol' },
+      activePipettes: ['P10', 'P100', 'P1000', 'P5000'],
+      reagents: [
+        { name: 'Pyridine', mw: 79.1, eq: 1, state: 'liquid', densityGml: 0.982 },
+        { name: 'Mystery Base', eq: 1, state: 'solution', molarityM: 1 },
+      ],
+      product: { name: 'Prod', mw: 150, eq: 1 },
+    });
+
+    // Pyridine: 10 mmol * 79.1 = 0.791 g / 0.982 = 0.805499 mL = 805.499 uL -> P1000
+    expect(res.reagents[0].volumeMl).toBeCloseTo(0.791 / 0.982, 6);
+    expect(res.reagents[0].pipette.pipette.id).toBe('P1000');
+
+    // Mystery Base: 10 mmol / 1 M = 10 mL = 10000 uL (> 5000 uL -> pipette null)
+    expect(res.reagents[1].volumeUl).toBeCloseTo(10000, 9);
+    expect(res.reagents[1].pureMassG).toBeNull();
+    expect(res.reagents[1].pipette).toBeNull();
+
+    // Non-catalytic solution reagent lacks MW -> atomEconomyPct is null
+    expect(res.product.atomEconomyPct).toBeNull();
+    expect(res.product.yieldPct).toBeNull();
+  });
+
+  it('should reject invalid inputs (non-positive scale, missing density for liquid reagent, missing molarity for solution)', () => {
+    expect(() => stoichiometryTable({
+      scale: 0,
+      limiting: { mw: 100, amount: 1, amountUnit: 'mmol' },
+    })).toThrow(/mustBePositive/);
+
+    expect(() => stoichiometryTable({
+      limiting: { mw: 100, amount: 1, amountUnit: 'mmol' },
+      reagents: [{ name: 'Liq', mw: 50, eq: 1, state: 'liquid' }],
+    })).toThrow(/mustBeFinite/);
+
+    expect(() => stoichiometryTable({
+      limiting: { mw: 100, amount: 1, amountUnit: 'mmol' },
+      reagents: [{ name: 'Sol', eq: 1, state: 'solution', molarityM: 0 }],
+    })).toThrow(/mustBePositive/);
   });
 });

@@ -7529,6 +7529,18 @@ body,
     font-size: 8pt;
     color: #555555;
   }
+
+  .report-trace {
+    margin-top: 3mm;
+    padding: 2.5mm 3mm;
+    border: 1px solid #d4d4d4;
+    border-radius: 1.5mm;
+    background: #fafafa;
+  }
+
+  .report-trace h3 {
+    color: #444444;
+  }
 }
 
 /* ==========================================================================
@@ -8518,6 +8530,570 @@ select.shelf-picker {
   font-size: var(--t-sm);
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   v1.7 HPLC Transfer, Primer Tm, Stoichiometry, Pipette Rack & Bottle Label
+   ========================================================================== */
+
+.chip.is-on,
+.chip.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.chip:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring) var(--accent-soft);
+}
+
+.field-label {
+  display: block;
+  color: var(--text-mid);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+
+/* --- Result actions & Bottle label modal --- */
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+
+.bottle-label-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bottle-label-modal {
+  width: min(640px, 100%);
+}
+
+.bottle-label-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s4);
+  margin-bottom: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.bottle-label-svg {
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-2);
+}
+
+.bottle-label-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.bottle-label-form .field {
+  margin-bottom: var(--s2);
+}
+
+.bottle-label-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bottle-label-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* --- Settings: My Pipette Rack --- */
+
+.settings-section {
+  padding-top: var(--s2);
+  border-top: 1px solid var(--border);
+  margin-top: var(--s2);
+}
+
+.settings-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.settings-section-head .settings-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-pipette-rack {
+  margin-bottom: var(--s2);
+}
+
+.settings-pipette-chip {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-pipette-chip:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* --- Analytical: HPLC method transfer (USP <621>) --- */
+
+.hplc-columns-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+  margin-bottom: var(--s4);
+  min-width: 0;
+}
+
+.hplc-col-group {
+  min-width: 0;
+  margin: 0;
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.hplc-col-group legend {
+  padding: 0 var(--s2);
+  color: var(--text-mid);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.hplc-col-group .row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+}
+
+.hplc-gradient-editor {
+  min-width: 0;
+  margin-bottom: var(--s4);
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.hplc-gradient-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.hplc-gradient-input-table {
+  margin-top: var(--s2);
+}
+
+.hplc-gradient-input-table input {
+  width: 100%;
+  min-width: 64px;
+  padding: 6px var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+
+.hplc-gradient-input-table input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring) var(--accent-soft);
+}
+
+.hplc-gradient-input-table th:last-child,
+.hplc-gradient-input-table td:last-child {
+  width: 40px;
+  text-align: right;
+}
+
+.hplc-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+
+.usp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px var(--s3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-mid);
+  font-family: var(--font-num);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.usp-badge.is-pass {
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.usp-badge.is-warn {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+/* --- Bio: Primer Tm & PCR annealing --- */
+
+.primer-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin-top: var(--s4);
+  min-width: 0;
+}
+
+.primer-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.primer-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.primer-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-bottom: var(--s2);
+  border-bottom: 1px solid var(--border);
+}
+
+.primer-card-title {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.primer-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.primer-stat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+  color: var(--text-mid);
+  font-family: var(--font-num);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.primer-clamp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--s2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  font-size: var(--t-xs);
+  font-weight: 500;
+}
+
+.primer-clamp-badge.is-ok {
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.primer-clamp-badge.is-none {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-dim);
+}
+
+.primer-tm-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+}
+
+.primer-tm-primary,
+.primer-tm-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.primer-tm-primary > span,
+.primer-tm-secondary > span {
+  font-size: var(--t-xs);
+  color: var(--text-dim);
+}
+
+.primer-tm-primary > strong {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-lg);
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.primer-tm-secondary > strong {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.primer-props-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: var(--s2) var(--s3);
+}
+
+.primer-props-grid > div {
+  min-width: 0;
+}
+
+.primer-props-grid > div > span {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--t-xs);
+  color: var(--text-dim);
+}
+
+.primer-props-grid > div > strong {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.primer-revcomp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.primer-revcomp-label {
+  flex-shrink: 0;
+  font-size: var(--t-xs);
+  color: var(--text-dim);
+}
+
+.primer-revcomp-seq {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-code);
+  font-size: var(--t-xs);
+  color: var(--text);
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+
+/* --- Reaction: Organic synthesis stoichiometry table --- */
+
+.stoich-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin-top: var(--s2);
+  min-width: 0;
+}
+
+.stoich-scale-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: var(--s3);
+  align-items: end;
+}
+
+.stoich-scale-row .field {
+  margin-bottom: 0;
+}
+
+.stoich-scale-row .field-label {
+  margin-bottom: var(--s2);
+}
+
+.stoich-section {
+  min-width: 0;
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.stoich-section .row {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: var(--s3);
+}
+
+.stoich-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+
+.stoich-section-title {
+  margin: 0 0 var(--s3);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.stoich-section-head .stoich-section-title {
+  margin-bottom: 0;
+}
+
+.stoich-reagent-card {
+  min-width: 0;
+  padding: var(--s3);
+  margin-bottom: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.stoich-reagent-card:last-child {
+  margin-bottom: 0;
+}
+
+.stoich-remove-btn {
+  align-self: end;
+  justify-self: start;
+  margin-bottom: var(--s4);
+  min-width: 34px;
+  font-weight: 600;
+}
+
+.stoich-result {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.stoich-table {
+  min-width: 520px;
+  margin-top: 0;
+}
+
+.stoich-table tbody tr.is-limiting {
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+
+.stoich-table tbody tr.is-limiting th {
+  color: var(--text);
+}
+
+.stoich-reagent-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 110px;
+}
+
+.stoich-reagent-cell strong {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.stoich-reagent-meta {
+  font-size: var(--t-xs);
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.stoich-product-card {
+  margin-top: var(--s4);
+}
+
+@media (max-width: 639px) {
+  .hplc-columns-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .hplc-col-group .row,
+  .stoich-scale-row,
+  .stoich-section .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .stoich-scale-row {
+    gap: var(--s3);
+  }
+
+  .primer-tm-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Explicit in-app motion-off override */

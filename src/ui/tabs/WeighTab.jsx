@@ -10,6 +10,7 @@ import { molarMassUncertainty, productUncertainty } from '../../calc/uncertainty
 import { glasswareUncertainty, weighingUncertainty } from '../../calc/instruments.mjs';
 import Card from '../components/Card.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
+import BottleLabelModal from '../components/BottleLabelModal.jsx';
 import TabEmpty from '../components/TabEmpty.jsx';
 import { ArtBalance } from '../components/Illustrations.jsx';
 import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
@@ -88,6 +89,7 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
     typeof localStorage !== 'undefined' ? localStorage : null,
   ));
   const [selectedBottleId, setSelectedBottleId] = useState('');
+  const [labelOpen, setLabelOpen] = useState(false);
 
   /*
    * The instrument panel is collapsed by default and its values are the ones
@@ -252,6 +254,24 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
     reagentPurity: selectedBottle.purity || undefined,
   } : null), [selectedBottle]);
 
+  const labelInitial = useMemo(() => {
+    if (!out) return null;
+    const title = selectedBottle?.name
+      ? (formula && !selectedBottle.name.includes(formula) ? `${selectedBottle.name} (${formula})` : selectedBottle.name)
+      : formula;
+    const massText = actualMassG !== null
+      ? `${fmtSci(actualMassG, 4)} ${t('weigh.unit')} (${selectedBottle.purity}%)`
+      : `${fmtSci(out.massG, 3)} ${t('weigh.unit')}`;
+    return {
+      title,
+      concentration: `${fmtSci(n(molarity), 4)} mol/L · ${out.finalVolumeMl} mL`,
+      summary: `${massText} · ${t('weigh.note', { volume: out.finalVolumeMl })}`,
+      lot: selectedBottle?.lot ?? '',
+      location: selectedBottle?.location ?? '',
+      storage: 'RT',
+    };
+  }, [out, selectedBottle, formula, actualMassG, molarity, t]);
+
   function handlePickBottle(e) {
     const id = e.target.value;
     setSelectedBottleId(id);
@@ -372,6 +392,18 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
           card empty (measured at 1440×900). A balance says what the tab is
           about without repeating the field labels above it. */}
       {!out && <TabEmpty art={<ArtBalance />} hint={t('empty.weigh')} />}
+      {out && (
+        <div className="result-actions">
+          <button
+            type="button"
+            className="control bottle-label-btn"
+            onClick={() => setLabelOpen(true)}
+          >
+            <Icons.meta aria-hidden="true" />
+            <span>{t('label.button')}</span>
+          </button>
+        </div>
+      )}
       <Result
         value={out ? fmtSci(out.massG, 3) : null}
         unit={t('weigh.unit')}
@@ -408,6 +440,11 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
           unc={budget?.molarMass.unc} unit="g/mol"
         />
       </UncertaintyPanel>
+      <BottleLabelModal
+        open={labelOpen}
+        onClose={() => setLabelOpen(false)}
+        initial={labelInitial}
+      />
     </Card>
   );
 }

@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] — 2026-12-05
+
+### Added
+
+- **USP <621> / Ph. Eur. 2.2.46 HPLC method transfer (`src/calc/instrumental.mjs`, `AnalyticalTab`).** Added `hplcMethodTransfer` covering `L/dp` compliance (−25% to +50%), scaled flow rate (`F2`) with isocratic ±50% bounds, injection volume scaling, gradient time scaling, dwell volume hold compensation, Kozeny–Carman backpressure ratio (`>3×` warning), solvent/time savings, and an inline original-vs-scaled gradient SVG exported via `DiagramToolbar`.
+- **Primer nearest-neighbor Tm & PCR annealing (`src/calc/bio.mjs`, `BioTab`).** Added `reverseComplement`, `oligoTm`, and `primerPairTm` implementing SantaLucia (1998) unified nearest-neighbor thermodynamic parameters, Owczarzy et al. (2004) Eq. (22) monovalent Na⁺ salt correction, Wallace rule, molecular weight, `ε260`, 3' GC clamp / self-complementarity checks, and Taq (`min Tm − 3 °C`) / high-fidelity (`min Tm + 1 °C`) annealing guidelines with `ΔTm > 5 °C` alerts.
+- **Organic synthesis stoichiometry & equivalents table (`src/calc/reaction.mjs`, `ReactionTab`).** Added `stoichiometryTable` supporting one-click scale multipliers, solid/liquid/solution reagents with purity/density/molarity conversions, micropipette transfer planning (`≤ 5000 µL`), theoretical & isolated `%` yield, and atom economy (excluding catalytic `< 0.5 eq` entries).
+- **Custom pipette rack & expanded live calculation (`src/calc/pipette.mjs`, `SettingsMenu`, `BioTab`, `ConvertTab`, `LabTab`).** Added `P100` (10–100 µL, 0.1 µL step) and `P5000` (500–5000 µL, 5 µL step) to `PIPETTES`, persisted user-configurable active racks (`loadActivePipettes` / `saveActivePipettes` in `SettingsMenu`), and wired `useLiveCalc` into `BioTab`, `ConvertTab`, and `LabTab`.
+- **GLP reagent lot traceability in printed audit reports (`src/ui/components/Report.jsx`).** Rendered bound `reagentName`, `reagentLot`, `reagentLocation`, and `reagentPurity` metadata inside printable audit report entries.
+- **Printable 70 × 38 mm thermal bottle labels (`src/ui/components/BottleLabelModal.jsx`, `WeighTab`, `DiluteTab`, `BufferTab`).** Added a thermal bottle label modal rendering an inline standalone SVG (`viewBox="0 0 280 152"`, `70 × 38 mm` `@page` print layout) with concentration, notes, preparation/expiry presets, storage condition, lot, location, and operator initials.
+
 ## [1.6.0] — 2026-12-05
 
 ### Added

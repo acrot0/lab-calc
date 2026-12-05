@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   PIPETTES,
+  ALL_PIPETTE_IDS,
+  PIPETTE_STORAGE_KEY,
   DEFAULT_ACTIVE_PIPETTES,
+  loadActivePipettes,
+  saveActivePipettes,
   planPipetteTransfer,
   planAutoSerialDilution,
 } from '../src/calc/pipette.mjs';
@@ -9,11 +13,14 @@ import {
 describe('PIPETTES and DEFAULT_ACTIVE_PIPETTES', () => {
   it('should freeze the catalog and each pipette specification', () => {
     expect(Object.isFrozen(PIPETTES)).toBe(true);
-    expect(PIPETTES).toHaveLength(5);
+    expect(PIPETTES).toHaveLength(7);
     for (const p of PIPETTES) {
       expect(Object.isFrozen(p)).toBe(true);
     }
-    expect(PIPETTES.map((p) => p.id)).toEqual(['P2', 'P10', 'P20', 'P200', 'P1000']);
+    expect(PIPETTES.map((p) => p.id)).toEqual(['P2', 'P10', 'P20', 'P100', 'P200', 'P1000', 'P5000']);
+    expect(ALL_PIPETTE_IDS).toEqual(['P2', 'P10', 'P20', 'P100', 'P200', 'P1000', 'P5000']);
+    expect(Object.isFrozen(ALL_PIPETTE_IDS)).toBe(true);
+    expect(PIPETTE_STORAGE_KEY).toBe('lab-calc:pipettes');
   });
 
   it('should match ISO 8655-2:2022 & Gilson PIPETMAN specifications', () => {
@@ -21,8 +28,10 @@ describe('PIPETTES and DEFAULT_ACTIVE_PIPETTES', () => {
     expect(byId.P2).toEqual({ id: 'P2', label: 'P2', minUl: 0.2, maxUl: 2, stepUl: 0.002, sysErrUl: 0.030, rndErrUl: 0.014 });
     expect(byId.P10).toEqual({ id: 'P10', label: 'P10', minUl: 1, maxUl: 10, stepUl: 0.02, sysErrUl: 0.12, rndErrUl: 0.08 });
     expect(byId.P20).toEqual({ id: 'P20', label: 'P20', minUl: 2, maxUl: 20, stepUl: 0.02, sysErrUl: 0.20, rndErrUl: 0.10 });
+    expect(byId.P100).toEqual({ id: 'P100', label: 'P100', minUl: 10, maxUl: 100, stepUl: 0.1, sysErrUl: 0.80, rndErrUl: 0.15 });
     expect(byId.P200).toEqual({ id: 'P200', label: 'P200', minUl: 20, maxUl: 200, stepUl: 0.2, sysErrUl: 1.60, rndErrUl: 0.60 });
     expect(byId.P1000).toEqual({ id: 'P1000', label: 'P1000', minUl: 100, maxUl: 1000, stepUl: 2, sysErrUl: 8.00, rndErrUl: 3.00 });
+    expect(byId.P5000).toEqual({ id: 'P5000', label: 'P5000', minUl: 500, maxUl: 5000, stepUl: 5, sysErrUl: 30.0, rndErrUl: 7.5 });
   });
 
   it('should expose the default active pipette IDs without P2', () => {
@@ -192,5 +201,55 @@ describe('planAutoSerialDilution', () => {
     expect(withoutP2.needed).toBe(true);
     expect(withP2.needed).toBe(false);
     expect(withP2.stages[0].pipette.pipette.id).toBe('P2');
+  });
+});
+
+describe('P100, P5000, and pipette rack persistence', () => {
+  function makeMockStorage(initial = {}) {
+    const store = new Map(Object.entries(initial));
+    return {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => void store.set(k, String(v)),
+      removeItem: (k) => void store.delete(k),
+    };
+  }
+
+  it('should select P100 and P5000 when enabled in activeIds', () => {
+    const rack = ['P10', 'P20', 'P100', 'P200', 'P1000', 'P5000'];
+    const p100 = planPipetteTransfer(50, rack);
+    expect(p100.pipette.id).toBe('P100');
+    expect(p100.dialedUl).toBe(50);
+    expect(p100.stepUl).toBe(0.1);
+    expect(p100.status).toBe('ok');
+
+    const p5000 = planPipetteTransfer(2500, rack);
+    expect(p5000.pipette.id).toBe('P5000');
+    expect(p5000.dialedUl).toBe(2500);
+    expect(p5000.stepUl).toBe(5);
+    expect(p5000.splits).toBe(1);
+    expect(p5000.status).toBe('ok');
+  });
+
+  it('should fall back to DEFAULT_ACTIVE_PIPETTES when storage is missing, corrupt, or empty', () => {
+    expect(loadActivePipettes(null)).toEqual(DEFAULT_ACTIVE_PIPETTES);
+    expect(loadActivePipettes(makeMockStorage())).toEqual(DEFAULT_ACTIVE_PIPETTES);
+    expect(loadActivePipettes(makeMockStorage({ [PIPETTE_STORAGE_KEY]: '{bad json' }))).toEqual(DEFAULT_ACTIVE_PIPETTES);
+    expect(loadActivePipettes(makeMockStorage({ [PIPETTE_STORAGE_KEY]: '[]' }))).toEqual(DEFAULT_ACTIVE_PIPETTES);
+    expect(loadActivePipettes(makeMockStorage({ [PIPETTE_STORAGE_KEY]: JSON.stringify(['P999', 42]) }))).toEqual(DEFAULT_ACTIVE_PIPETTES);
+  });
+
+  it('should save valid unique pipette IDs and load them back', () => {
+    const storage = makeMockStorage();
+    const saved = saveActivePipettes(['P100', 'P5000', 'BOGUS', 'P100'], storage);
+    expect(saved).toEqual(['P100', 'P5000']);
+    expect(JSON.parse(storage.getItem(PIPETTE_STORAGE_KEY))).toEqual(['P100', 'P5000']);
+    expect(loadActivePipettes(storage)).toEqual(['P100', 'P5000']);
+  });
+
+  it('should save DEFAULT_ACTIVE_PIPETTES when saveActivePipettes receives empty or invalid input', () => {
+    const storage = makeMockStorage();
+    const saved = saveActivePipettes(['NOPE'], storage);
+    expect(saved).toEqual(DEFAULT_ACTIVE_PIPETTES);
+    expect(JSON.parse(storage.getItem(PIPETTE_STORAGE_KEY))).toEqual(DEFAULT_ACTIVE_PIPETTES);
   });
 });

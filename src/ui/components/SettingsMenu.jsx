@@ -10,6 +10,7 @@ import { SHORTCUTS } from '../shortcuts.mjs';
 import CustomisePanel from './CustomisePanel.jsx';
 import FieldsPanel from './FieldsPanel.jsx';
 import { loadAutoSave, saveAutoSave } from '../use-live-calc.mjs';
+import { ALL_PIPETTE_IDS, loadActivePipettes, saveActivePipettes } from '../../calc/pipette.mjs';
 
 /*
  * The update control is loaded on demand, and only when this build can use it.
@@ -55,6 +56,7 @@ export default function SettingsMenu({ open, onOpenChange }) {
   // Closed by default: see the note on the theme block below.
   const [themeOpen, setThemeOpen] = useState(false);
   const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
   const { preference, resolved } = useTheme();
   const { locale } = useI18n();
   // "System" is shown as itself rather than as the palette it currently means:
@@ -135,6 +137,19 @@ export default function SettingsMenu({ open, onOpenChange }) {
     saveAutoSave(undefined, next);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('lab-calc:autosave-change', { detail: next }));
+    }
+  }
+
+  function togglePipette(id) {
+    const isOn = activePipettes.includes(id);
+    if (isOn && activePipettes.length <= 1) return;
+    const next = isOn
+      ? activePipettes.filter((p) => p !== id)
+      : ALL_PIPETTE_IDS.filter((p) => p === id || activePipettes.includes(p));
+    const saved = saveActivePipettes(next);
+    setActivePipettes(saved);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('lab-calc:pipettes-change', { detail: saved }));
     }
   }
 
@@ -253,6 +268,32 @@ export default function SettingsMenu({ open, onOpenChange }) {
             what it computes.
           */}
           <FieldsPanel />
+
+          <div className="settings-section">
+            <div className="settings-section-head">
+              <span className="settings-label">{t('app.setPipettes')}</span>
+              <span className="settings-current">{activePipettes.join(' · ')}</span>
+            </div>
+            <div className="chip-row settings-pipette-rack" role="group" aria-label={t('app.setPipettes')}>
+              {ALL_PIPETTE_IDS.map((id) => {
+                const isOn = activePipettes.includes(id);
+                const isLast = isOn && activePipettes.length <= 1;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`chip settings-pipette-chip${isOn ? ' is-on' : ''}`}
+                    aria-pressed={isOn}
+                    disabled={isLast}
+                    onClick={() => togglePipette(id)}
+                  >
+                    {id}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="settings-note">{t('app.pipettesNote')}</p>
+          </div>
 
           {/*
             The shortcut list.

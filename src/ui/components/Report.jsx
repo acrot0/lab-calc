@@ -91,6 +91,14 @@ export default function Report({ entries, title }) {
 
       {entries.map((e, i) => {
         const formula = formulaFor(e);
+        const traceItems = [
+          e.meta?.reagentName ? [t('report.traceReagent'), e.meta.reagentName] : null,
+          e.meta?.reagentLot ? [t('report.traceLot'), e.meta.reagentLot] : null,
+          e.meta?.reagentLocation ? [t('report.traceLocation'), e.meta.reagentLocation] : null,
+          e.meta?.reagentPurity
+            ? [t('report.tracePurity'), `${String(e.meta.reagentPurity).replace(/%$/, '')}%`]
+            : null,
+        ].filter(Boolean);
         return (
           <article className="report-item" key={e.id ?? i}>
             <header className="report-item-head">
@@ -162,6 +170,20 @@ export default function Report({ entries, title }) {
                     <div key={k}>
                       <dt>{fieldLabel(k, locale)}</dt>
                       <dd>{formatValue(v)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+
+            {traceItems.length > 0 && (
+              <section className="report-block report-trace">
+                <h3>{t('report.traceTitle')}</h3>
+                <dl>
+                  {traceItems.map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{formatValue(value)}</dd>
                     </div>
                   ))}
                 </dl>

@@ -37,12 +37,73 @@ export const PIPETTES = Object.freeze([
   Object.freeze({ id: 'P2', label: 'P2', minUl: 0.2, maxUl: 2, stepUl: 0.002, sysErrUl: 0.030, rndErrUl: 0.014 }),
   Object.freeze({ id: 'P10', label: 'P10', minUl: 1, maxUl: 10, stepUl: 0.02, sysErrUl: 0.12, rndErrUl: 0.08 }),
   Object.freeze({ id: 'P20', label: 'P20', minUl: 2, maxUl: 20, stepUl: 0.02, sysErrUl: 0.20, rndErrUl: 0.10 }),
+  Object.freeze({ id: 'P100', label: 'P100', minUl: 10, maxUl: 100, stepUl: 0.1, sysErrUl: 0.80, rndErrUl: 0.15 }),
   Object.freeze({ id: 'P200', label: 'P200', minUl: 20, maxUl: 200, stepUl: 0.2, sysErrUl: 1.60, rndErrUl: 0.60 }),
   Object.freeze({ id: 'P1000', label: 'P1000', minUl: 100, maxUl: 1000, stepUl: 2, sysErrUl: 8.00, rndErrUl: 3.00 }),
+  Object.freeze({ id: 'P5000', label: 'P5000', minUl: 500, maxUl: 5000, stepUl: 5, sysErrUl: 30.0, rndErrUl: 7.5 }),
 ]);
 
-/** Standard bench set (P2 excluded unless explicitly enabled). */
+/** All supported pipette IDs in ascending order of max capacity. */
+export const ALL_PIPETTE_IDS = Object.freeze(PIPETTES.map((p) => p.id));
+
+/** LocalStorage key for persisted active pipette IDs. */
+export const PIPETTE_STORAGE_KEY = 'lab-calc:pipettes';
+
+/** Standard bench set (P2, P100, and P5000 excluded unless explicitly enabled). */
 export const DEFAULT_ACTIVE_PIPETTES = Object.freeze(['P10', 'P20', 'P200', 'P1000']);
+
+const VALID_PIPETTE_SET = new Set(ALL_PIPETTE_IDS);
+
+function sanitizePipetteIds(ids) {
+  if (!Array.isArray(ids)) return [];
+  const seen = new Set();
+  const valid = [];
+  for (const id of ids) {
+    if (typeof id === 'string' && VALID_PIPETTE_SET.has(id) && !seen.has(id)) {
+      seen.add(id);
+      valid.push(id);
+    }
+  }
+  return valid;
+}
+
+/**
+ * Load persisted active pipette IDs from storage, falling back to
+ * `DEFAULT_ACTIVE_PIPETTES` when missing, corrupt, or empty.
+ *
+ * @param {Storage} [storage=globalThis.localStorage]
+ * @returns {string[]}
+ */
+export function loadActivePipettes(storage = globalThis.localStorage) {
+  try {
+    const raw = storage?.getItem?.(PIPETTE_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_ACTIVE_PIPETTES];
+    const parsed = JSON.parse(raw);
+    const valid = sanitizePipetteIds(parsed);
+    return valid.length > 0 ? valid : [...DEFAULT_ACTIVE_PIPETTES];
+  } catch {
+    return [...DEFAULT_ACTIVE_PIPETTES];
+  }
+}
+
+/**
+ * Persist active pipette IDs to storage, filtering to valid IDs and falling back
+ * to `DEFAULT_ACTIVE_PIPETTES` if empty.
+ *
+ * @param {string[]} ids
+ * @param {Storage} [storage=globalThis.localStorage]
+ * @returns {string[]}
+ */
+export function saveActivePipettes(ids, storage = globalThis.localStorage) {
+  const valid = sanitizePipetteIds(ids);
+  const toSave = valid.length > 0 ? valid : [...DEFAULT_ACTIVE_PIPETTES];
+  try {
+    storage?.setItem?.(PIPETTE_STORAGE_KEY, JSON.stringify(toSave));
+  } catch {
+    // Ignore storage write errors (e.g. private browsing quota or missing storage)
+  }
+  return toSave;
+}
 
 const LOW_RANGE_FRACTION = 0.15;
 const DEFAULT_INTERMEDIATE_UL = 1000;

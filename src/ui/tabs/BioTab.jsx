@@ -1,12 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc,
   seedingVolume, doublingTime, centrifuge, kFactor,
-  michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer,
+  michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, primerPairTm,
 } from '../../calc/bio.mjs';
 import { NumField, Result, Warn, Err } from '../components/Fields.jsx';
 import { UncertaintyPanel, Contribution } from '../components/UncertaintyPanel.jsx';
-import { fmt, fmtSci, fmtMeasured, n, shownFor } from '../format.mjs';
+import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
@@ -14,6 +14,7 @@ import Card from '../components/Card.jsx';
 import { Icons } from '../icons.jsx';
 import KineticsPlot from '../components/KineticsPlot.jsx';
 import { nucleicAcidInstrumentUncertainty } from '../../calc/instruments.mjs';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /**
  * Molecular biology: the nine calculations a wet lab does every day.
@@ -28,15 +29,24 @@ import { nucleicAcidInstrumentUncertainty } from '../../calc/instruments.mjs';
  * and a field that does not say which is a field that gets both.
  */
 const MODES = [
-  'nucleic', 'purity', 'dilution', 'oligo', 'seeding', 'doubling', 'centrifuge', 'kinetics', 'ligation', 'hemo',
+  'nucleic', 'purity', 'dilution', 'oligo', 'seeding', 'doubling',
+  'centrifuge', 'kinetics', 'ligation', 'hemo', 'primerTm',
 ];
 
 /** Which nucleic acid types offer a coefficient, in the order a menu should list them. */
 const NA_TYPES = ['dsDNA', 'rna', 'ssDNA', 'oligo'];
 
+function hasValues(...vals) {
+  return vals.every((v) => String(v ?? '').trim() !== '');
+}
+
 export default function BioTab({ onRecord, restored, theme = 'dark' }) {
   const { t } = useI18n();
-  const [mode, setMode] = useState(restored?.mode ?? 'nucleic');
+  const [mode, setMode] = useState(
+    restored?.forward !== undefined && !restored?.mode
+      ? 'primerTm'
+      : (restored?.mode ?? 'nucleic'),
+  );
 
   // Nucleic acid
   const [a260, setA260] = useState(restored?.a260 != null ? String(restored.a260) : '0.85');
@@ -91,8 +101,35 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
   const [dilutionFactor, setDilutionFactor] = useState(restored?.dilutionFactor != null ? String(restored.dilutionFactor) : '2');
   const [totalVolumeMl, setTotalVolumeMl] = useState(restored?.totalVolumeMl != null ? String(restored.totalVolumeMl) : '');
 
-  const [out, setOut] = useState(null);
-  const [err, setErr] = useState(null);
+  // Primer pair Tm (SantaLucia 1998 + Owczarzy 2004)
+  const [forward, setForward] = useState(restored?.forward ?? 'GTAAAACGACGGCCAGT');
+  const [reverse, setReverse] = useState(restored?.reverse ?? '');
+  const [oligoConcNm, setOligoConcNm] = useState(
+    restored?.oligoConcNm != null ? String(restored.oligoConcNm) : '250',
+  );
+  const [naMm, setNaMm] = useState(restored?.naMm != null ? String(restored.naMm) : '50');
+  const [copiedPrimer, setCopiedPrimer] = useState(null);
+  const copyTimerRef = useRef(null);
+
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
+
+  async function handleCopyRevComp(key, seq) {
+    try {
+      await navigator?.clipboard?.writeText?.(seq);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts; still surface feedback.
+    }
+    setCopiedPrimer(key);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedPrimer(null), 1500);
+  }
 
   /*
    * Which instrument read the A260, collapsed by default.
@@ -106,8 +143,104 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
   const [uncOpen, setUncOpen] = useState(false);
   const [instrument, setInstrument] = useState('pedestal');
 
+  const computeBioEntry = useCallback((strict = false) => {
+    let kind = 'bio';
+    let inputs;
+    let r;
+
+    if (mode === 'nucleic') {
+      if (!strict && !hasValues(a260, pathCm, dilution)) return null;
+      inputs = { mode, a260: n(a260), naType, pathCm: n(pathCm), dilution: n(dilution) };
+      r = nucleicAcidConc(n(a260), naType, n(pathCm), n(dilution));
+    } else if (mode === 'purity') {
+      if (!strict && !hasValues(a260, a280, a230)) return null;
+      inputs = { mode, a260: n(a260), a280: n(a280), a230: n(a230) };
+      r = purityRatios(n(a260), n(a280), n(a230));
+    } else if (mode === 'dilution') {
+      if (!strict && !hasValues(stockConc, finalVol, targetConc)) return null;
+      inputs = { mode, stockConc: n(stockConc), finalVol: n(finalVol), targetConc: n(targetConc) };
+      r = dilutionToTarget(n(stockConc), n(finalVol), n(targetConc));
+    } else if (mode === 'oligo') {
+      if (!strict && !hasValues(a260, sequence)) return null;
+      inputs = { mode, a260: n(a260), sequence };
+      r = oligoConc(n(a260), sequence);
+    } else if (mode === 'seeding') {
+      if (!strict && !hasValues(stockDensity, targetDensity, cultureVol)) return null;
+      inputs = { mode, stockDensity: n(stockDensity), targetDensity: n(targetDensity), cultureVol: n(cultureVol) };
+      r = seedingVolume(n(stockDensity), n(targetDensity), n(cultureVol));
+    } else if (mode === 'doubling') {
+      if (!strict && !hasValues(cells0, cells1, hours)) return null;
+      inputs = { mode, cells0: n(cells0), cells1: n(cells1), hours: n(hours) };
+      r = doublingTime(n(cells0), n(cells1), n(hours));
+    } else if (mode === 'centrifuge') {
+      if (!strict && !hasValues(radius, rpm)) return null;
+      inputs = { mode, radius: n(radius), rpm: n(rpm) };
+      const c = centrifuge(n(rpm), n(radius), 'rpm');
+      r = { ...c, k: kFactor(n(radius)).k };
+    } else if (mode === 'ligation') {
+      if (!strict && !hasValues(vectorBp, insertBp, vectorNg)) return null;
+      const vConc = String(vectorConcNgUl).trim() === '' ? null : n(vectorConcNgUl);
+      const iConc = String(insertConcNgUl).trim() === '' ? null : n(insertConcNgUl);
+      inputs = {
+        mode,
+        vectorBp: n(vectorBp),
+        insertBp: n(insertBp),
+        vectorNg: n(vectorNg),
+        vectorConcNgUl: vConc,
+        insertConcNgUl: iConc,
+      };
+      r = ligationRatio(inputs);
+    } else if (mode === 'hemo') {
+      if (!strict && !hasValues(liveCount, squares, dilutionFactor)) return null;
+      const dead = String(deadCount).trim() === '' ? 0 : n(deadCount);
+      const volMl = String(totalVolumeMl).trim() === '' ? null : n(totalVolumeMl);
+      inputs = {
+        mode,
+        liveCount: n(liveCount),
+        deadCount: dead,
+        squares: n(squares),
+        dilutionFactor: n(dilutionFactor),
+        totalVolumeMl: volMl,
+      };
+      r = hemocytometer(inputs);
+    } else if (mode === 'primerTm') {
+      if (!strict && !hasValues(forward, oligoConcNm, naMm)) return null;
+      kind = 'primerTm';
+      const hasRev = String(reverse).trim() !== '';
+      inputs = {
+        forward: forward.trim(),
+        ...(hasRev ? { reverse: reverse.trim() } : {}),
+        oligoConcNm: n(oligoConcNm),
+        naMm: n(naMm),
+      };
+      r = primerPairTm(inputs);
+    } else {
+      if (!strict && !hasValues(kcat, km, pointsText)) return null;
+      const pts = parsePoints(pointsText);
+      inputs = { mode, kcat: n(kcat), km: n(km), points: pts };
+      const fit = michaelisMenten(pts);
+      r = { ...fit, ...catalyticEfficiency(n(kcat), n(km)) };
+    }
+
+    return { kind, mode, inputs, outputs: r };
+  }, [
+    mode, a260, naType, pathCm, dilution, a280, a230, stockConc, finalVol, targetConc,
+    sequence, stockDensity, targetDensity, cultureVol, cells0, cells1, hours, radius, rpm,
+    kcat, km, pointsText, vectorBp, insertBp, vectorNg, vectorConcNgUl, insertConcNgUl,
+    liveCount, deadCount, squares, dilutionFactor, totalVolumeMl,
+    forward, reverse, oligoConcNm, naMm,
+  ]);
+
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(
+    () => computeBioEntry(false),
+    [computeBioEntry],
+  );
+
+  const shown = liveResult?.mode === mode ? { mode, ...liveResult.outputs } : null;
+  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+
   const budget = useMemo(() => {
-    const shownOut = shownFor(out, 'mode', mode);
+    const shownOut = liveResult?.mode === 'nucleic' ? liveResult.outputs : null;
     if (!shownOut || mode !== 'nucleic') return null;
     try {
       return nucleicAcidInstrumentUncertainty({
@@ -117,86 +250,72 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
     } catch {
       return null;
     }
-  }, [out, mode, instrument]);
+  }, [liveResult, mode, instrument]);
 
   useEffect(() => {
-    setOut(null); setErr(null);
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    setSubmittedErr(null);
   }, [mode, a260, naType, pathCm, dilution, a280, a230, stockConc, finalVol, targetConc,
     sequence, stockDensity, targetDensity, cultureVol, cells0, cells1, hours, radius, rpm,
     kcat, km, pointsText, vectorBp, insertBp, vectorNg, vectorConcNgUl, insertConcNgUl,
-    liveCount, deadCount, squares, dilutionFactor, totalVolumeMl]);
+    liveCount, deadCount, squares, dilutionFactor, totalVolumeMl,
+    forward, reverse, oligoConcNm, naMm]);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify({ kind: liveResult.kind, inputs: liveResult.inputs });
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'bio',
+      inputs: liveResult.inputs,
+      outputs: liveResult.outputs,
+      summary: recordSummary({
+        kind: 'bio',
+        inputs: liveResult.inputs,
+        outputs: liveResult.outputs,
+      }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
 
   function run() {
     try {
-      let inputs;
-      let r;
-
-      if (mode === 'nucleic') {
-        inputs = { mode, a260: n(a260), naType, pathCm: n(pathCm), dilution: n(dilution) };
-        r = nucleicAcidConc(n(a260), naType, n(pathCm), n(dilution));
-      } else if (mode === 'purity') {
-        inputs = { mode, a260: n(a260), a280: n(a280), a230: n(a230) };
-        r = purityRatios(n(a260), n(a280), n(a230));
-      } else if (mode === 'dilution') {
-        inputs = { mode, stockConc: n(stockConc), finalVol: n(finalVol), targetConc: n(targetConc) };
-        r = dilutionToTarget(n(stockConc), n(finalVol), n(targetConc));
-      } else if (mode === 'oligo') {
-        inputs = { mode, a260: n(a260), sequence };
-        r = oligoConc(n(a260), sequence);
-      } else if (mode === 'seeding') {
-        inputs = { mode, stockDensity: n(stockDensity), targetDensity: n(targetDensity), cultureVol: n(cultureVol) };
-        r = seedingVolume(n(stockDensity), n(targetDensity), n(cultureVol));
-      } else if (mode === 'doubling') {
-        inputs = { mode, cells0: n(cells0), cells1: n(cells1), hours: n(hours) };
-        r = doublingTime(n(cells0), n(cells1), n(hours));
-      } else if (mode === 'centrifuge') {
-        inputs = { mode, radius: n(radius), rpm: n(rpm) };
-        const c = centrifuge(n(rpm), n(radius), 'rpm');
-        r = { ...c, k: kFactor(n(radius)).k };
-      } else if (mode === 'ligation') {
-        const vConc = String(vectorConcNgUl).trim() === '' ? null : n(vectorConcNgUl);
-        const iConc = String(insertConcNgUl).trim() === '' ? null : n(insertConcNgUl);
-        inputs = {
-          mode,
-          vectorBp: n(vectorBp),
-          insertBp: n(insertBp),
-          vectorNg: n(vectorNg),
-          vectorConcNgUl: vConc,
-          insertConcNgUl: iConc,
-        };
-        r = ligationRatio(inputs);
-      } else if (mode === 'hemo') {
-        const dead = String(deadCount).trim() === '' ? 0 : n(deadCount);
-        const volMl = String(totalVolumeMl).trim() === '' ? null : n(totalVolumeMl);
-        inputs = {
-          mode,
-          liveCount: n(liveCount),
-          deadCount: dead,
-          squares: n(squares),
-          dilutionFactor: n(dilutionFactor),
-          totalVolumeMl: volMl,
-        };
-        r = hemocytometer(inputs);
-      } else {
-        const pts = parsePoints(pointsText);
-        inputs = { mode, kcat: n(kcat), km: n(km), points: pts };
-        const fit = michaelisMenten(pts);
-        r = { ...fit, ...catalyticEfficiency(n(kcat), n(km)) };
-      }
-
-      setOut({ mode, ...r });
-      setErr(null);
+      const entry = computeBioEntry(true);
+      triggerNow();
+      setSubmittedErr(null);
+      if (!entry) return;
+      lastSavedStampRef.current = JSON.stringify({ kind: entry.kind, inputs: entry.inputs });
       onRecord({
-        kind: 'bio', inputs, outputs: r,
-        summary: recordSummary({ kind: 'bio', inputs, outputs: r }, t),
+        kind: 'bio',
+        inputs: entry.inputs,
+        outputs: entry.outputs,
+        summary: recordSummary({
+          kind: 'bio',
+          inputs: entry.inputs,
+          outputs: entry.outputs,
+        }, t),
       });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
-
-  const shown = shownFor(out, 'mode', mode);
 
   /*
    * The worked step for each mode.
@@ -329,6 +448,21 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
             pct: fmt(shown.viabilityPct, 1),
           }),
         },
+      ];
+    }
+    if (shown.mode === 'primerTm') {
+      return [
+        ...(shown.worked ?? []),
+        ...(shown.forward?.worked ?? []).map((step) => ({
+          term: `${t('bio.primerFwdTag')} · ${step.term}`,
+          value: step.value,
+          detail: step.detail,
+        })),
+        ...(shown.reverse?.worked ?? []).map((step) => ({
+          term: `${t('bio.primerRevTag')} · ${step.term}`,
+          value: step.value,
+          detail: step.detail,
+        })),
       ];
     }
     return [
@@ -496,6 +630,44 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
           </div>
           <NumField label={t('bio.hemoTotalVolume')} value={totalVolumeMl} onChange={setTotalVolumeMl} min="0"
             hint={t('bio.hemoTotalVolumeHint')} />
+        </>
+      )}
+
+      {/* --- Primer Tm --- */}
+      {mode === 'primerTm' && (
+        <>
+          <div className="field">
+            <label htmlFor="bio-primer-fwd">{t('bio.primerForward')}</label>
+            <input
+              id="bio-primer-fwd"
+              type="text"
+              value={forward}
+              spellCheck="false"
+              placeholder="GTAAAACGACGGCCAGT"
+              onChange={(e) => setForward(e.target.value)}
+              style={{ fontFamily: 'var(--font-num)', letterSpacing: '0.06em' }}
+            />
+            <div className="hint">{t('bio.primerSeqHint')}</div>
+          </div>
+          <div className="field">
+            <label htmlFor="bio-primer-rev">{t('bio.primerReverse')}</label>
+            <input
+              id="bio-primer-rev"
+              type="text"
+              value={reverse}
+              spellCheck="false"
+              placeholder="CAGGAAACAGCTATGAC"
+              onChange={(e) => setReverse(e.target.value)}
+              style={{ fontFamily: 'var(--font-num)', letterSpacing: '0.06em' }}
+            />
+            <div className="hint">{t('bio.primerReverseHint')}</div>
+          </div>
+          <div className="row">
+            <NumField label={t('bio.primerOligoConc')} value={oligoConcNm} onChange={setOligoConcNm} min="0"
+              hint={t('bio.primerOligoConcHint')} />
+            <NumField label={t('bio.primerNaMm')} value={naMm} onChange={setNaMm} min="0"
+              hint={t('bio.primerNaMmHint')} />
+          </div>
         </>
       )}
 
@@ -740,6 +912,111 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
             {shown.viabilityPct < 70 && (
               <Warn>{t('bio.hemoLowViability', { pct: fmt(shown.viabilityPct, 1) })}</Warn>
             )}
+          </div>
+        );
+      })()}
+
+      {shown?.mode === 'primerTm' && (() => {
+        const primers = [
+          { key: 'fwd', label: t('bio.primerFwd'), data: shown.forward },
+          ...(shown.reverse ? [{ key: 'rev', label: t('bio.primerRev'), data: shown.reverse }] : []),
+        ];
+        return (
+          <div className="primer-results">
+            <Result
+              value={fmt(shown.taTaqC, 1)}
+              unit="°C"
+              note={t('bio.primerSummaryNote', {
+                taTaq: fmt(shown.taTaqC, 1),
+                taHf: fmt(shown.taHighFidelityC, 1),
+              })}
+              rows={[
+                [t('bio.primerTaTaq'), `${fmt(shown.taTaqC, 1)} °C`],
+                [t('bio.primerTaHighFidelity'), `${fmt(shown.taHighFidelityC, 1)} °C`],
+                ...(shown.reverse
+                  ? [[t('bio.primerDeltaTm'), `${fmt(shown.deltaTmC, 2)} °C`]]
+                  : []),
+              ]}
+              worked={worked}
+            />
+
+            {shown.mismatchWarning && (
+              <Warn>{t('bio.primerMismatchWarn', { delta: fmt(shown.deltaTmC, 2) })}</Warn>
+            )}
+
+            <div className="primer-cards-grid">
+              {primers.map(({ key, label, data }) => (
+                <div className="primer-card" key={key}>
+                  <div className="primer-card-head">
+                    <span className="primer-card-title">{label}</span>
+                    <div className="primer-card-badges">
+                      <span className="primer-stat-badge">{`${data.length} nt`}</span>
+                      <span className="primer-stat-badge">{`${fmt(data.gcPct, 1)}% GC`}</span>
+                      <span className={`primer-clamp-badge ${data.gcClamp3Prime ? 'is-ok' : 'is-none'}`}>
+                        {data.gcClamp3Prime && <Icons.check />}
+                        <span>
+                          {t(data.gcClamp3Prime ? 'bio.primerGcClampYes' : 'bio.primerGcClampNo')}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="primer-tm-row">
+                    <div className="primer-tm-primary">
+                      <span>{t('bio.primerTmNn')}</span>
+                      <strong>{`${fmt(data.tmC, 2)} °C`}</strong>
+                    </div>
+                    <div className="primer-tm-secondary">
+                      <span>{t('bio.primerTmWallace')}</span>
+                      <strong>{`${fmt(data.tmWallaceC, 1)} °C`}</strong>
+                    </div>
+                  </div>
+
+                  <div className="primer-props-grid">
+                    <div>
+                      <span>{t('bio.primerMw')}</span>
+                      <strong>{`${fmtSci(data.mw, 4)} g/mol`}</strong>
+                    </div>
+                    <div>
+                      <span>{t('bio.primerEpsilon260')}</span>
+                      <strong>{`${fmtSci(data.epsilon260, 4)} L/(mol·cm)`}</strong>
+                    </div>
+                    <div>
+                      <span>{t('bio.primerDeltaH')}</span>
+                      <strong>{`${fmt(data.dH, 2)} kcal/mol`}</strong>
+                    </div>
+                    <div>
+                      <span>{t('bio.primerDeltaS')}</span>
+                      <strong>{`${fmt(data.dS, 2)} cal/(mol·K)`}</strong>
+                    </div>
+                    <div>
+                      <span>{t('bio.primerDeltaG37')}</span>
+                      <strong>{`${fmt(data.dG37, 2)} kcal/mol`}</strong>
+                    </div>
+                    {data.isSelfComp && (
+                      <div>
+                        <span>{t('bio.primerSelfComp')}</span>
+                        <strong>{t('bio.primerSelfCompYes')}</strong>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="primer-revcomp-row">
+                    <span className="primer-revcomp-label">{t('bio.primerRevComp')}</span>
+                    <code className="primer-revcomp-seq">{data.revComp}</code>
+                    <button
+                      type="button"
+                      className={`copy-result-btn${copiedPrimer === key ? ' is-copied' : ''}`}
+                      onClick={() => handleCopyRevComp(key, data.revComp)}
+                      aria-label={copiedPrimer === key ? t('common.copied') : t('bio.primerCopyRevComp')}
+                      title={copiedPrimer === key ? t('common.copied') : t('bio.primerCopyRevComp')}
+                    >
+                      {copiedPrimer === key ? <Icons.check /> : <Icons.copy />}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         );
       })()}

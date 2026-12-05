@@ -443,3 +443,266 @@ export function hemocytometer({
     totalLiveCells,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Oligo & Primer Nearest-Neighbor Tm (SantaLucia 1998 + Owczarzy 2004)
+// ---------------------------------------------------------------------------
+
+const COMPLEMENT = { A: 'T', T: 'A', G: 'C', C: 'G' };
+
+/**
+ * SantaLucia (1998, PNAS 95:1460) unified nearest-neighbor thermodynamic table.
+ * Values are [dH (kcal/mol), dS (cal/(mol*K))] in 5'->3' order.
+ */
+const NN_PARAMS_1998 = {
+  AA: [-7.9, -22.2],
+  TT: [-7.9, -22.2],
+  AT: [-7.2, -20.4],
+  TA: [-7.2, -21.3],
+  CA: [-8.5, -22.7],
+  TG: [-8.5, -22.7],
+  GT: [-8.4, -22.4],
+  AC: [-8.4, -22.4],
+  CT: [-7.8, -21.0],
+  AG: [-7.8, -21.0],
+  GA: [-8.2, -22.2],
+  TC: [-8.2, -22.2],
+  CG: [-10.6, -27.2],
+  GC: [-9.8, -24.4],
+  GG: [-8.0, -19.9],
+  CC: [-8.0, -19.9],
+};
+
+const GAS_CONSTANT_CAL = 1.987;
+
+function cleanDnaSequence(seq) {
+  const clean = String(seq ?? '').replace(/\s+/g, '').toUpperCase();
+  if (!clean) fail('bio.oligoSequenceRequired');
+  for (const base of clean) {
+    if (!(base in COMPLEMENT)) fail('bio.oligoBadBase', { base });
+  }
+  return clean;
+}
+
+/**
+ * Compute the 5'->3' reverse complement of a DNA sequence.
+ *
+ * Strips whitespace, uppercases input, and accepts only A, T, G, C.
+ *
+ * @param {string} seq
+ * @returns {string}
+ */
+export function reverseComplement(seq) {
+  const clean = cleanDnaSequence(seq);
+  let out = '';
+  for (let i = clean.length - 1; i >= 0; i--) {
+    out += COMPLEMENT[clean[i]];
+  }
+  return out;
+}
+
+/**
+ * Nearest-neighbor oligo melting temperature (SantaLucia 1998) with
+ * monovalent salt correction (Owczarzy et al. 2004, Eq. 22).
+ *
+ * @param {object} params
+ * @param {string} params.sequence
+ * @param {number} [params.oligoConcNm=250]
+ * @param {number} [params.naMm=50]
+ */
+export function oligoTm({ sequence, oligoConcNm = 250, naMm = 50 } = {}) {
+  const cleanSeq = cleanDnaSequence(sequence);
+  if (cleanSeq.length < 2) {
+    fail('bio.oligoTooShort', { length: cleanSeq.length });
+  }
+  requirePositive(oligoConcNm, 'oligoConcNm');
+  requirePositive(naMm, 'naMm');
+
+  const length = cleanSeq.length;
+  let nA = 0;
+  let nT = 0;
+  let nG = 0;
+  let nC = 0;
+  for (const base of cleanSeq) {
+    if (base === 'A') nA++;
+    else if (base === 'T') nT++;
+    else if (base === 'G') nG++;
+    else nC++;
+  }
+
+  const gcCount = nG + nC;
+  const fGc = gcCount / length;
+  const gcPct = fGc * 100;
+  const revComp = reverseComplement(cleanSeq);
+  const isSelfComp = cleanSeq === revComp;
+  const gcClamp3Prime = cleanSeq[length - 1] === 'G' || cleanSeq[length - 1] === 'C';
+
+  // Standard IDT unphosphorylated 5'-OH anhydrous ssDNA molecular weight (g/mol).
+  const mw = nA * 313.21 + nT * 304.2 + nG * 329.21 + nC * 289.18 - 61.96;
+  // Uncorrected base-sum molar extinction coefficient at 260 nm, L/(mol*cm).
+  const epsilon260 = nA * 15400 + nT * 8700 + nG * 11500 + nC * 7400;
+
+  let dH = 0;
+  let dS = 0;
+  for (let i = 0; i < length - 1; i++) {
+    const [stepH, stepS] = NN_PARAMS_1998[cleanSeq.slice(i, i + 2)];
+    dH += stepH;
+    dS += stepS;
+  }
+
+  for (const terminal of [cleanSeq[0], cleanSeq[length - 1]]) {
+    if (terminal === 'G' || terminal === 'C') {
+      dH += 0.1;
+      dS += -2.8;
+    } else {
+      dH += 2.3;
+      dS += 4.1;
+    }
+  }
+
+  if (isSelfComp) {
+    dS += -1.4;
+  }
+
+  const ct = oligoConcNm * 1e-9;
+  const effConc = isSelfComp ? ct : ct / 4;
+  const tm1MK = (dH * 1000) / (dS + GAS_CONSTANT_CAL * Math.log(effConc));
+  const tm1MC = tm1MK - 273.15;
+
+  const naM = naMm / 1000;
+  const lnNa = Math.log(naM);
+  const invTmK =
+    1 / tm1MK +
+    (4.29 * fGc - 3.95) * 1e-5 * lnNa +
+    9.40e-6 * lnNa * lnNa;
+  const tmC = 1 / invTmK - 273.15;
+
+  const dG37 = dH - (310.15 * dS) / 1000;
+  const tmWallaceC =
+    length < 14
+      ? 2 * (nA + nT) + 4 * (nG + nC)
+      : 64.9 + (41 * (gcCount - 16.4)) / length;
+
+  const worked = [
+    {
+      term: 'Sequence',
+      value: `${length} nt, ${gcPct.toFixed(1)}% GC`,
+      detail: `A=${nA}, T=${nT}, G=${nG}, C=${nC}; 3' GC clamp: ${gcClamp3Prime ? 'yes' : 'no'}; self-complementary: ${isSelfComp ? 'yes' : 'no'}`,
+    },
+    {
+      term: 'SantaLucia (1998) NN sums',
+      value: `ΔH° = ${dH.toFixed(2)} kcal/mol, ΔS° = ${dS.toFixed(2)} cal/(mol·K)`,
+      detail: `Includes ${length - 1} dinucleotide steps, terminal initiation${isSelfComp ? ', and −1.4 symmetry correction' : ''}`,
+    },
+    {
+      term: '1 M Na⁺ reference Tm',
+      value: `${tm1MC.toFixed(2)} °C (${tm1MK.toFixed(2)} K)`,
+      detail: `C_T = ${oligoConcNm} nM (${isSelfComp ? 'self-comp C_T' : 'non-self-comp C_T/4'})`,
+    },
+    {
+      term: 'Owczarzy (2004) salt correction',
+      value: `${tmC.toFixed(2)} °C`,
+      detail: `[Na⁺] = ${naMm} mM (${naM} M), f_GC = ${fGc.toFixed(3)}`,
+    },
+    {
+      term: 'ΔG°37 (1 M Na⁺)',
+      value: `${dG37.toFixed(2)} kcal/mol`,
+      detail: 'ΔH° − 310.15 K · ΔS°',
+    },
+    {
+      term: 'Wallace rule & properties',
+      value: `Tm(Wallace) = ${tmWallaceC.toFixed(1)} °C`,
+      detail: `MW = ${mw.toFixed(2)} g/mol, ε260 = ${epsilon260} L/(mol·cm)`,
+    },
+  ];
+
+  return {
+    sequence: cleanSeq,
+    length,
+    gcCount,
+    gcPct,
+    fGc,
+    revComp,
+    isSelfComp,
+    gcClamp3Prime,
+    mw,
+    epsilon260,
+    dH,
+    dS,
+    dG37,
+    tm1MK,
+    tm1MC,
+    tmC,
+    tmWallaceC,
+    oligoConcNm,
+    naMm,
+    worked,
+  };
+}
+
+/**
+ * Evaluate a PCR primer pair for Tm balance and recommended annealing temperatures.
+ *
+ * @param {object} params
+ * @param {string} params.forward
+ * @param {string} [params.reverse]
+ * @param {number} [params.oligoConcNm=250]
+ * @param {number} [params.naMm=50]
+ */
+export function primerPairTm({ forward, reverse, oligoConcNm = 250, naMm = 50 } = {}) {
+  const fwd = oligoTm({ sequence: forward, oligoConcNm, naMm });
+  const hasReverse =
+    typeof reverse === 'string'
+      ? reverse.trim().length > 0
+      : reverse !== null && reverse !== undefined;
+  const rev = hasReverse
+    ? oligoTm({ sequence: reverse, oligoConcNm, naMm })
+    : null;
+
+  const deltaTmC = rev ? Math.abs(fwd.tmC - rev.tmC) : 0;
+  const mismatchWarning = deltaTmC > 5;
+  const minTmC = rev ? Math.min(fwd.tmC, rev.tmC) : fwd.tmC;
+  const taTaqC = minTmC - 3;
+  const taHighFidelityC = minTmC + 1;
+
+  const worked = [
+    {
+      term: 'Forward primer Tm',
+      value: `${fwd.tmC.toFixed(2)} °C`,
+      detail: `${fwd.length} nt, ${fwd.gcPct.toFixed(1)}% GC`,
+    },
+    ...(rev
+      ? [
+          {
+            term: 'Reverse primer Tm',
+            value: `${rev.tmC.toFixed(2)} °C`,
+            detail: `${rev.length} nt, ${rev.gcPct.toFixed(1)}% GC`,
+          },
+          {
+            term: 'Primer ΔTm',
+            value: `${deltaTmC.toFixed(2)} °C`,
+            detail: mismatchWarning ? 'Warning: ΔTm > 5 °C' : 'Matched (ΔTm ≤ 5 °C)',
+          },
+        ]
+      : []),
+    {
+      term: 'Taq annealing (min Tm − 3 °C)',
+      value: `${taTaqC.toFixed(2)} °C`,
+    },
+    {
+      term: 'High-fidelity annealing (min Tm + 1 °C)',
+      value: `${taHighFidelityC.toFixed(2)} °C`,
+      detail: 'Typical Q5/Phusion starting guideline',
+    },
+  ];
+
+  return {
+    forward: fwd,
+    reverse: rev,
+    deltaTmC,
+    mismatchWarning,
+    taTaqC,
+    taHighFidelityC,
+    worked,
+  };
+}

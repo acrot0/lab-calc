@@ -185,6 +185,7 @@ const reaction = byMode({
     formula: o.formula, M: fmt(o.molarMass, 3), n: i.entries?.length ?? 0,
   }),
   balance: (i, o, t) => t('summaries.reactionBalance', { equation: o.equation ?? i.equation }),
+  stoichiometry: (i, o, t) => stoichiometry(i, o, t),
 }, 'balance');
 
 /*
@@ -236,6 +237,7 @@ const bio = byMode({
     live: fmtSci(o.livePerMl, 4),
     viability: fmt(o.viabilityPct, 1),
   }),
+  primerTm: (i, o, t) => primerTm(i, o, t),
 }, 'nucleic');
 
 /**
@@ -302,6 +304,7 @@ const analytical = byMode({
     preset: t(`equilibrium.preset_${o.preset}`),
     species: o.topSpecies, conc: fmtSci(o.topConc, 3), ph: fmt(o.ph, 2),
   }),
+  hplcTransfer: (i, o, t) => hplcTransfer(i, o, t),
 }, 'edta');
 
 const physical = byMode({
@@ -321,6 +324,47 @@ const physical = byMode({
     temp: fmt(o.eutecticC, 4), x: fmt(o.xA, 3),
   }),
 }, 'kinetics');
+
+const hplcTransfer = (i, o, t) => t('summaries.hplcTransfer', {
+  l1: fmt(i.L1, 0),
+  dc1: fmt(i.dc1, 1),
+  dp1: fmt(i.dp1, 1),
+  l2: fmt(i.L2, 0),
+  dc2: fmt(i.dc2, 1),
+  dp2: fmt(i.dp2, 1),
+  f2: fmt(o.F2, 3),
+  t2: fmt(o.effectiveRunTime2, 2),
+  usp: o.usp621Pass ? t('analytical.hplcUspPass') : t('analytical.hplcUspWarn'),
+});
+
+const primerTm = (i, o, t) => (o.reverse
+  ? t('summaries.primerPair', {
+    fwdLen: o.forward?.length ?? '?',
+    fwdTm: fmt(o.forward?.tmC, 1),
+    revLen: o.reverse.length,
+    revTm: fmt(o.reverse.tmC, 1),
+    ta: fmt(o.taTaqC, 1),
+  })
+  : t('summaries.primerSingle', {
+    len: o.forward?.length ?? '?',
+    tm: fmt(o.forward?.tmC, 1),
+    gc: fmt(o.forward?.gcPct, 1),
+  }));
+
+const stoichiometry = (i, o, t) => {
+  const lim = o.limiting?.name || o.limiting?.formula || i.limiting?.name || i.limiting?.formula || '?';
+  const mmol = fmt(o.limiting?.mmol, 2);
+  const list = Array.isArray(o.reagents) ? o.reagents : (Array.isArray(i.reagents) ? i.reagents : []);
+  const n = list.length;
+  return o.product
+    ? t('summaries.stoichiometryWithProduct', {
+      lim,
+      mmol,
+      n,
+      prodMass: fmt(o.product.theoreticalMassG, 3),
+    })
+    : t('summaries.stoichiometry', { lim, mmol, n });
+};
 
 /** Every kind the history can hold. Two share one summary: the weigh tab
  *  records a solid as either kind depending on which direction was used. */
@@ -344,6 +388,9 @@ const BY_KIND = {
   stats,
   analytical,
   physical,
+  hplcTransfer,
+  primerTm,
+  stoichiometry,
 };
 
 export function recordSummary(record, t) {

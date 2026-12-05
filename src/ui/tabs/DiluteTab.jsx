@@ -10,12 +10,13 @@ import { productUncertainty } from '../../calc/uncertainty.mjs';
 import { glasswareUncertainty } from '../../calc/instruments.mjs';
 import Card from '../components/Card.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
+import BottleLabelModal from '../components/BottleLabelModal.jsx';
 import TabEmpty from '../components/TabEmpty.jsx';
 import { ArtFlask } from '../components/Illustrations.jsx';
 import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { loadInventory, expiryStatus, daysLeft } from '../inventory.mjs';
-import { planPipetteTransfer, planAutoSerialDilution } from '../../calc/pipette.mjs';
+import { loadActivePipettes, planPipetteTransfer, planAutoSerialDilution } from '../../calc/pipette.mjs';
 
 /**
  * The uncertainty budget for a dilution.
@@ -74,6 +75,8 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
     typeof localStorage !== 'undefined' ? localStorage : null,
   ));
   const [selectedBottleId, setSelectedBottleId] = useState('');
+  const [labelOpen, setLabelOpen] = useState(false);
+  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
 
   const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
     if (!String(stock).trim() || !String(target).trim() || !String(volume).trim()) return null;
@@ -173,6 +176,18 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const syncPipettes = () => setActivePipettes(loadActivePipettes());
+    syncPipettes();
+    window.addEventListener('lab-calc:pipettes-change', syncPipettes);
+    window.addEventListener('storage', syncPipettes);
+    return () => {
+      window.removeEventListener('lab-calc:pipettes-change', syncPipettes);
+      window.removeEventListener('storage', syncPipettes);
+    };
+  }, []);
+
   const selectedBottle = useMemo(
     () => shelfItems.find((item) => item.id === selectedBottleId) ?? null,
     [shelfItems, selectedBottleId],
@@ -205,8 +220,8 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
 
   const pipettePlan = useMemo(() => {
     if (!out || !(out.stockVolumeMl > 0)) return null;
-    return planPipetteTransfer(out.stockVolumeMl * 1000);
-  }, [out]);
+    return planPipetteTransfer(out.stockVolumeMl * 1000, activePipettes);
+  }, [out, activePipettes]);
 
   const serialPlan = useMemo(() => {
     if (!out) return null;
@@ -215,11 +230,28 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
     const v2Ml = n(volume);
     if (!(c1M > 0) || !(c2M > 0) || !(v2Ml > 0) || c1M <= c2M) return null;
     try {
-      return planAutoSerialDilution({ stockConc: c1M, targetConc: c2M, finalVolumeMl: v2Ml });
+      return planAutoSerialDilution({
+        stockConc: c1M,
+        targetConc: c2M,
+        finalVolumeMl: v2Ml,
+        activeIds: activePipettes,
+      });
     } catch {
       return null;
     }
-  }, [out, stock, target, volume]);
+  }, [out, stock, target, volume, activePipettes]);
+
+  const labelInitial = useMemo(() => {
+    if (!out) return null;
+    return {
+      title: selectedBottle?.name || t('dilute.labelDefaultTitle'),
+      concentration: `${fmtSci(n(target), 4)} mol/L · ${fmt(n(volume), 1)} mL`,
+      summary: `${fmt(out.stockVolumeMl, 3)} mL ${t('dilute.labelStockShort')} + ${fmt(out.diluentVolumeMl, 3)} mL ${t('dilute.labelDiluentShort')}`,
+      lot: selectedBottle?.lot ?? '',
+      location: selectedBottle?.location ?? '',
+      storage: 'RT',
+    };
+  }, [out, selectedBottle, target, volume, t]);
 
   useEffect(() => { setSubmittedErr(null); }, [stock, target, volume]);
 
@@ -311,6 +343,18 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
       {/* 414px of card was empty here before a calculation. The flask is the
           instrument this tab is about: take stock, make it up to the mark. */}
       {!out && <TabEmpty art={<ArtFlask />} hint={t('empty.dilute')} />}
+      {out && (
+        <div className="result-actions">
+          <button
+            type="button"
+            className="control bottle-label-btn"
+            onClick={() => setLabelOpen(true)}
+          >
+            <Icons.meta aria-hidden="true" />
+            <span>{t('label.button')}</span>
+          </button>
+        </div>
+      )}
       <Result
         value={out ? fmt(out.stockVolumeMl, 3) : null}
         unit={t('dilute.unit')}
@@ -422,6 +466,11 @@ export default function DiluteTab({ onRecord, restored, theme = 'dark' }) {
         balance={false}
         state={{ flaskMl, setFlaskMl, flaskGrade, setFlaskGrade, tempC, setTempC,
           pipetteMl, setPipetteMl }}
+      />
+      <BottleLabelModal
+        open={labelOpen}
+        onClose={() => setLabelOpen(false)}
+        initial={labelInitial}
       />
     </Card>
   );

@@ -1,5 +1,6 @@
 import { fail, requirePositive } from './errors.mjs';
 import { ATOMIC_WEIGHTS, parseFormula, molarMass } from './solution.mjs';
+import { DEFAULT_ACTIVE_PIPETTES, planPipetteTransfer } from './pipette.mjs';
 
 /**
  * Reaction stoichiometry — balancing, limiting reagent, empirical formula.
@@ -412,5 +413,268 @@ export function yieldSweep({ equation, amounts, varyOf, yieldOf, steps = 60 }) {
     cornerRatio: coeffOf.get(varyOf),
     maxMassProduct: product.coefficient * ceiling * molarMass(yieldOf),
     productMolarMass: molarMass(yieldOf),
+  };
+}
+
+const STOICH_UNITS = new Set(['g', 'mg', 'mmol', 'mol']);
+const STOICH_REAGENT_STATES = new Set(['solid', 'liquid', 'solution']);
+const STOICH_LIMITING_STATES = new Set(['solid', 'liquid']);
+const MAX_PIPETTE_UL = 5000;
+const CATALYTIC_EQ_THRESHOLD = 0.5;
+
+function resolveOptionalMw(item, required) {
+  const { mw, formula } = item ?? {};
+  if (mw !== undefined && mw !== null && mw !== '') {
+    requirePositive(mw, 'mw');
+    return mw;
+  }
+  if (typeof formula === 'string' && formula.trim().length > 0) {
+    return molarMass(formula);
+  }
+  if (required) {
+    fail('formulaEmpty');
+  }
+  return null;
+}
+
+function validatePurityPct(purityPct = 100) {
+  requirePositive(purityPct, 'purityPct');
+  if (purityPct > 100) {
+    fail('percentOutOfRange', { percent: purityPct });
+  }
+  return purityPct;
+}
+
+function attachPipette(volumeUl, activePipettes) {
+  if (volumeUl !== null && volumeUl > 0 && volumeUl <= MAX_PIPETTE_UL) {
+    return planPipetteTransfer(volumeUl, activePipettes);
+  }
+  return null;
+}
+
+/**
+ * Organic synthesis stoichiometry & equivalents table.
+ *
+ * Computes scaled amounts, gross (purity-adjusted) masses, liquid/solution
+ * volumes, micropipette transfer plans (for volumes <= 5000 uL), theoretical
+ * product yield, % yield, and atom economy.
+ *
+ * @param {object} params
+ * @param {number} [params.scale=1]
+ * @param {object} params.limiting
+ * @param {Array<object>} [params.reagents=[]]
+ * @param {object} [params.product]
+ * @param {string[]} [params.activePipettes=DEFAULT_ACTIVE_PIPETTES]
+ */
+export function stoichiometryTable({
+  scale = 1,
+  limiting,
+  reagents = [],
+  product,
+  activePipettes = DEFAULT_ACTIVE_PIPETTES,
+} = {}) {
+  requirePositive(scale, 'scale');
+  if (!limiting || typeof limiting !== 'object') {
+    fail('componentsEmpty');
+  }
+  if (!Array.isArray(reagents)) {
+    fail('mustBeFinite', { name: 'reagents' });
+  }
+
+  const limUnit = limiting.amountUnit;
+  if (!STOICH_UNITS.has(limUnit)) {
+    fail('unknownUnit', { unit: limUnit });
+  }
+  requirePositive(limiting.amount, 'amount');
+  const limPurity = validatePurityPct(limiting.purityPct ?? 100);
+  const limState = limiting.state ?? 'solid';
+  if (!STOICH_LIMITING_STATES.has(limState)) {
+    fail('unknownUnit', { unit: limState });
+  }
+  const limMw = resolveOptionalMw(limiting, true);
+
+  let limMmol;
+  let limPureMassG;
+  let limGrossMassG;
+  if (limUnit === 'g') {
+    limGrossMassG = limiting.amount * scale;
+    limPureMassG = limGrossMassG * (limPurity / 100);
+    limMmol = (limPureMassG / limMw) * 1000;
+  } else if (limUnit === 'mg') {
+    limGrossMassG = (limiting.amount / 1000) * scale;
+    limPureMassG = limGrossMassG * (limPurity / 100);
+    limMmol = (limPureMassG / limMw) * 1000;
+  } else if (limUnit === 'mmol') {
+    limMmol = limiting.amount * scale;
+    limPureMassG = (limMmol / 1000) * limMw;
+    limGrossMassG = limPureMassG / (limPurity / 100);
+  } else {
+    limMmol = limiting.amount * 1000 * scale;
+    limPureMassG = (limMmol / 1000) * limMw;
+    limGrossMassG = limPureMassG / (limPurity / 100);
+  }
+
+  let limDensity = null;
+  let limVolumeMl = null;
+  let limVolumeUl = null;
+  if (
+    limState === 'liquid' &&
+    typeof limiting.densityGml === 'number' &&
+    Number.isFinite(limiting.densityGml) &&
+    limiting.densityGml > 0
+  ) {
+    limDensity = limiting.densityGml;
+    limVolumeMl = limGrossMassG / limDensity;
+    limVolumeUl = limVolumeMl * 1000;
+  }
+
+  const limitingRow = {
+    name: limiting.name ?? limiting.formula ?? '',
+    formula: limiting.formula ?? null,
+    mw: limMw,
+    eq: 1,
+    state: limState,
+    purityPct: limPurity,
+    densityGml: limDensity,
+    amount: limiting.amount,
+    amountUnit: limUnit,
+    mmol: limMmol,
+    pureMassG: limPureMassG,
+    grossMassG: limGrossMassG,
+    volumeMl: limVolumeMl,
+    volumeUl: limVolumeUl,
+    pipette: attachPipette(limVolumeUl, activePipettes),
+  };
+
+  const worked = [
+    {
+      term: limitingRow.name || 'Limiting',
+      value: `${limMmol.toFixed(3)} mmol`,
+      detail: `MW ${limMw.toFixed(2)} g/mol, scale ${scale}x, gross ${limGrossMassG.toFixed(4)} g${limVolumeMl !== null ? `, ${limVolumeMl.toFixed(3)} mL` : ''}`,
+    },
+  ];
+
+  const reagentRows = reagents.map((r, idx) => {
+    if (!r || typeof r !== 'object') {
+      fail('componentsEmpty');
+    }
+    requirePositive(r.eq, 'eq');
+    const state = r.state ?? 'solid';
+    if (!STOICH_REAGENT_STATES.has(state)) {
+      fail('unknownUnit', { unit: state });
+    }
+    const mmol = limMmol * r.eq;
+
+    let mw = null;
+    let purityPct = null;
+    let densityGml = null;
+    let molarityM = null;
+    let pureMassG = null;
+    let grossMassG = null;
+    let volumeMl = null;
+    let volumeUl = null;
+
+    if (state === 'solution') {
+      requirePositive(r.molarityM, 'molarityM');
+      molarityM = r.molarityM;
+      mw = resolveOptionalMw(r, false);
+      volumeMl = mmol / molarityM;
+      volumeUl = volumeMl * 1000;
+      pureMassG = mw !== null ? (mmol / 1000) * mw : null;
+      grossMassG = null;
+    } else {
+      mw = resolveOptionalMw(r, true);
+      purityPct = validatePurityPct(r.purityPct ?? 100);
+      pureMassG = (mmol / 1000) * mw;
+      grossMassG = pureMassG / (purityPct / 100);
+      if (state === 'liquid') {
+        requirePositive(r.densityGml, 'densityGml');
+        densityGml = r.densityGml;
+        volumeMl = grossMassG / densityGml;
+        volumeUl = volumeMl * 1000;
+      }
+    }
+
+    const row = {
+      ...(r.id !== undefined ? { id: r.id } : {}),
+      name: r.name ?? r.formula ?? '',
+      formula: r.formula ?? null,
+      mw,
+      eq: r.eq,
+      state,
+      purityPct,
+      densityGml,
+      molarityM,
+      mmol,
+      pureMassG,
+      grossMassG,
+      volumeMl,
+      volumeUl,
+      pipette: attachPipette(volumeUl, activePipettes),
+    };
+
+    worked.push({
+      term: row.name || `Reagent ${idx + 1}`,
+      value: volumeMl !== null ? `${volumeMl.toFixed(3)} mL` : `${grossMassG.toFixed(4)} g`,
+      detail: `${r.eq} eq = ${mmol.toFixed(3)} mmol${row.pipette ? ` (${row.pipette.pipette.id}: ${row.pipette.dialedUl} uL)` : ''}`,
+    });
+
+    return row;
+  });
+
+  let productResult = null;
+  if (product !== undefined && product !== null) {
+    if (typeof product !== 'object') {
+      fail('mustBeFinite', { name: 'product' });
+    }
+    const prodEq = product.eq ?? 1;
+    requirePositive(prodEq, 'eq');
+    const prodMw = resolveOptionalMw(product, true);
+    const theoreticalMmol = limMmol * prodEq;
+    const theoreticalMassG = (theoreticalMmol / 1000) * prodMw;
+
+    let actualMassG = null;
+    let yieldPct = null;
+    if (
+      typeof product.actualMassG === 'number' &&
+      Number.isFinite(product.actualMassG) &&
+      product.actualMassG >= 0
+    ) {
+      actualMassG = product.actualMassG;
+      yieldPct = (actualMassG / theoreticalMassG) * 100;
+    }
+
+    const nonCatalytic = reagentRows.filter((r) => r.eq >= CATALYTIC_EQ_THRESHOLD);
+    let atomEconomyPct = null;
+    if (nonCatalytic.every((r) => r.mw !== null && r.mw > 0)) {
+      const totalReactantMw = limMw + nonCatalytic.reduce((sum, r) => sum + r.mw * r.eq, 0);
+      atomEconomyPct = ((prodMw * prodEq) / totalReactantMw) * 100;
+    }
+
+    productResult = {
+      name: product.name ?? product.formula ?? '',
+      formula: product.formula ?? null,
+      mw: prodMw,
+      eq: prodEq,
+      theoreticalMmol,
+      theoreticalMassG,
+      actualMassG,
+      yieldPct,
+      atomEconomyPct,
+    };
+
+    worked.push({
+      term: productResult.name || 'Product',
+      value: `${theoreticalMassG.toFixed(4)} g`,
+      detail: `${theoreticalMmol.toFixed(3)} mmol theoretical${yieldPct !== null ? `, yield ${yieldPct.toFixed(1)}%` : ''}${atomEconomyPct !== null ? `, AE ${atomEconomyPct.toFixed(1)}%` : ''}`,
+    });
+  }
+
+  return {
+    scale,
+    limiting: limitingRow,
+    reagents: reagentRows,
+    product: productResult,
+    worked,
   };
 }

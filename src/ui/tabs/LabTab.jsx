@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   moleConvert, cfuPerMl, nucleicAcid, masterMix, inVivoFormulation, COUNTABLE_MIN, COUNTABLE_MAX,
 } from '../../calc/lab.mjs';
@@ -8,6 +8,7 @@ import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
+import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
 /**
  * Everyday bench arithmetic: moles, plating, nucleic acids, master mixes.
@@ -27,6 +28,29 @@ const NA_KINDS = ['dsDNA', 'ssDNA', 'RNA'];
  * fallback branch — a wrong answer with no visible cause.
  */
 const DEFAULT_DIR = { moles: 'mass', nucleic: 'conc' };
+
+function hasRequiredLabInputs(mode, dir, s) {
+  if (mode === 'moles') {
+    return Boolean(s.formula.trim() && (dir === 'mass' ? String(s.massG).trim() : String(s.moles).trim()));
+  }
+  if (mode === 'cfu') {
+    return Boolean(String(s.colonies).trim() && String(s.dilutionFactor).trim() && String(s.platedVolumeMl).trim());
+  }
+  if (mode === 'nucleic') {
+    return Boolean(String(s.lengthBp).trim() && (dir === 'conc' ? String(s.concNgPerUl).trim() : String(s.copiesPerUl).trim()));
+  }
+  if (mode === 'invivo') {
+    return Boolean(
+      String(s.doseMgKg).trim() && String(s.weightG).trim() && String(s.doseVolumeUl).trim()
+      && String(s.animalCount).trim() && String(s.overagePct).trim() && String(s.dmsoPct).trim()
+      && String(s.peg300Pct).trim() && String(s.tween80Pct).trim(),
+    );
+  }
+  return s.components.length > 0
+    && s.components.every((c) => String(c.perReaction).trim() !== '')
+    && String(s.reactions).trim() !== ''
+    && String(s.excess).trim() !== '';
+}
 
 /** Turn the raw string state into calc inputs plus the result. */
 function compute(mode, dir, s) {
@@ -117,13 +141,52 @@ export default function LabTab({ onRecord, restored }) {
   const [dmsoPct, setDmsoPct] = useState(restored?.dmsoPct != null ? String(restored.dmsoPct) : '10');
   const [peg300Pct, setPeg300Pct] = useState(restored?.peg300Pct != null ? String(restored.peg300Pct) : '40');
   const [tween80Pct, setTween80Pct] = useState(restored?.tween80Pct != null ? String(restored.tween80Pct) : '5');
-  const [out, setOut] = useState(null);
-  const [err, setErr] = useState(null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const didMountRef = useRef(false);
+  const lastSavedStampRef = useRef('');
 
-  const deps = [mode, dir, formula, massG, moles, volumeMl, colonies, dilutionFactor, platedVolume,
+  const effectiveDir = mode === 'moles' && dir !== 'mass' && dir !== 'moles'
+    ? 'mass'
+    : mode === 'nucleic' && dir !== 'conc' && dir !== 'copies'
+      ? 'conc'
+      : dir;
+
+  const labSpec = {
+    formula, massG, moles, volumeMl, colonies, dilutionFactor, platedVolumeMl: platedVolume,
+    naKind, lengthBp, concNgPerUl: concNg, copiesPerUl: copies, volumeUl,
+    components, reactions, excess,
+    doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, dmsoPct, peg300Pct, tween80Pct,
+  };
+
+  const deps = [mode, effectiveDir, formula, massG, moles, volumeMl, colonies, dilutionFactor, platedVolume,
     naKind, lengthBp, concNg, copies, volumeUl, components, reactions, excess,
     doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, dmsoPct, peg300Pct, tween80Pct];
-  useEffect(() => { setOut(null); setErr(null); }, deps);
+
+  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
+    if (!hasRequiredLabInputs(mode, effectiveDir, labSpec)) return null;
+    const { inputs, outputs } = compute(mode, effectiveDir, labSpec);
+    return { inputs, rawOutputs: outputs, outputs: { mode, ...outputs } };
+  }, deps);
+
+  const out = liveResult?.outputs ?? null;
+  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const sync = () => setAutoSave(loadAutoSave());
+    const onStorage = (e) => {
+      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
+    };
+    window.addEventListener('lab-calc:autosave-change', sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('lab-calc:autosave-change', sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => { setSubmittedErr(null); }, deps);
 
   // Switching between the two modes that own the direction selector must also
   // reset the direction itself, or the leftover value belongs to the mode that
@@ -134,20 +197,32 @@ export default function LabTab({ onRecord, restored }) {
     if (d) setDir(d);
   }, [mode]);
 
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!autoSave || !liveResult?.outputs) return;
+    const stamp = JSON.stringify(liveResult.inputs);
+    if (stamp === lastSavedStampRef.current) return;
+    lastSavedStampRef.current = stamp;
+    onRecord({
+      kind: 'lab',
+      inputs: liveResult.inputs,
+      outputs: liveResult.rawOutputs,
+      summary: recordSummary({ kind: 'lab', inputs: liveResult.inputs, outputs: liveResult.rawOutputs }, t),
+    });
+  }, [autoSave, liveResult, onRecord, t]);
+
   function run() {
     try {
-      const { inputs, outputs } = compute(mode, dir, {
-        formula, massG, moles, volumeMl, colonies, dilutionFactor, platedVolumeMl: platedVolume,
-        naKind, lengthBp, concNgPerUl: concNg, copiesPerUl: copies, volumeUl,
-        components, reactions, excess,
-        doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, dmsoPct, peg300Pct, tween80Pct,
-      });
-      setOut({ mode, ...outputs });
-      setErr(null);
+      const { inputs, outputs } = compute(mode, effectiveDir, labSpec);
+      triggerNow();
+      setSubmittedErr(null);
+      lastSavedStampRef.current = JSON.stringify(inputs);
       onRecord({ kind: 'lab', inputs, outputs, summary: recordSummary({ kind: 'lab', inputs, outputs }, t) });
     } catch (e) {
-      setErr(errorMessage(e, t));
-      setOut(null);
+      setSubmittedErr(errorMessage(e, t));
     }
   }
 
