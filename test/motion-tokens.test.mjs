@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 
 /*
  * Two duration scales, not one.
@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs';
  * exist, they are ordered, and the two scales do not overlap.
  */
 
-const css = readFileSync('src/ui/styles.css', 'utf8');
+const css = loadStylesCss();
 
 /*
  * The sheet with comments removed, for the structural scans below.

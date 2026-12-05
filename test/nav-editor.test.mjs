@@ -8,6 +8,7 @@ import NavEditor from '../src/ui/components/NavEditor.jsx';
 import { dragTarget, rowShift } from '../src/ui/use-drag-reorder.mjs';
 import { NAV_STORAGE_KEY, memoryStore } from '../src/ui/nav-order.mjs';
 import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 
 /*
  * The navigation editor, mounted.
@@ -254,7 +255,7 @@ describe('the navigation editor', () => {
  * unnecessary and harmful.
  */
 describe('the editor’s touch-action', () => {
-  const css = readFileSync('src/ui/styles.css', 'utf8');
+  const css = loadStylesCss();
 
   /** The declarations of a rule, comments stripped. */
   const rule = (selector) => {

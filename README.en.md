@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/icon-192.png" width="76" alt="Lab Calc Logo" />
   <h1>Lab Calc</h1>
-  <p><b>The offline-first laboratory workbench that never forgets a calculation.</b></p>
+  <p><b>The offline-first laboratory workbench that never forgets a calculation.</b> — 25 chem/bio modules · instrument-derived uncertainty · journal-grade SVGs · 4 offline targets</p>
   <p>
     <a href="https://acrot0.github.io/lab-calc/"><b>Use Online</b></a> ·
     <a href="#installation"><b>Download</b></a> ·
@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/github/v/release/acrot0/lab-calc?style=flat-square&color=0f766e" alt="Release" />
     <img src="https://img.shields.io/github/actions/workflow/status/acrot0/lab-calc/ci.yml?style=flat-square" alt="CI" />
-    <img src="https://img.shields.io/badge/tests-2893%20passing-0f766e?style=flat-square" alt="Tests" />
+    <img src="https://img.shields.io/badge/tests-2955%20passing-0f766e?style=flat-square" alt="Tests" />
     <img src="https://img.shields.io/github/license/acrot0/lab-calc?style=flat-square" alt="MIT" />
     <img src="https://img.shields.io/badge/offline--first-PWA%20%7C%20Tauri%20%7C%20Android-334155?style=flat-square" alt="Platforms" />
   </p>
@@ -41,17 +41,17 @@
 
 ## Core Innovations
 
-1. **Calculation-as-Record (ALCOA+ aligned)**: Zero-backend local persistence with automatic timestamps, immutable input/output snapshots, `deletedAt` tombstone trash and undo bar, `#tag` note filtering, batch recipe scaling, and bilingual-derived exports to Excel, CSV, Markdown, PDF, and JSON.
-2. **Instrument-Driven ISO/Eurachem Uncertainty**: Instead of asking users to guess `± uᵢ`, select your flask grade (A/B), pipette, and balance; Lab Calc derives combined standard uncertainty via rectangular distributions (**ISO 1042 / ISO 648 / ASTM E288 / ASTM E969 / Eurachem QUAM:2012 §8.1.4**) and visualizes each source's variance share.
-3. **Exact Solvers & Universal Journal SVG Export**: Full protonation-state charge balance for titration curves; `pX = −log₁₀[X]` log-space Newton–Raphson for coupled solubility/complexation equilibria; Levenberg–Marquardt nonlinear fitting for enzyme kinetics and **4PL ELISA / dose-response curves (`EC50/IC50` with `1/y`/`1/y²` weighting & FDA/EMA ±15% `%RE` back-calc)**; plus **USP <621> / Ph. Eur. 2.2.46 HPLC method transfer** with gradient comparison SVG, **SantaLucia (1998) + Owczarzy (2004) primer Tm**, **Gibson / NEBuilder HiFi multi-fragment DNA assembly** (with circular plasmid SVG), **ExPASy ProtParam + Pace 1995 A280 protein parameters & Kyte–Doolittle hydropathy plot**, **Pfaffl (2001) / Livak qPCR relative expression (with MIQE efficiency validation)**, and an **organic synthesis stoichiometry & equivalents table**. Scientific plots include crosshair overlays and `DiagramToolbar` exporting standalone **Nature (89/183 mm)**, **ACS (84/178 mm)**, **RSC (83 mm)**, and **Cell (85 mm)** SVGs (with white-paper export mode).
-4. **`⌘K` Instant Calc, 96-Well Plate & Gel Bench, Custom Pipette Rack & Anti-Misread Typography**: Press `⌘K / Ctrl+K` to evaluate `NaCl 0.15M 500mL`, `MW H2SO4`, or `250 uL to mL` inline or jump straight to sub-modes (`4PL`, `Gibson`, `SDS-PAGE`, etc.); debounced live calculation across 12 interactive tabs; **96-well serial dilution Plate Map Designer** with overage budgeting and UTF-8 CSV export; **hydrate ↔ anhydrous salt mass converter** inside Weigh out; **Laemmli SDS-PAGE gel casting** with kDa separation ruler SVG and fullscreen Wake Lock **Bench Mode** checklists for gels and PCR Master Mix; customizable ISO 8655-2 pipette rack (`P2`–`P5000`, including `P100`/`P5000`); Geist tabular numerals, left-to-right digit-mask reveal, and mandatory `fmtSci` for unbounded quantities so trace masses never render as `0`.
-5. **118-Element Periodic Table & Molecular 2D View**: Interactive **0–6000 K** state temperature slider, up to 4-element radar comparison, logarithmic heatmaps, arrow-key grid navigation, and theme-aware 2D SMILES structure rendering.
-6. **Zero-Account 4-Platform Offline Workbench & GLP Bench Loop**: **11 built-in themes** (Lab Paper light & Dark defaults, plus Catppuccin, Rosé Pine, Gruvbox, Solarized), bilingual 中文/English UI, 2×2 bench cockpit overview, reagent shelf expiry alerts, **70 × 38 mm printable thermal bottle labels** (`Weigh`/`Dilute`/`Buffer`), **GLP reagent-lot audit trails** in printed reports, Web Audio timers, and SVG share cards.
+1. **Calculation-as-Record (ALCOA+ Tamper-Evident Audit Seal)**: Zero-backend local persistence with automatic timestamps, immutable snapshots, `deletedAt` tombstone trash and undo bar, `#tag` note filtering, batch recipe scaling, **RFC 8785 (JCS) canonicalization + FIPS 180-4 SHA-256 tamper-evident sealing** (Web Crypto + pure-JS offline fallback) on JSON backups and printed GLP audit reports, and bilingual-derived exports to Excel, CSV, Markdown, PDF, and JSON.
+2. **Reactive Protocol Chain DAG & Bidirectional Calculator Bridge**: New **Workflow** tab and `CAPABILITY_REGISTRY` chaining weighing, dilution, buffer, serial dilution, 96-well plate, SDS-PAGE gel, and Gibson assembly steps in an upstream-to-downstream DAG with extensive-only batch scaling and merged **Bench Mode** checklists; `CalculatorDrawer` upgrades to a bidirectional `field-bridge.mjs` linking live result chips into the calculator and filling values back to any registered field.
+3. **Instrument-Driven ISO/Eurachem Uncertainty**: Select your flask grade (A/B), pipette, and balance; Lab Calc derives combined standard uncertainty via rectangular distributions (**ISO 1042 / ISO 648 / ASTM E288 / ASTM E969 / Eurachem QUAM:2012 §8.1.4**) and visualizes each source's variance share.
+4. **Exact Solvers, Confidence Bands, Enzyme Inhibition $K_i$ & Journal SVG Export**: Full protonation-state charge balance for titration curves; `pX = −log₁₀[X]` log-space Newton–Raphson speciation; **4PL Delta-Method 95% confidence bands & asymmetric $\text{EC}_{50}/\text{IC}_{50}$ 95% CIs** (Bates & Watts 1988); **Copeland 4-model enzyme inhibition global kinetics ($K_i$) with $\text{AIC}_c$ model selection and Cheng–Prusoff / Cer et al. (2009) conversion**; plus **USP <621> HPLC method transfer**, **SantaLucia (1998) + Owczarzy (2004) primer Tm**, **Gibson / NEBuilder HiFi assembly**, **ExPASy ProtParam + Pace 1995 A280 protein parameters**, **Pfaffl (2001) / Livak qPCR relative expression**, and **organic synthesis equivalents**. Crosshair plots & `DiagramToolbar` export **Nature / ACS / RSC / Cell** SVGs.
+5. **`⌘K` Instant Calc, 96-Well Plate & Gel Bench, Custom Pipette Rack & Anti-Misread Typography**: Press `⌘K / Ctrl+K` to evaluate `NaCl 0.15M 500mL`, `MW H2SO4`, or `250 uL to mL` inline or jump straight to sub-modes (`Workflow`, `Ki`, `4PL`, `Gibson`, `SDS-PAGE`); debounced live calc across 12 tabs; **96-well Plate Map Designer**; **hydrate ↔ anhydrous converter**; **Laemmli SDS-PAGE gel casting** with Wake Lock **Bench Mode**; customizable ISO 8655-2 pipette rack (`P2`–`P5000`); Geist tabular numerals and mandatory `fmtSci` formatting.
+6. **118-Element Periodic Table, 4-Platform Offline Workbench & Modular Code-Splitting**: **0–6000 K** physical-state slider, 4-element radar compare, 2D SMILES viewer, **11 themes**, async on-demand locale (`LocaleContext`) and modal code-splitting with modular `BioTab` sub-sections, 2×2 bench cockpit, **70 × 38 mm thermal bottle labels**, and property-based scientific invariant verification.
 
-## 24 Modules Overview
+## 25 Modules Overview
 
 <details>
-<summary>Expand all 24 tabs across 5 bench groups</summary>
+<summary>Expand all 25 tabs across 5 bench groups</summary>
 
 | Tab | What it works out | Group |
 |---|---|---|
@@ -74,8 +74,9 @@
 | **Elements** | 118 elements, 0–6000 K state slider, radar compare, log heatmaps & 2D SMILES viewer | Physical & Elements |
 | **Units** | Mass, volume, concentration, and temperature conversions (refuses cross-dimension units) | Physical & Elements |
 | **Biology** | 14 sub-calcs: nucleic acids, 260/280, oligo, primer NN Tm, Gibson/NEBuilder assembly, protein A280, qPCR Pfaffl/Livak, seeding, doubling, RPM↔RCF, ligation, hemocytometer, kinetics | Bio & Kinetics |
-| **Enzyme kinetics** | Nonlinear Michaelis–Menten regression (kcat, kcat/Km) & batch initial rates (dA/dt) | Bio & Kinetics |
+| **Enzyme kinetics** | Nonlinear Michaelis–Menten (kcat/Km), Copeland 4-model enzyme inhibition global fit (Ki/AICc), Cheng–Prusoff & batch rates | Bio & Kinetics |
 | **Overview** | 2×2 bench cockpit: recent replays, expiring reagent alerts, ring timers & ledger stats | Bench Tools |
+| **Workflow** | Multi-step protocol chain DAG engine: upstream-to-downstream piping, batch scaling & merged Bench Mode across 7 prep/bio modules | Bench Tools |
 | **Bench math** | Mole↔mass↔volume, CFU/mL, copy number, Master Mix & Laemmli SDS-PAGE gel casting (with Bench Mode) | Bench Tools |
 | **Reagent shelf** | Container records (lot, location, opened-on, expiry) with expiring bottles sorted first | Bench Tools |
 | **Timers** | Parallel bench countdowns (`90s` / `2h`), Web Audio chime & title-bar alerts | Bench Tools |
@@ -121,13 +122,13 @@ SHA-1    B8:2E:6B:A6:7F:FB:8D:34:31:37:FE:50:C3:AD:26:F3:69:C0:DB:D1
 npm install
 npm run dev      # start local dev server
 npm run build    # build static bundle to dist/
-npm test         # 2893 tests across 143 test files
+npm test         # 2955 tests across 146 test files
 npm run verify   # import graph + dead exports + icons + licences + authorship + design audit + doc numbers + smoke
 ```
 
 | Metric | Status |
 |---|---|
-| **Suite & Architecture** | 2893 tests passing / 143 test files · pure `src/calc/` layer with zero DOM/i18n side effects |
+| **Suite & Architecture** | 2955 tests passing / 146 test files · pure `src/calc/` layer with zero DOM/i18n side effects |
 | **Platforms & Exports** | Web (PWA) · Windows (Tauri / Electron) · Android · Excel / CSV / Markdown / PDF / JSON / Journal SVG |
 | **Typography & Icons** | [Geist](https://vercel.com/font) & [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL-1.1) · [Phosphor Icons](https://phosphoricons.com) (MIT) |
 

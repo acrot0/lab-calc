@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 import { applyMaterial, prefersSolid } from '../src/ui/material.mjs';
 
 /*
@@ -27,7 +27,7 @@ import { applyMaterial, prefersSolid } from '../src/ui/material.mjs';
  * surface that blurs without needing to is the most costly kind of drift.
  */
 
-const css = readFileSync('src/ui/styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = loadStylesCss().replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** Selectors carrying a backdrop-filter outside any @supports block. */
 function unconditionalBlurs() {

@@ -17,6 +17,7 @@
 import { molarMass } from './solution.mjs';
 import { fail, requirePositive, requireNonNegative, requireFinite } from './errors.mjs';
 import { linearFit } from './stats.mjs';
+import { tQuantile } from './distributions.mjs';
 
 /**
  * Molarity of a concentrated reagent from its weight percentage and density.
@@ -373,9 +374,34 @@ function computeFourPLSse(logXs, ys, weights, params) {
   return sse;
 }
 
+function evalFourPLWithGrad(logX, bottom, top, logEc50, hillSlope) {
+  const span = top - bottom;
+  const dLog = logEc50 - logX;
+  const u = clamp(dLog * hillSlope, -30, 30);
+  const E = Math.pow(10, u);
+  const invD = 1 / (1 + E);
+  const y = bottom + span * invD;
+  const common = -span * LN10 * E * invD * invD;
+  return {
+    y,
+    grad: [E * invD, invD, common * hillSlope, common * dLog],
+  };
+}
+
+function quadForm4(vec, mat) {
+  let total = 0;
+  for (let a = 0; a < 4; a += 1) {
+    let rowSum = 0;
+    for (let b = 0; b < 4; b += 1) {
+      rowSum += mat[a][b] * vec[b];
+    }
+    total += vec[a] * rowSum;
+  }
+  return total;
+}
+
 function computeFourPLNormalEqs(logXs, ys, weights, params) {
   const [bottom, top, logEc50, hillSlope] = params;
-  const span = top - bottom;
   const H = [
     [0, 0, 0, 0],
     [0, 0, 0, 0],
@@ -386,17 +412,11 @@ function computeFourPLNormalEqs(logXs, ys, weights, params) {
   let sse = 0;
 
   for (let i = 0; i < logXs.length; i += 1) {
-    const dLog = logEc50 - logXs[i];
-    const u = clamp(dLog * hillSlope, -30, 30);
-    const E = Math.pow(10, u);
-    const invD = 1 / (1 + E);
-    const yHat = bottom + span * invD;
+    const { y: yHat, grad: J } = evalFourPLWithGrad(logXs[i], bottom, top, logEc50, hillSlope);
     const r = ys[i] - yHat;
     const w = weights[i];
     sse += w * r * r;
 
-    const common = -span * LN10 * E * invD * invD;
-    const J = [E * invD, invD, common * hillSlope, common * dLog];
     for (let a = 0; a < 4; a += 1) {
       const wJa = w * J[a];
       g[a] += wJa * r;
@@ -717,21 +737,51 @@ export function fitFourPL(points, options = {}) {
   const rmse = Math.sqrt(unweightedSsRes / Math.max(1, n - 4));
 
   let se = { bottom: null, top: null, logEc50: null, hillSlope: null };
+  let cov = null;
+  let ci95 = null;
+  let tCrit = null;
   if (n > 4) {
     const { H } = computeFourPLNormalEqs(logXs, ys, weights, [bottom, top, logEc50, hillSlope]);
     const invH = invertMatrix4(H);
-    if (invH) {
-      const s2 = weightedSsRes / (n - 4);
-      const v0 = s2 * invH[0][0];
-      const v1 = s2 * invH[1][1];
-      const v2 = s2 * invH[2][2];
-      const v3 = s2 * invH[3][3];
-      se = {
-        bottom: v0 >= 0 && Number.isFinite(v0) ? Math.sqrt(v0) : null,
-        top: v1 >= 0 && Number.isFinite(v1) ? Math.sqrt(v1) : null,
-        logEc50: v2 >= 0 && Number.isFinite(v2) ? Math.sqrt(v2) : null,
-        hillSlope: v3 >= 0 && Number.isFinite(v3) ? Math.sqrt(v3) : null,
-      };
+    const df = n - 4;
+    const s2 = weightedSsRes / df;
+    if (invH && Number.isFinite(s2) && s2 >= 0) {
+      const candCov = invH.map((row) => row.map((val) => s2 * val));
+      if (candCov.every((row) => row.every(Number.isFinite))) {
+        cov = candCov;
+        tCrit = tQuantile(0.975, df);
+        const seFromVar = (v) => (v >= 0 && Number.isFinite(v) ? Math.sqrt(v) : null);
+        se = {
+          bottom: seFromVar(cov[0][0]),
+          top: seFromVar(cov[1][1]),
+          logEc50: seFromVar(cov[2][2]),
+          hillSlope: seFromVar(cov[3][3]),
+        };
+        const ciBand = (val, seVal) => {
+          if (seVal == null) return null;
+          const lo = val - tCrit * seVal;
+          const hi = val + tCrit * seVal;
+          return Number.isFinite(lo) && Number.isFinite(hi) ? [lo, hi] : null;
+        };
+        const logEc50Ci = ciBand(logEc50, se.logEc50);
+        let ec50Ci = null;
+        if (logEc50Ci) {
+          const lo = Math.pow(10, logEc50Ci[0]);
+          const hi = Math.pow(10, logEc50Ci[1]);
+          if (Number.isFinite(lo) && Number.isFinite(hi)) {
+            ec50Ci = [lo, hi];
+          }
+        }
+        ci95 = {
+          bottom: ciBand(bottom, se.bottom),
+          top: ciBand(top, se.top),
+          logEc50: logEc50Ci,
+          ec50: ec50Ci,
+          hillSlope: ciBand(hillSlope, se.hillSlope),
+          df,
+          tCrit,
+        };
+      }
     }
   }
 
@@ -741,9 +791,22 @@ export function fitFourPL(points, options = {}) {
   const curvePoints = new Array(curveCount);
   for (let i = 0; i < curveCount; i += 1) {
     const logX = logStart + (i / (curveCount - 1)) * (logEnd - logStart);
+    const { y, grad } = evalFourPLWithGrad(logX, bottom, top, logEc50, hillSlope);
+    let yLo = null;
+    let yHi = null;
+    if (cov) {
+      const varY = quadForm4(grad, cov);
+      const halfWidth = (varY >= 0 && Number.isFinite(varY)) ? tCrit * Math.sqrt(varY) : null;
+      if (halfWidth != null && Number.isFinite(halfWidth)) {
+        yLo = y - halfWidth;
+        yHi = y + halfWidth;
+      }
+    }
     curvePoints[i] = {
       x: Math.pow(10, logX),
-      y: evalFourPL(logX, bottom, top, logEc50, hillSlope),
+      y,
+      yLo,
+      yHi,
     };
   }
 
@@ -765,6 +828,7 @@ export function fitFourPL(points, options = {}) {
     yMin,
     yMax,
     se,
+    ci95,
     residuals,
     backCalc,
     curvePoints,

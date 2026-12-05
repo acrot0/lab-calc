@@ -34,10 +34,51 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const css = fs.readFileSync(path.join(ROOT, 'src/ui/styles.css'), 'utf8');
+const entryCssPath = path.join(ROOT, 'src/ui/styles.css');
+
+/**
+ * Recursively expands local `@import` directives relative to each file's
+ * directory, stripping comments first so commented-out imports are ignored
+ * and guarding against import cycles.
+ */
+function loadCssTree(entryPath) {
+  const scannedFiles = new Set();
+  let totalLines = 0;
+
+  function resolveFile(filePath, stack) {
+    const absPath = path.resolve(filePath);
+    if (stack.has(absPath)) {
+      throw new Error(`Circular CSS @import detected: ${[...stack, absPath].join(' -> ')}`);
+    }
+    stack.add(absPath);
+
+    const raw = fs.readFileSync(absPath, 'utf8');
+    if (!scannedFiles.has(absPath)) {
+      scannedFiles.add(absPath);
+      totalLines += raw.split(/\r?\n/).length;
+    }
+
+    // Strip comments before matching @import so prose/examples aren't expanded.
+    const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+    const dir = path.dirname(absPath);
+    const importRe = /@import\s+(?:url\(\s*)?(?:"([^"]+)"|'([^']+)'|([^)\s;]+))\s*\)?[^;]*;/g;
+
+    const expanded = stripped.replace(importRe, (full, q1, q2, bare) => {
+      const target = (q1 ?? q2 ?? bare ?? '').trim();
+      if (!target || /^(?:https?:)?\/\/|^data:/i.test(target)) return full;
+      return resolveFile(path.resolve(dir, target), stack);
+    });
+
+    stack.delete(absPath);
+    return expanded;
+  }
+
+  const sheet = resolveFile(entryPath, new Set());
+  return { sheet, scannedFiles, totalLines };
+}
 
 /** Comments stripped, so prose about a rule cannot be mistaken for the rule. */
-const sheet = css.replace(/\/\*[\s\S]*?\*\//g, '');
+const { sheet, scannedFiles, totalLines } = loadCssTree(entryCssPath);
 
 const problems = [];
 const notes = [];
@@ -204,7 +245,7 @@ for (const { sel, body } of rules()) {
 // ---------------------------------------------------------------------------
 
 if (problems.length === 0) {
-  console.log(`  ok    设计审计：${notes.length} 条提示，0 处违规`);
+  console.log(`  ok    设计审计：${notes.length} 条提示，0 处违规（${scannedFiles.size} 个文件，${totalLines} 行）`);
 } else {
   for (const p of problems) {
     console.error(`  ✗ gate ${p.gate}  ${p.where}`);

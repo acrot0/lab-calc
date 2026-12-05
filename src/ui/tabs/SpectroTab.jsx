@@ -215,6 +215,7 @@ function formatLogDecade(k) {
 function FourPlCurvePlot({ points, fit, pred, readingVal, theme = 'dark', t }) {
   const svgRef = useRef(null);
   const [hoverLogX, setHoverLogX] = useState(null);
+  const [showCiBand, setShowCiBand] = useState(true);
   const c = useMemo(() => chartColors(theme), [theme]);
 
   useEffect(() => {
@@ -234,8 +235,24 @@ function FourPlCurvePlot({ points, fit, pred, readingVal, theme = 'dark', t }) {
   const logSpan = Math.max(logXMax - logXMin, 1e-6);
 
   const hasValidPred = pred && !pred.outOfAsymptote && Number.isFinite(pred.logValue) && Number.isFinite(readingVal);
-  const yMinRaw = Math.min(fit.bottom, fit.yMin, hasValidPred ? readingVal : Infinity);
-  const yMaxRaw = Math.max(fit.top, fit.yMax, hasValidPred ? readingVal : -Infinity);
+  const baseMinRaw = Math.min(fit.bottom, fit.yMin, hasValidPred ? readingVal : Infinity);
+  const baseMaxRaw = Math.max(fit.top, fit.yMax, hasValidPred ? readingVal : -Infinity);
+  const baseSpan = Math.max(baseMaxRaw - baseMinRaw, 1e-9);
+
+  const ciBandPts = fit.curvePoints.filter(
+    (pt) => Number.isFinite(pt.x) && pt.x > 0 && Number.isFinite(pt.yLo) && Number.isFinite(pt.yHi),
+  );
+  const hasCiBand = ciBandPts.length >= 2;
+
+  let yMinRaw = baseMinRaw;
+  let yMaxRaw = baseMaxRaw;
+  if (hasCiBand && showCiBand) {
+    const bandMin = Math.min(...ciBandPts.map((pt) => pt.yLo));
+    const bandMax = Math.max(...ciBandPts.map((pt) => pt.yHi));
+    const maxExpand = baseSpan * 0.25;
+    yMinRaw = Math.min(baseMinRaw, Math.max(bandMin, baseMinRaw - maxExpand));
+    yMaxRaw = Math.max(baseMaxRaw, Math.min(bandMax, baseMaxRaw + maxExpand));
+  }
   const ySpanRaw = Math.max(yMaxRaw - yMinRaw, 1e-9);
   const yAxisMin = yMinRaw - ySpanRaw * 0.08;
   const yAxisMax = yMaxRaw + ySpanRaw * 0.08;
@@ -243,6 +260,7 @@ function FourPlCurvePlot({ points, fit, pred, readingVal, theme = 'dark', t }) {
 
   const xOfLog = (lx) => pad.l + ((lx - logXMin) / logSpan) * plotW;
   const yOf = (y) => pad.t + plotH - ((y - yAxisMin) / ySpan) * plotH;
+  const clampY = (y) => Math.max(yAxisMin, Math.min(yAxisMax, y));
 
   // Decade ticks along the semi-log X axis, thinned automatically for wide spans.
   const kStart = Math.ceil(logXMin);
@@ -274,8 +292,24 @@ function FourPlCurvePlot({ points, fit, pred, readingVal, theme = 'dark', t }) {
     .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${xOfLog(Math.log10(pt.x)).toFixed(2)} ${yOf(pt.y).toFixed(2)}`)
     .join(' ');
 
+  let ciBandD = '';
+  if (hasCiBand && showCiBand) {
+    const upper = ciBandPts
+      .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${xOfLog(Math.log10(pt.x)).toFixed(2)} ${yOf(clampY(pt.yHi)).toFixed(2)}`)
+      .join(' ');
+    const lower = [...ciBandPts]
+      .reverse()
+      .map((pt) => `L ${xOfLog(Math.log10(pt.x)).toFixed(2)} ${yOf(clampY(pt.yLo)).toFixed(2)}`)
+      .join(' ');
+    ciBandD = `${upper} ${lower} Z`;
+  }
+
   const isDecreasing = fit.direction === 'decreasing';
   const halfLabel = isDecreasing ? t('spectro.fourPlIc50') : t('spectro.fourPlEc50');
+  const ciLegendText = t('spectro.fourPlCiBand');
+  const ciLegendW = Math.max(82, ciLegendText.length * 6.0 + 26);
+  const ciLegendX = isDecreasing ? pad.l + 8 : pad.l + plotW - ciLegendW - 8;
+  const ciLegendY = pad.t + plotH - 24;
   const ecX = xOfLog(fit.logEc50);
   const yMid = (fit.bottom + fit.top) / 2;
   const ecY = yOf(yMid);
@@ -429,6 +463,20 @@ function FourPlCurvePlot({ points, fit, pred, readingVal, theme = 'dark', t }) {
           </text>
         </g>
 
+        {/* Delta-method 95% confidence band beneath the fitted curve */}
+        {ciBandD && (
+          <path
+            className="fourpl-ci-band"
+            d={ciBandD}
+            fill={c.curve}
+            fillOpacity="0.16"
+            stroke={c.curve}
+            strokeWidth="0.9"
+            strokeDasharray="3 3"
+            strokeOpacity="0.4"
+          />
+        )}
+
         {/* Fitted 4PL sigmoidal curve */}
         <path
           d={curveD}
@@ -558,6 +606,39 @@ function FourPlCurvePlot({ points, fit, pred, readingVal, theme = 'dark', t }) {
           </g>
         )}
 
+        {/* 95% CI band legend item */}
+        {ciBandD && (
+          <g className="diagram-key" transform={`translate(${ciLegendX}, ${ciLegendY})`}>
+            <rect
+              x="0"
+              y="0"
+              width={ciLegendW}
+              height="18"
+              rx="4"
+              fill="var(--surface-2)"
+              fillOpacity="0.88"
+              stroke="var(--border)"
+              strokeWidth="0.8"
+            />
+            <rect
+              x="6"
+              y="4"
+              width="12"
+              height="10"
+              rx="2"
+              fill={c.curve}
+              fillOpacity="0.16"
+              stroke={c.curve}
+              strokeWidth="0.9"
+              strokeDasharray="2 2"
+              strokeOpacity="0.4"
+            />
+            <text x="23" y="12" fontSize="9" fill="var(--text-dim)">
+              {ciLegendText}
+            </text>
+          </g>
+        )}
+
         {/* Interactive hover crosshair & live coordinate HUD */}
         {hoverInfo && (
           <g data-export-ignore="true" pointerEvents="none">
@@ -620,6 +701,21 @@ function FourPlCurvePlot({ points, fit, pred, readingVal, theme = 'dark', t }) {
         filenameBase="fourpl-dose-response"
         title={t('spectro.fourPlChartTitle')}
         theme={theme}
+        extraActions={hasCiBand ? (
+          <button
+            type="button"
+            className={`chip${showCiBand ? ' is-active' : ''}`}
+            aria-pressed={showCiBand}
+            onClick={() => setShowCiBand((v) => !v)}
+            style={showCiBand ? {
+              background: 'var(--accent-soft)',
+              borderColor: 'var(--accent-line)',
+              color: 'var(--accent)',
+            } : undefined}
+          >
+            {ciLegendText}
+          </button>
+        ) : null}
       />
     </figure>
   );
@@ -895,6 +991,20 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
           }),
         },
       ];
+      if (fit.ci95?.ec50) {
+        steps.push({
+          term: t('spectro.fourPlWorkedCi95'),
+          value: t('spectro.fourPlWorkedCi95Val', {
+            label: halfLabel,
+            lo: fmtSci(fit.ci95.ec50[0], 4),
+            hi: fmtSci(fit.ci95.ec50[1], 4),
+            logLo: fit.ci95.logEc50 ? fmt(fit.ci95.logEc50[0], 3) : '—',
+            logHi: fit.ci95.logEc50 ? fmt(fit.ci95.logEc50[1], 3) : '—',
+            df: fit.ci95.df ?? Math.max(fit.n - 4, 1),
+            tCrit: fit.ci95.tCrit != null ? fmt(fit.ci95.tCrit, 3) : '—',
+          }),
+        });
+      }
       if (shown.pred) {
         steps.push({
           term: t('spectro.fourPlWorkedSample'),
@@ -1199,12 +1309,20 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
               unit={halfLabel}
               note={t('spectro.fourPlNote', { n: fit.n, weight: weightText })}
               rows={[
+                ...(fit.ci95?.ec50 ? [[
+                  t('spectro.fourPlEc50Ci95', { label: halfLabel }),
+                  `${fmtSci(fit.ci95.ec50[0], 4)} – ${fmtSci(fit.ci95.ec50[1], 4)}`,
+                ]] : []),
                 [
                   logLabel,
                   fit.se?.logEc50 != null
                     ? `${fmt(fit.logEc50, 3)} ± ${fmt(fit.se.logEc50, 3)}`
                     : fmt(fit.logEc50, 3),
                 ],
+                ...(fit.ci95?.logEc50 ? [[
+                  t('spectro.fourPlLogEc50Ci95', { label: logLabel }),
+                  `${fmt(fit.ci95.logEc50[0], 3)} – ${fmt(fit.ci95.logEc50[1], 3)}`,
+                ]] : []),
                 [
                   t('spectro.fourPlHillSlope'),
                   fit.se?.hillSlope != null

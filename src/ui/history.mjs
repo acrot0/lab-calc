@@ -396,6 +396,7 @@ export const KIND_TO_TAB = {
   analytical: 'analytical',
   physical: 'physical',
   kinetics: 'kinetics',
+  workflow: 'workflow',
 };
 
 /**

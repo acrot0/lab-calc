@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 
 /*
  * The display face, pinned to what it can actually render.
@@ -21,7 +22,7 @@ import { readFileSync } from 'node:fs';
  * rather than for a list copied here.
  */
 
-const css = readFileSync('src/ui/styles.css', 'utf8');
+const css = loadStylesCss();
 const mainJsx = readFileSync('src/ui/main.jsx', 'utf8');
 
 /** Every declaration of the display font, with the rule it sits in. */

@@ -9,7 +9,6 @@ import { recordSummary } from './summaries.mjs';
 import {
   loadGroups, saveGroups, createGroup, renameGroup, removeGroup, setGroupNote, assignGroup,
 } from './groups.mjs';
-import { mergeEntries, downloadBundle } from './export.mjs';
 import { SAVE_FAILED } from './save-file.mjs';
 import { PERSIST_UNKNOWN, requestPersistence, shouldRequest } from './durability.mjs';
 import { hasAcknowledged, acknowledge } from './disclaimer.mjs';
@@ -21,14 +20,10 @@ import { tabDirection } from './tab-motion.mjs';
 import { scenarioFor } from './scenarios.mjs';
 import SettingsMenu from './components/SettingsMenu.jsx';
 import HistoryPanel from './components/HistoryPanel.jsx';
-import NoticeModal from './components/NoticeModal.jsx';
 import NavRail from './components/NavRail.jsx';
 import MobileNav from './components/MobileNav.jsx';
-import NavEditor from './components/NavEditor.jsx';
 import { NavOrderProvider } from './NavOrderContext.jsx';
 import BrandMark from './components/BrandMark.jsx';
-import CalculatorDrawer from './components/CalculatorDrawer.jsx';
-import QuickJump from './components/QuickJump.jsx';
 import { loadInventory, saveInventory, loadTimers, saveTimers, mergeById } from './storage-backup.mjs';
 import InstallPrompt from './components/InstallPrompt.jsx';
 import { installBackNav } from './back-nav.mjs';
@@ -74,6 +69,12 @@ const UncertaintyTab = lazy(() => import('./tabs/UncertaintyTab.jsx'));
 const InventoryTab = lazy(() => import('./tabs/InventoryTab.jsx'));
 const TimersTab = lazy(() => import('./tabs/TimersTab.jsx'));
 const DashboardTab = lazy(() => import('./tabs/DashboardTab.jsx'));
+const WorkflowTab = lazy(() => import('./tabs/WorkflowTab.jsx'));
+
+const NoticeModal = lazy(() => import('./components/NoticeModal.jsx'));
+const NavEditor = lazy(() => import('./components/NavEditor.jsx'));
+const CalculatorDrawer = lazy(() => import('./components/CalculatorDrawer.jsx'));
+const QuickJump = lazy(() => import('./components/QuickJump.jsx'));
 
 /**
  * What shows while a tab's chunk is in flight.
@@ -104,6 +105,7 @@ function CardSkeleton({ label }) {
  */
 const TABS = [
   { id: 'dashboard', icon: Icons.dashboard, Component: DashboardTab },
+  { id: 'workflow', icon: Icons.branch, Component: WorkflowTab },
   { id: 'weigh', icon: Icons.weigh, Component: WeighTab },
   { id: 'dilute', icon: Icons.dilute, Component: DiluteTab },
   { id: 'buffer', icon: Icons.buffer, Component: BufferTab },
@@ -176,6 +178,10 @@ export default function App() {
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [ackd, setAckd] = useState(true);
   const [calcOpen, setCalcOpen] = useState(false);
+  const [calcMounted, setCalcMounted] = useState(false);
+  useEffect(() => {
+    if (calcOpen) setCalcMounted(true);
+  }, [calcOpen]);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   // Lifted out of `SettingsMenu` so the `?` shortcut can open it. The menu owns
   // its own outside-click and Escape handling; it just no longer owns whether
@@ -580,7 +586,8 @@ export default function App() {
   // Import merges rather than replaces: a backup is usually one machine's
   // history being added to another's, and overwriting would destroy work the
   // user never agreed to lose.
-  const importEntries = useCallback((incoming) => {
+  const importEntries = useCallback(async (incoming) => {
+    const { mergeEntries } = await import('./export.mjs');
     setEntries((prev) => mergeEntries(prev, incoming, MAX_ENTRIES));
   }, []);
 
@@ -755,6 +762,7 @@ export default function App() {
                * just learned their writes are failing with a button that
                * appears to do nothing, which is the same silence one layer up.
                */
+              const { downloadBundle } = await import('./export.mjs');
               const result = await downloadBundle(entries);
               setExportFailed(result === SAVE_FAILED);
             }}
@@ -840,28 +848,42 @@ export default function App() {
         <span>{t('app.footerVersion')}</span>
       </footer>
 
-      <NoticeModal
-        open={noticeOpen}
-        mustAcknowledge={!ackd}
-        onAcknowledge={acceptNotice}
-        onClose={() => setNoticeOpen(false)}
-      />
+      {noticeOpen && (
+        <Suspense fallback={null}>
+          <NoticeModal
+            open={noticeOpen}
+            mustAcknowledge={!ackd}
+            onAcknowledge={acceptNotice}
+            onClose={() => setNoticeOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <CalculatorDrawer open={calcOpen} onClose={() => setCalcOpen(false)} store={store} />
+      {(calcOpen || calcMounted) && (
+        <Suspense fallback={null}>
+          <CalculatorDrawer open={calcOpen} onClose={() => setCalcOpen(false)} store={store} />
+        </Suspense>
+      )}
 
-      <QuickJump
-        open={quickJumpOpen}
-        onClose={() => setQuickJumpOpen(false)}
-        tabs={TABS}
-        current={tab}
-        entries={visible}
-        onGoTo={goTo}
-        onReplay={replay}
-        onPrefill={prefill}
-      />
+      {quickJumpOpen && (
+        <Suspense fallback={null}>
+          <QuickJump
+            open={quickJumpOpen}
+            onClose={() => setQuickJumpOpen(false)}
+            tabs={TABS}
+            current={tab}
+            entries={visible}
+            onGoTo={goTo}
+            onReplay={replay}
+            onPrefill={prefill}
+          />
+        </Suspense>
+      )}
 
       {navEditorOpen && (
-        <NavEditor tabs={TABS} onClose={() => setNavEditorOpen(false)} />
+        <Suspense fallback={null}>
+          <NavEditor tabs={TABS} onClose={() => setNavEditorOpen(false)} />
+        </Suspense>
       )}
     </div>
     </NavOrderProvider>

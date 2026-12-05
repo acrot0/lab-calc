@@ -10,7 +10,7 @@ export const NAV_GROUPS = [
   { id: 'analysis', varName: '--grp-analysis', tabs: ['ph', 'curve', 'spectro', 'analytical', 'uncertainty', 'stats'] },
   { id: 'phys', varName: '--grp-phys', tabs: ['reaction', 'electro', 'colligative', 'physical', 'elements', 'convert'] },
   { id: 'bio', varName: '--grp-bio', tabs: ['bio', 'kinetics'] },
-  { id: 'bench', varName: '--grp-bench', tabs: ['dashboard', 'lab', 'inventory', 'timers'] },
+  { id: 'bench', varName: '--grp-bench', tabs: ['dashboard', 'workflow', 'lab', 'inventory', 'timers'] },
 ];
 
 const TAB_TO_GROUP = new Map();

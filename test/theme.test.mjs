@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 import {
   THEMES,
   CONCRETE_THEMES,
@@ -172,7 +172,7 @@ describe('reduced motion', () => {
    * motion. These assertions hold the stylesheet to the standard: the default
    * is collapsed, but the status-change animations survive as fades.
    */
-  const css = readFileSync('src/ui/styles.css', 'utf8');
+  const css = loadStylesCss();
 
   it('should collapse the default animation duration', () => {
     expect(css).toMatch(/prefers-reduced-motion[\s\S]*?animation-duration:\s*0\.01ms/);
@@ -220,7 +220,7 @@ describe('reduced motion', () => {
  * rule sees the pattern rather than rediscovering it from a bug report.
  */
 describe('card layout exceptions', () => {
-  const css = readFileSync('src/ui/styles.css', 'utf8');
+  const css = loadStylesCss();
 
   it('should exempt the elements card from the main-column cap', () => {
     const rule = css.match(/@container card[^{]*\{[^}]*max-width:\s*560px[^}]*\}/);

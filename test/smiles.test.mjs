@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 import { parseSmiles } from '../src/ui/smiles.mjs';
 
 /*
@@ -76,7 +77,7 @@ describe('parseSmiles', () => {
 });
 
 describe('atom label theming', () => {
-  const css = readFileSync('src/ui/styles.css', 'utf8');
+  const css = loadStylesCss();
 
   it('should override the library hardcoded white atom labels', () => {
     // Without this rule the labels are white in every theme, including the

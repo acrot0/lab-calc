@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 
 /*
  * A container query whose threshold can never be reached.
@@ -28,7 +28,7 @@ import { readFileSync } from 'node:fs';
  * stated in two places, and a test is what keeps them equal.
  */
 
-const css = readFileSync('src/ui/styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = loadStylesCss().replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** The min-width a container query for `card` requires, or null. */
 function queryThreshold() {

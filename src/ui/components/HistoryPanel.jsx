@@ -1,13 +1,14 @@
-import React, { useState, useMemo, useRef, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { filterHistory, visibleEntries, replayInputs, noteTags, allNoteTags, filterByTags } from '../history.mjs';
 import { filterByGroup, groupCounts, ungroupedCount, ALL_GROUPS } from '../groups.mjs';
 import GroupPicker from './GroupPicker.jsx';
 import {
-  downloadCsv, downloadMarkdown, downloadBundle, downloadXlsx, parseBundle, detailColumns, exportPreview,
-  bundlePreview, formatBytes,
+  downloadCsv, downloadMarkdown, downloadSealedBundle, downloadXlsx, parseBundle, detailColumns, exportPreview,
+  bundlePreview, formatBytes, localStamp, toSealedBundle,
 } from '../export.mjs';
+import { verifyBundle, shortDigest } from '../audit-seal.mjs';
 import { SAVE_FAILED, SAVE_VIA_SHARE } from '../save-file.mjs';
 import EntryMeta from './EntryMeta.jsx';
 import ColumnPicker from './ColumnPicker.jsx';
@@ -138,6 +139,7 @@ export default function HistoryPanel({
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [verifyBanner, setVerifyBanner] = useState(null);
   const [trashOpen, setTrashOpen] = useState(false);
   /*
    * Two-step confirmation for the destructive actions.
@@ -180,6 +182,7 @@ export default function HistoryPanel({
    */
   const [page, setPage] = useState(50);
   const fileRef = useRef(null);
+  const verifyFileRef = useRef(null);
   // Which fields the data view carries. `null` means all of them — see the
   // note on ColumnPicker for why "everything" is the honest default.
   const [columns, setColumns] = useState(null);
@@ -194,6 +197,25 @@ export default function HistoryPanel({
    * the click. This holds the format so the preview can show them first.
    */
   const [preview, setPreview] = useState(null);
+  const [previewSealCode, setPreviewSealCode] = useState(null);
+
+  useEffect(() => {
+    if (preview?.format !== 'json') {
+      setPreviewSealCode(null);
+      return undefined;
+    }
+    let cancelled = false;
+    toSealedBundle(allEntries ?? entries, { extras: onExportExtras?.() ?? null })
+      .then((raw) => {
+        if (cancelled) return;
+        const parsed = JSON.parse(raw);
+        setPreviewSealCode(parsed?.integrity?.shortCode ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewSealCode(null);
+      });
+    return () => { cancelled = true; };
+  }, [preview, allEntries, entries, onExportExtras]);
   /*
    * The immediate undo, as distinct from the trash section below.
    *
@@ -317,7 +339,7 @@ export default function HistoryPanel({
     // The backup is the archive, deleted records included. Excluding them
     // would make "export a backup, then delete the app data" lose the very
     // records the audit trail exists to keep.
-    else if (format === 'json') result = await downloadBundle(allEntries ?? entries, onExportExtras?.() ?? null);
+    else if (format === 'json') result = await downloadSealedBundle(allEntries ?? entries, { extras: onExportExtras?.() ?? null });
     else if (format === 'xlsx' || format === 'xlsxData') {
       // Two menu items, one call: the views are the same sheet written two
       // ways, and the only thing the menu decides is which. Record is listed
@@ -365,32 +387,77 @@ export default function HistoryPanel({
    * whole history, and silently dropping the rows that did not match a stale
    * search box would be data loss with no warning.
    */
+  async function verifyRawBundle(rawText) {
+    let parsedObj = null;
+    try {
+      parsedObj = JSON.parse(rawText);
+    } catch {
+      return null;
+    }
+    if (!parsedObj || typeof parsedObj !== 'object' || Array.isArray(parsedObj)) {
+      return null;
+    }
+    const verification = await verifyBundle(parsedObj);
+    setVerifyBanner(verification);
+    return verification;
+  }
+
+  async function verifyBackupFile(file) {
+    if (!file) return;
+    const rawText = await file.text();
+    const parsed = parseBundle(rawText);
+    if (!parsed.ok) {
+      setVerifyBanner(null);
+      setNotice({ kind: 'err', text: t(`history.importErr_${parsed.code}`) });
+    } else {
+      await verifyRawBundle(rawText);
+    }
+    if (verifyFileRef.current) verifyFileRef.current.value = '';
+  }
+
+  async function handleCardDrop(e) {
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (!file.name?.toLowerCase().endsWith('.json') && file.type !== 'application/json') return;
+    e.preventDefault();
+    await verifyBackupFile(file);
+  }
+
   async function doImport(file) {
     if (!file) return;
-    const result = parseBundle(await file.text());
+    const rawText = await file.text();
+    const result = parseBundle(rawText);
     const source = allEntries ?? entries;
     if (!result.ok) {
+      setVerifyBanner(null);
       setNotice({ kind: 'err', text: t(`history.importErr_${result.code}`) });
-    } else if (result.entries.length === 0) {
-      setNotice({ kind: 'err', text: t('history.importErr_empty') });
     } else {
-      const before = source.length;
-      onImport(result.entries);
-      onImportExtras?.(result);
-      // The count reported is what the merge actually kept, not what the file
-      // held — otherwise importing the same file twice claims new records.
-      const dup = before + result.entries.length - new Set(
-        [...source, ...result.entries].map((e) => e.id),
-      ).size;
-      const key = dup > 0 ? 'history.importDup' : 'history.importOk';
-      const extra = result.dropped > 0 ? t('history.importDropped', { dropped: result.dropped }) : '';
-      setNotice({ kind: 'ok', text: t(key, { n: result.entries.length - dup, dup }) + extra });
+      await verifyRawBundle(rawText);
+      if (result.entries.length === 0) {
+        setNotice({ kind: 'err', text: t('history.importErr_empty') });
+      } else {
+        const before = source.length;
+        onImport(result.entries);
+        onImportExtras?.(result);
+        // The count reported is what the merge actually kept, not what the file
+        // held — otherwise importing the same file twice claims new records.
+        const dup = before + result.entries.length - new Set(
+          [...source, ...result.entries].map((e) => e.id),
+        ).size;
+        const key = dup > 0 ? 'history.importDup' : 'history.importOk';
+        const extra = result.dropped > 0 ? t('history.importDropped', { dropped: result.dropped }) : '';
+        setNotice({ kind: 'ok', text: t(key, { n: result.entries.length - dup, dup }) + extra });
+      }
     }
     if (fileRef.current) fileRef.current.value = '';
   }
 
   return (
-    <div className="card">
+    <div
+      className="card"
+      onDragOver={(e) => { if (e.dataTransfer?.types?.includes?.('Files')) e.preventDefault(); }}
+      onDrop={handleCardDrop}
+    >
       <div className="history-head">
         <h2>
           <Icons.history size={ICON_SIZE.inline} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
@@ -447,6 +514,18 @@ export default function HistoryPanel({
               className="sr-only"
               aria-label={t('history.import')}
               onChange={(e) => doImport(e.target.files?.[0])}
+            />
+            <button type="button" className="link-btn" onClick={() => verifyFileRef.current?.click()}>
+              <Icons.check size={ICON_SIZE.inline} style={{ verticalAlign: '-1px', marginRight: 3 }} aria-hidden="true" />
+              {t('history.verifyBackup')}
+            </button>
+            <input
+              ref={verifyFileRef}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              aria-label={t('history.verifyBackup')}
+              onChange={(e) => verifyBackupFile(e.target.files?.[0])}
             />
             {/* Disabled when there is nothing left to clear: the button marks
                 records rather than erasing them, so with an empty live list it
@@ -531,6 +610,11 @@ export default function HistoryPanel({
                 <li>{t('history.bundleTimers', { n: preview.bundle.timers })}</li>
               )}
               <li>{t('history.bundleSize', { size: formatBytes(preview.bundle.bytes) })}</li>
+              {previewSealCode && (
+                <li>
+                  {t('report.auditShortCode')}: <code>{previewSealCode}</code>
+                </li>
+              )}
               <li className="hint">{t('history.bundleRestorable')}</li>
             </ul>
           ) : (
@@ -568,6 +652,57 @@ export default function HistoryPanel({
               {t('history.previewCancel')}
             </button>
           </div>
+        </div>
+      )}
+
+      {verifyBanner && (
+        <div
+          className={`audit-verify-badge is-${verifyBanner.status === 'invalid' ? 'tampered' : verifyBanner.status}`}
+          role={verifyBanner.status === 'tampered' || verifyBanner.status === 'invalid' ? 'alert' : 'status'}
+        >
+          <span className="audit-verify-icon" aria-hidden="true">
+            {verifyBanner.status === 'valid' && <Icons.check size={ICON_SIZE.inline} />}
+            {(verifyBanner.status === 'tampered' || verifyBanner.status === 'invalid') && (
+              <Icons.warning size={ICON_SIZE.inline} />
+            )}
+            {verifyBanner.status === 'unsigned' && <Icons.notice size={ICON_SIZE.inline} />}
+          </span>
+          <div className="audit-verify-body">
+            {verifyBanner.status === 'valid' && (
+              <>
+                <strong>{t('history.sealValid', { shortCode: verifyBanner.shortCode })}</strong>
+                <span className="audit-verify-meta">
+                  {[
+                    verifyBanner.algorithm,
+                    verifyBanner.sealedAt ? localStamp(verifyBanner.sealedAt, locale) : null,
+                    verifyBanner.appVersion ? `v${verifyBanner.appVersion}` : null,
+                  ].filter(Boolean).join(' · ')}
+                </span>
+              </>
+            )}
+            {verifyBanner.status === 'tampered' && (
+              <strong>
+                {t('history.sealTampered', {
+                  expected: shortDigest(verifyBanner.expected) || verifyBanner.expected,
+                  actual: verifyBanner.shortCode || verifyBanner.actual,
+                })}
+              </strong>
+            )}
+            {verifyBanner.status === 'unsigned' && (
+              <span>{t('history.sealUnsigned')}</span>
+            )}
+            {verifyBanner.status === 'invalid' && (
+              <strong>{t('history.sealInvalid')}</strong>
+            )}
+          </div>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => setVerifyBanner(null)}
+            aria-label={t('history.dismiss')}
+          >
+            <Icons.close size={ICON_SIZE.inline} aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -855,7 +990,7 @@ export default function HistoryPanel({
       */}
       {typeof document !== 'undefined' && createPortal(
         <Suspense fallback={null}>
-          <Report entries={shown.map((e) => ({ ...e, summary: recordSummary(e, t) }))} />
+          <Report entries={shown.map((e) => ({ ...e, summary: recordSummary(e, t) }))} groups={groups} />
         </Suspense>,
         document.body,
       )}

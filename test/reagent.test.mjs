@@ -15,6 +15,7 @@ import {
   fitFourPL,
   interpolateFourPL,
 } from '../src/calc/reagent.mjs';
+import { tQuantile } from '../src/calc/distributions.mjs';
 
 /**
  * Reference values are hand-computed from the chemistry, using published
@@ -473,12 +474,95 @@ describe('fitFourPL', () => {
     expect(Math.abs(fitWeighted.backCalc[1].rePct)).toBeLessThan(Math.abs(fitNone.backCalc[1].rePct) + 5);
   });
 
-  it('should set parameter SEs to null when n === 4', () => {
+  it('should set parameter SEs, ci95, and curve bands to null when n === 4', () => {
     const xs = [1, 5, 25, 125];
     const pts = xs.map((x) => ({ x, y: fourPlY(x, 0.1, 2.0, 10, 1.1) }));
     const fit = fitFourPL(pts);
     expect(fit.converged).toBe(true);
     expect(fit.se).toEqual({ bottom: null, top: null, logEc50: null, hillSlope: null });
+    expect(fit.ci95).toBeNull();
+    expect(fit.curvePoints).toHaveLength(80);
+    for (const pt of fit.curvePoints) {
+      expect(Number.isFinite(pt.x)).toBe(true);
+      expect(Number.isFinite(pt.y)).toBe(true);
+      expect(pt.yLo).toBeNull();
+      expect(pt.yHi).toBeNull();
+    }
+  });
+
+  it('should compute exact 95% parameter CIs and delta-method confidence bands for noisy ELISA & IC50 curves', () => {
+    const elisaXs = [0.5, 1.5, 5, 15, 45, 135, 405, 1215];
+    const elisaNoise = [0.008, -0.012, 0.018, -0.025, 0.021, -0.015, 0.011, -0.009];
+    const elisaPts = elisaXs.map((x, i) => ({
+      x,
+      y: fourPlY(x, 0.08, 2.48, 22.5, 1.15) + elisaNoise[i],
+    }));
+
+    const ic50Xs = [0.005, 0.02, 0.08, 0.3, 1, 4, 15, 60];
+    const ic50Noise = [0.8, -1.1, 1.5, -1.8, 1.3, -1.0, 0.7, -0.6];
+    const ic50Pts = ic50Xs.map((x, i) => ({
+      x,
+      y: fourPlY(x, 5, 100, 0.45, -1.35) + ic50Noise[i],
+    }));
+
+    for (const pts of [elisaPts, ic50Pts]) {
+      const fit = fitFourPL(pts);
+      const expectedTCrit = tQuantile(0.975, pts.length - 4);
+      expect(fit.ci95).not.toBeNull();
+      expect(fit.ci95.df).toBe(pts.length - 4);
+      expect(fit.ci95.tCrit).toBeCloseTo(expectedTCrit, 12);
+
+      expect(fit.ci95.bottom[0]).toBeLessThan(fit.bottom);
+      expect(fit.bottom).toBeLessThan(fit.ci95.bottom[1]);
+      expect(fit.ci95.top[0]).toBeLessThan(fit.top);
+      expect(fit.top).toBeLessThan(fit.ci95.top[1]);
+      expect(fit.ci95.hillSlope[0]).toBeLessThan(fit.hillSlope);
+      expect(fit.hillSlope).toBeLessThan(fit.ci95.hillSlope[1]);
+
+      const halfLog = expectedTCrit * fit.se.logEc50;
+      expect(fit.ci95.logEc50[0]).toBeCloseTo(fit.logEc50 - halfLog, 12);
+      expect(fit.ci95.logEc50[1]).toBeCloseTo(fit.logEc50 + halfLog, 12);
+      expect(fit.ci95.logEc50[1] - fit.logEc50).toBeCloseTo(fit.logEc50 - fit.ci95.logEc50[0], 12);
+
+      expect(fit.ci95.ec50[0]).toBeLessThan(fit.ec50);
+      expect(fit.ec50).toBeLessThan(fit.ci95.ec50[1]);
+      expect(fit.ci95.ec50[0]).toBeCloseTo(10 ** fit.ci95.logEc50[0], 12);
+      expect(fit.ci95.ec50[1]).toBeCloseTo(10 ** fit.ci95.logEc50[1], 12);
+      expect(fit.ci95.ec50[1] - fit.ec50).toBeGreaterThan(fit.ec50 - fit.ci95.ec50[0]);
+
+      expect(fit.curvePoints).toHaveLength(80);
+      for (const pt of fit.curvePoints) {
+        expect(Number.isFinite(pt.yLo)).toBe(true);
+        expect(Number.isFinite(pt.yHi)).toBe(true);
+        expect(pt.yLo).toBeLessThanOrEqual(pt.y);
+        expect(pt.y).toBeLessThanOrEqual(pt.yHi);
+        expect(pt.yHi - pt.yLo).toBeGreaterThan(0);
+      }
+    }
+
+    const lowNoisePts = elisaXs.map((x, i) => ({
+      x,
+      y: fourPlY(x, 0.08, 2.48, 22.5, 1.15) + 0.2 * elisaNoise[i],
+    }));
+    const highNoiseFit = fitFourPL(elisaPts);
+    const lowNoiseFit = fitFourPL(lowNoisePts);
+    for (let i = 0; i < 80; i += 1) {
+      const highWidth = highNoiseFit.curvePoints[i].yHi - highNoiseFit.curvePoints[i].yLo;
+      const lowWidth = lowNoiseFit.curvePoints[i].yHi - lowNoiseFit.curvePoints[i].yLo;
+      expect(lowWidth).toBeLessThan(highWidth);
+    }
+
+    const scaledPts = elisaPts.map(({ x, y }) => ({ x: x * 10, y }));
+    const scaledFit = fitFourPL(scaledPts);
+    expect(scaledFit.ec50).toBeCloseTo(highNoiseFit.ec50 * 10, 6);
+    expect(scaledFit.ci95.ec50[0]).toBeCloseTo(highNoiseFit.ci95.ec50[0] * 10, 6);
+    expect(scaledFit.ci95.ec50[1]).toBeCloseTo(highNoiseFit.ci95.ec50[1] * 10, 6);
+    expect(scaledFit.ci95.bottom[0]).toBeCloseTo(highNoiseFit.ci95.bottom[0], 8);
+    expect(scaledFit.ci95.bottom[1]).toBeCloseTo(highNoiseFit.ci95.bottom[1], 8);
+    expect(scaledFit.ci95.top[0]).toBeCloseTo(highNoiseFit.ci95.top[0], 8);
+    expect(scaledFit.ci95.top[1]).toBeCloseTo(highNoiseFit.ci95.top[1], 8);
+    expect(scaledFit.ci95.hillSlope[0]).toBeCloseTo(highNoiseFit.ci95.hillSlope[0], 8);
+    expect(scaledFit.ci95.hillSlope[1]).toBeCloseTo(highNoiseFit.ci95.hillSlope[1], 8);
   });
 
   it('should reject invalid inputs with the proper CalcError codes', () => {

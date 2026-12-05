@@ -7,7 +7,10 @@ import { fmt } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { canFill, currentFieldLabel, fillField, onFieldChange } from '../field-bridge.mjs';
+import {
+  canFill, currentFieldLabel, fillField, fillFieldById,
+  getLatestResults, listFields, onFieldChange, onFieldsListChange, onResultsChange,
+} from '../field-bridge.mjs';
 import {
   clampPosition, defaultPosition, dragTo, isDragHandle, keyboardInset,
 } from '../float-window.mjs';
@@ -78,6 +81,10 @@ export default function CalculatorDrawer({ open, onClose, store }) {
   // time the button is visible the field may have been focused several tabs
   // ago — without its name the button cannot say where the value will land.
   const [fillTarget, setFillTarget] = useState(null);
+  const [fields, setFields] = useState([]);
+  const [selectedFieldId, setSelectedFieldId] = useState('');
+  const [latestResults, setLatestResults] = useState([]);
+  const lastActiveIdRef = useRef(null);
   const [filled, setFilled] = useState(false);
   // Which of the window's two panels is showing: the calculator or the unit
   // converter. See the note on `.calc-tabs`.
@@ -464,15 +471,53 @@ export default function CalculatorDrawer({ open, onClose, store }) {
    */
   useEffect(() => {
     if (!open) return undefined;
-    const sync = () => {
+    const syncTarget = () => {
       setCanFillHere(canFill());
       setFillTarget(currentFieldLabel());
     };
-    sync();
-    return onFieldChange(sync);
+    const syncFields = (nextList) => {
+      const snapshot = Array.isArray(nextList) ? nextList : listFields();
+      setFields(snapshot);
+      const active = snapshot.find((f) => f.active) ?? null;
+      const activeId = active?.id ?? null;
+      setSelectedFieldId((prev) => {
+        if (activeId && activeId !== lastActiveIdRef.current) {
+          lastActiveIdRef.current = activeId;
+          return activeId;
+        }
+        if (!activeId) lastActiveIdRef.current = null;
+        if (prev && snapshot.some((f) => f.id === prev)) return prev;
+        return activeId ?? snapshot[0]?.id ?? '';
+      });
+    };
+    syncTarget();
+    syncFields();
+    setLatestResults(getLatestResults());
+    const offField = onFieldChange(syncTarget);
+    const offList = onFieldsListChange(syncFields);
+    const offResults = onResultsChange(setLatestResults);
+    return () => {
+      lastActiveIdRef.current = null;
+      offField();
+      offList();
+      offResults();
+    };
   }, [open]);
 
   if (!open) return null;
+
+  const selectedField = fields.length > 0
+    ? (fields.find((f) => f.id === selectedFieldId) ?? fields.find((f) => f.active) ?? fields[0])
+    : null;
+  const hasTarget = canFillHere || Boolean(selectedField);
+  const targetDisplayLabel = selectedField?.label ?? fillTarget;
+  const applyFill = (text) => {
+    const ok = selectedField ? fillFieldById(selectedField.id, text) : fillField(text);
+    if (ok) {
+      setFilled(true);
+      window.setTimeout(() => setFilled(false), 1600);
+    }
+  };
 
   const dimLabel = result?.dimension
     ? (DIMENSION_KEYS.includes(result.dimension)
@@ -564,12 +609,7 @@ export default function CalculatorDrawer({ open, onClose, store }) {
           <div className="calc-body">
             <UnitConverter
               compact
-              onFill={canFillHere ? (v) => {
-                if (fillField(Number(v.toPrecision(12)).toString())) {
-                  setFilled(true);
-                  window.setTimeout(() => setFilled(false), 1600);
-                }
-              } : null}
+              onFill={hasTarget ? (v) => applyFill(Number(v.toPrecision(12)).toString()) : null}
             />
             {filled && <p className="calc-filled-note">{t('convert.calcFilled')}</p>}
           </div>
@@ -628,40 +668,78 @@ export default function CalculatorDrawer({ open, onClose, store }) {
               beside it teaches the rule in one reading. The label names the
               destination, because the target survives losing focus and may be a
               field the user has since scrolled away from. */}
-          <button
-            type="button"
-            className="calc-fill"
-            disabled={!canFillHere || !result || !!result.error}
-            title={canFillHere ? undefined : t('convert.calcFillNoTarget')}
-            onClick={() => {
-              /*
-               * Write the value at the precision a person can use.
-               *
-               * `String(result.value)` gives all seventeen digits a double
-               * carries — `2.1389459274469544` for a perfectly ordinary
-               * dilution — which is unreadable in a form field, and false
-               * precision besides: the calculator's own readout shows ten
-               * significant figures, so the rest is noise the user cannot
-               * check. Twelve significant figures is more than any bench
-               * measurement justifies and short enough to read at a glance.
-               *
-               * `Number(...)` at the end strips the trailing zeros that
-               * `toPrecision` pads with, so 0.500000000000 comes back as 0.5.
-               */
-              const text = Number(result.value.toPrecision(12)).toString();
-              if (fillField(text)) {
-                setFilled(true);
-                window.setTimeout(() => setFilled(false), 1600);
-              }
-            }}
-          >
-            <Icons.check size={ICON_SIZE.inline} aria-hidden="true" />
-            {filled
-              ? t('convert.calcFilled')
-              : (fillTarget ? t('convert.calcFillInto', { field: fillTarget }) : t('convert.calcFill'))}
-          </button>
-          {!canFillHere && (
+          <div className="calc-fill-row">
+            {fields.length > 0 && (
+              <select
+                className="calc-target-select"
+                aria-label={t('calc.targetField')}
+                value={selectedField?.id ?? ''}
+                onChange={(e) => setSelectedFieldId(e.target.value)}
+              >
+                {fields.map((f, idx) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label ?? t('calc.unnamedField', { n: idx + 1 })}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              className="calc-fill"
+              disabled={!hasTarget || !result || !!result.error}
+              title={hasTarget ? undefined : t('convert.calcFillNoTarget')}
+              onClick={() => {
+                /*
+                 * Write the value at the precision a person can use.
+                 *
+                 * `String(result.value)` gives all seventeen digits a double
+                 * carries — `2.1389459274469544` for a perfectly ordinary
+                 * dilution — which is unreadable in a form field, and false
+                 * precision besides: the calculator's own readout shows ten
+                 * significant figures, so the rest is noise the user cannot
+                 * check. Twelve significant figures is more than any bench
+                 * measurement justifies and short enough to read at a glance.
+                 *
+                 * `Number(...)` at the end strips the trailing zeros that
+                 * `toPrecision` pads with, so 0.500000000000 comes back as 0.5.
+                 */
+                const text = Number(result.value.toPrecision(12)).toString();
+                applyFill(text);
+              }}
+            >
+              <Icons.check size={ICON_SIZE.inline} aria-hidden="true" />
+              {filled
+                ? t('convert.calcFilled')
+                : (targetDisplayLabel ? t('convert.calcFillInto', { field: targetDisplayLabel }) : t('convert.calcFill'))}
+            </button>
+          </div>
+          {!hasTarget && (
             <p className="calc-fill-hint">{t('convert.calcFillNoTarget')}</p>
+          )}
+
+          {latestResults.length > 0 && (
+            <div className="calc-result-chips" role="group" aria-label={t('calc.currentResults')}>
+              <span className="calc-result-chips-label">{t('calc.useResult')}</span>
+              {latestResults.slice(0, 5).map((item) => {
+                const numText = Number(item.value.toPrecision(12)).toString();
+                const valueWithUnit = item.unit ? `${numText} ${item.unit}` : numText;
+                const chipText = item.label ? `${item.label}: ${valueWithUnit}` : valueWithUnit;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="calc-chip calc-result-chip"
+                    title={chipText}
+                    onClick={() => {
+                      setSrc((s) => `${s}${numText}`);
+                      focusEntry();
+                    }}
+                  >
+                    {chipText}
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           <div className="calc-units" role="group" aria-label={t('convert.calcUnits')}>

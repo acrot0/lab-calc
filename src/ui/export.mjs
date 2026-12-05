@@ -16,8 +16,8 @@ import { getTemplate, fieldOf as templateField, labelOf } from './field-template
 import { proceduresFor } from './procedure.mjs';
 import { DISCLAIMER_POINTS } from './disclaimer.mjs';
 import { saveFile } from './save-file.mjs';
-import { zh } from './locales/zh.mjs';
-import { en } from './locales/en.mjs';
+import { sealBundle } from './audit-seal.mjs';
+import { KINDS_ZH, KINDS_EN } from './locales/kinds.mjs';
 
 export const CSV_COLUMNS = ['时间', '类型', '说明', '输入', '结果'];
 
@@ -102,8 +102,8 @@ function columnsFor(locale = 'zh') {
  */
 function kindName(kind, locale = 'zh') {
   if (kind === null || kind === undefined) return '';
-  const dict = locale === 'en' ? en : zh;
-  return dict.kinds?.[kind] ?? kind;
+  const kinds = locale === 'en' ? KINDS_EN : KINDS_ZH;
+  return kinds[kind] ?? kind;
 }
 
 /**
@@ -705,7 +705,25 @@ export function downloadMarkdown(entries, locale = 'zh') {
 }
 
 export function downloadBundle(entries, extras = null) {
-  return downloadFile(toBundle(entries, new Date(), extras), exportFilename('json'), 'application/json;charset=utf-8');
+  return downloadSealedBundle(entries, { extras });
+}
+
+export async function toSealedBundle(entries, opts = {}) {
+  const {
+    now = new Date(),
+    extras = null,
+    appVersion = typeof __APP_VERSION__ !== 'undefined' ? String(__APP_VERSION__) : '',
+    sealedAt,
+  } = opts ?? {};
+  const parsed = JSON.parse(toBundle(entries, now, extras));
+  const sealOpts = sealedAt !== undefined ? { appVersion, sealedAt } : { appVersion };
+  const sealed = await sealBundle(parsed, sealOpts);
+  return JSON.stringify(sealed, null, 2);
+}
+
+export async function downloadSealedBundle(entries, opts = {}) {
+  const content = await toSealedBundle(entries, opts);
+  return downloadFile(content, exportFilename('json'), 'application/json;charset=utf-8');
 }
 /**
  * The notes sheet, as rows.

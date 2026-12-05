@@ -1,0 +1,1370 @@
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg-grad), var(--bg);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--t-base);
+  line-height: 1.6;
+  /* The page background must reach under the insets, or an installed app shows
+     a white band above the topbar and below the footer. */
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection { background: var(--accent-soft); }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==========================================================================
+   Shell
+   ========================================================================== */
+
+/*
+ * The page container.
+ *
+ * 1180px was chosen when the app was a single narrow column. It is now a rail
+ * plus a working area plus a history panel, and at 1180 the rail and the panel
+ * left the middle column under 660px — narrower than a form wants. On a
+ * 1700px display that also threw away 500px of width for nothing.
+ *
+ * 1480px is the compromise: wide enough that the three columns are each usable
+ * on a laptop at 1440, and capped rather than fluid because a form stretched
+ * across 2400px is a worse form, not a better one.
+ */
+.app {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: var(--s8) var(--s5) var(--s12);
+}
+
+/*
+ * The topbar carries a background so the frosted material has something to
+ * blur. It is a sticky strip rather than a bare flex row: the brand and the
+ * controls are the only way to change theme, language or material, and on a
+ * long result table they would otherwise scroll away — leaving a user who
+ * wants a different theme to scroll back to the top to find the control.
+ *
+ * The background is `--chrome`, which is opaque under the solid material and
+ * translucent under the frosted one. Both are the same rule; only the token
+ * changes.
+ */
+.topbar {
+  position: sticky;
+  /* Sticks below the status bar rather than under it — `top: 0` in a
+     full-screen installed app puts the brand behind the clock. */
+  top: var(--safe-top);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  margin: calc(var(--s2) * -1) calc(var(--s3) * -1) var(--s2);
+  padding: var(--s2) var(--s3);
+  /* The topbar is full-bleed horizontally, so it has to carry the side insets
+     the body no longer applies at its edges. */
+  padding-left: max(var(--s3), var(--safe-left));
+  padding-right: max(var(--s3), var(--safe-right));
+  background: var(--chrome);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+/*
+ * The mark needs no container.
+ *
+ * It used to be a glyph inside a rounded gradient square, which is the shape of
+ * a generic app icon — the box did the visual work and the glyph inside it read
+ * as decoration. The mark now carries its own silhouette and gradient, so the
+ * only thing it needs is room and a slight optical nudge: the flask's mass sits
+ * low, so aligning its box centres it a touch high against the wordmark.
+ */
+.brand-glyph {
+  flex-shrink: 0;
+  margin-top: 2px;
+  filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--accent) 30%, transparent));
+}
+
+.brand-meniscus {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.brand-meniscus-ripple {
+  animation: meniscus-ripple 450ms var(--ease-spring-spatial);
+}
+
+@keyframes meniscus-ripple {
+  0%   { transform: scaleX(0.72); opacity: 0.55; }
+  55%  { transform: scaleX(1.06); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+
+.topbar-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--t-xs);
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-crumb-group {
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.topbar-crumb-sep {
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.topbar-crumb-tab {
+  color: var(--text);
+  font-weight: 550;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 720px) {
+  .topbar-crumb { display: none; }
+}
+
+.brand-text { min-width: 0; }
+
+/*
+ * The wordmark.
+ *
+ * Set in the display face at a size where its letterforms actually read — the
+ * earlier 20px in the body face was a label, not a mark. The gradient is
+ * painted through `background-clip: text`, which keeps the text as text: it
+ * stays selectable, searchable and crisp at any zoom, where an image wordmark
+ * would be none of those and would need a second asset per theme.
+ *
+ * `-webkit-text-fill-color` is what actually makes the fill transparent in
+ * WebKit; `color: transparent` alone is not enough there, and the fallback
+ * order matters — a browser that ignores both paints solid `--text`.
+ */
+.brand h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--t-xl);
+  /* A 26px wordmark has one break opportunity — the space — so a long single
+     word would run past the viewport. `anywhere` lets the engine break inside
+     a word as a last resort, and changes nothing until it has to. */
+  overflow-wrap: anywhere;
+  min-width: 0;
+  /* 600, not 700. Geist is a variable face so the weight is real rather than
+     synthesised, and 600 is where a 26px wordmark reads as deliberate without
+     the counters starting to close up. */
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  background: linear-gradient(
+    100deg,
+    var(--text) 0%,
+    var(--text) 35%,
+    var(--accent) 78%,
+    var(--accent-hover) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Controls
+   ========================================================================== */
+
+.control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 34px;
+  padding: 0 var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text-mid);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--t-sm);
+  transition: background var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease);
+}
+
+.control:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+/*
+ * A control the OS has overridden.
+ *
+ * Dimmed and non-interactive, with the cursor saying so. The alternative —
+ * accepting the click and doing nothing — is what a broken button looks like,
+ * and it was reported as one.
+ */
+.control:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.control-label { white-space: nowrap; }
+
+/*
+ * The worked-example button.
+ *
+ * Tinted with the accent rather than left plain, because it is the one control
+ * in the topbar that changes what is in the form — the others open panels. It
+ * should be findable without competing with the Calculate button inside the
+ * card, so it gets colour rather than weight.
+ *
+ * The label hides below the width where the topbar would wrap. The icon stays:
+ * a first-time user on a phone is exactly who the example is for, so the
+ * affordance cannot disappear entirely.
+ */
+.example-btn {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.example-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  .example-btn .control-label { display: none; }
+  .example-btn { padding: 0 var(--s2); }
+}
+
+select.control {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  padding-right: 26px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 14px) 14px, calc(100% - 10px) 14px;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+
+/* A control made of an icon plus a select — the icon must sit inside the same
+   visual box, so the wrapper carries the border and the select is bare. */
+.control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 34px;
+  padding: 0 var(--s2) 0 var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.control-group:hover { border-color: var(--border-strong); }
+
+/*
+ * The select fills its wrapper rather than carrying its own height.
+ *
+ * It was a hardcoded 32px inside a 34px `.control-group`, so the language
+ * picker sat 2px shorter than the four buttons beside it — a difference small
+ * enough to read as "the row is misaligned" without being obvious enough to
+ * name. `height: 100%` ties it to whatever the wrapper is, so the two cannot
+ * drift when the control height changes.
+ *
+ * `align-self: stretch` is what makes `height: 100%` resolve: the wrapper is a
+ * flex row with `align-items: center`, which sizes children to their content
+ * and leaves a percentage height with nothing to resolve against.
+ */
+.control-group select.control {
+  height: 100%;
+  align-self: stretch;
+  padding: 0 22px 0 0;
+  background-color: transparent;
+  border: none;
+  /* Centred against the wrapper rather than pinned to a pixel offset: the
+     arrow is 4px tall, so 14px put it at the middle of a 32px box and 1px low
+     in a 34px one. */
+  background-position: calc(100% - 8px) center, calc(100% - 4px) center;
+}
+
+.control-group select.control:hover { background-color: transparent; border: none; color: var(--text); }
+
+/* ==========================================================================
+   Navigation rail — desktop
+   ========================================================================== */
+
+/*
+ * Collapsed it is 56px of icons; expanded it is 208px with the labels beside
+ * them. The width lives on the rail and the labels are always in the DOM,
+ * hidden by the rail's `overflow: hidden` — so the expansion is a single
+ * animatable property rather than a mount/unmount, and a screen reader sees the
+ * same labels whether or not the rail happens to be expanded.
+ *
+ * ## Why `.is-open` and not `:hover`
+ *
+ * Hover was the previous trigger and it moved the target: crossing the rail to
+ * click an icon widened it by 152px, shifting the icon out from under the
+ * pointer on the way. It was also unreachable without a pointer, so a touch
+ * laptop got a column of unlabelled glyphs and no way to ask what they meant.
+ * The class is set by the rail's own toggle button, which is deliberate and
+ * visible. See `NavRail.jsx`.
+ *
+ * The panel is sticky so the rail stays reachable while a long result table
+ * scrolls, and `align-self: start` keeps it from stretching to the full column
+ * height and turning into a full-height sidebar.
+ */
+.rail {
+  display: none;
+  /* A column: the toggle at the top, then the destinations. The `max-height`
+     with `min-height: 0` on the list is what lets the sixteen destinations
+     scroll inside the sticky rail when they are taller than the viewport,
+     which they are on a laptop held sideways. Without it the list is sized to
+     its content and the rail overflows the window instead. */
+  flex-direction: column;
+  position: sticky;
+  top: var(--s4);
+  z-index: 20;
+  /*
+   * 68px, not 56px.
+   *
+   * The old width was sized for a 38px item in a rail with no scrollbar. The
+   * list scrolls now (twenty destinations cannot fit a laptop height), and
+   * measured at 56px the arithmetic left the items 29px wide — narrower than
+   * the 24px icon they hold plus its 9px padding, so the icons sat against the
+   * scrollbar. 68 = 8 padding + 44 item + 8 scrollbar + 8 padding.
+   *
+   * The rail is sticky and the content column reflows around it, so the extra
+   * 12px comes out of the gutter rather than out of anything the user reads.
+   */
+  width: 68px;
+  max-height: calc(100dvh - var(--s10));
+  padding: var(--s2);
+  background: var(--chrome);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+  transition: width var(--dur) var(--ease),
+              background var(--dur) var(--ease),
+              box-shadow var(--dur) var(--ease);
+}
+
+.rail.is-open {
+  width: 208px;
+  box-shadow: var(--shadow-2);
+}
+
+.rail-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-height: 0;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--border-strong) 70%, transparent) transparent;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 1px;
+  margin: var(--s1) var(--s2);
+  padding: 0;
+  background: var(--border);
+  color: transparent;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0.7;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.rail.is-open .nav-group-label {
+  height: auto;
+  margin: var(--s2) 0 2px;
+  padding: 2px var(--s2);
+  background: none;
+  color: var(--text-dim);
+  opacity: 1;
+}
+
+.nav-group-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  opacity: 0.85;
+}
+
+.rail-item .nav-group-dot {
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.rail.is-open .rail-item .nav-group-dot {
+  opacity: 0.75;
+}
+
+.rail:not(.is-open) .nav-group-label .nav-group-dot {
+  display: none;
+}
+
+/* The toggle is separated by a rule: it is the one control in the rail that is
+   not a destination, and blending it into the list is how a user clicks it
+   expecting to navigate somewhere. */
+.rail-toggle {
+  margin-bottom: var(--s2);
+  padding-bottom: var(--s2);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  height: auto;
+  min-height: 38px;
+}
+
+.rail-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  /*
+   * Fixed height rather than padding: the icon must not shift when the label
+   * appears beside it, and the icon is the only thing visible when collapsed.
+   *
+   * 44px, the same floor the mobile bar and every other control in the app
+   * meets. It was 38, which measured 35.27 once the list was being squeezed —
+   * and on a touch laptop the rail is the only navigation there is, since the
+   * bottom bar is hidden above 940px. A 35px target is one a thumb misses.
+   *
+   * Safe to raise because `.rail-inner` scrolls (see `flex: 1` there): the list
+   * is taller than its container at twenty items whatever this number is, and
+   * the choice is between a scroll and a squashed target, not between a scroll
+   * and no scroll.
+   */
+  height: 44px;
+  padding: 0 9px;
+  background: none;
+  border: none;
+  border-radius: var(--r-md);
+  color: var(--text-dim);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.rail-item:hover { color: var(--text); background: var(--surface-2); }
+
+.rail-item[aria-current="page"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.rail-icon {
+  display: grid;
+  place-items: center;
+  /* 20px glyph in a 20px box: the collapsed rail is 56px wide with 8px padding
+     and 9px item padding, leaving 22px — so the icon centres on the strip. */
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.rail-label {
+  /* Faded rather than removed: `visibility` keeps it out of the tab order while
+     leaving the element in place, so nothing reflows when it appears. */
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.rail.is-open .rail-label {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ==========================================================================
+   Navigation — phone
+   ========================================================================== */
+
+/*
+ * A fixed bar of five destinations at the bottom of the screen.
+ *
+ * ## Why the bottom
+ *
+ * The bottom third of a phone screen is where a thumb rests; the top corners
+ * are the hardest to reach one-handed. Material 3 and iOS both put primary
+ * navigation here for that reason. The previous layout was a horizontal tab row
+ * under the header — sixteen items, wrapped onto three lines, in the hardest
+ * place to reach.
+ *
+ * ## Why it is `position: fixed`
+ *
+ * A bar in the document flow scrolls away, and a navigation that is only
+ * reachable by scrolling back to the top is not navigation. Fixed, it is always
+ * there. The padding below is what keeps the page's own content from ending
+ * underneath it — see `.app` in the phone block.
+ *
+ * ## Why five
+ *
+ * Material 3 and iOS both specify 3–5 destinations, and both say the rest
+ * belong behind a "more" affordance. Sixteen items at 390px would be 24px each,
+ * under the 44px touch floor; five gives 78px. The reasoning is in
+ * `nav-order.mjs`.
+ */
+.mobile-nav {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  /* Above the home indicator on a gesture-navigation phone, where the bar would
+     otherwise sit under the system gesture area and the bottom row of targets
+     would be hard to hit. Zero on a device without an inset. */
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--chrome, var(--surface));
+  border-top: 1px solid var(--border);
+  /*
+   * No `backdrop-filter` here.
+   *
+   * It used to carry its own `blur(12px)`, which was wrong twice over. Declared
+   * outside the `@supports` block, it blurred in *both* materials — and in
+   * solid mode the background is opaque, so the blur was invisible and the
+   * browser still paid for it every frame. It also never picked up the
+   * `saturate(180%)` the topbar and rail share, so one material rendered two
+   * ways in the same viewport.
+   *
+   * The blur belongs with the rest of the frosted treatment, which is where it
+   * now is. `test/material.test.mjs` keeps it there.
+   */
+}
+
+.mobile-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  /* 56px: the Material 3 small navigation bar's item height. It is also 12px
+     above the 44px touch floor, which matters because these are the targets a
+     thumb hits without looking. */
+  min-height: 56px;
+  padding: var(--s1) 2px;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font: inherit;
+  /* `labelMedium` in M3 and Caption in iOS are both 12. */
+  font-size: var(--t-xs);
+  font-weight: 500;
+  line-height: 1.1;
+  /* Two-word labels wrap rather than truncate: "Serial dilution" clipped to
+     "Serial dil…" is not a label. The glyph stays on one line. */
+  text-align: center;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.mobile-nav-item span { word-break: break-word; }
+
+.mobile-nav-item[aria-current="page"],
+.mobile-nav-item.is-current { color: var(--accent); }
+
+/* The selected item's pill, which is how M3 marks the active destination. */
+.mobile-nav-item[aria-current="page"]::before,
+.mobile-nav-item.is-current::before {
+  content: '';
+  position: absolute;
+}
+
+.mobile-nav-item:active { background: var(--surface-2); }
+
+/*
+ * The sheet behind the "more" item.
+ *
+ * A sheet rather than a dropdown: eleven items with icons and labels do not fit
+ * in a menu, and a dropdown anchored to the rightmost item would run off the
+ * right edge. Full width, scrolls, and it is the pattern both platforms use for
+ * exactly this.
+ */
+.nav-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  background: var(--scrim);
+  animation: fade var(--dur) var(--ease);
+}
+
+.nav-sheet {
+  width: 100%;
+  max-height: 70dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: var(--shadow-3);
+  animation: sheet-in var(--dur-move-m) var(--ease-out);
+  /* Clear the bar itself, so the last row of the grid is not under it. */
+  padding-bottom: var(--nav-h);
+}
+
+.nav-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s4) var(--s5) var(--s2);
+  border-bottom: 1px solid var(--border);
+}
+
+.nav-sheet-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--t-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.nav-sheet-head .icon-btn { margin-left: auto; }
+
+/*
+ * Two columns rather than one.
+ *
+ * Eleven items in a single column is a 500px scroll for what is a list of
+ * destinations; two columns fits them in about half that and still leaves each
+ * item 44px tall and half the screen wide, which is a generous target.
+ */
+.nav-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s1);
+  padding: var(--s3) var(--s4) var(--s5);
+  overflow-y: auto;
+}
+
+.nav-sheet-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 48px;
+  padding: var(--s2) var(--s3);
+  background: none;
+  border: none;
+  border-radius: var(--r-md);
+  color: var(--text-mid);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--t-sm);
+  text-align: left;
+}
+
+.nav-sheet-item:hover { background: var(--surface-2); color: var(--text); }
+
+.nav-sheet-item[aria-current="page"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* The editor's entry point, at the foot of the sheet. Separated by a rule for
+   the same reason the rail's toggle is: it is the one control in the sheet that
+   is not a destination. */
+.nav-sheet-edit {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 48px;
+  margin: 0 var(--s4) var(--s4);
+  padding: var(--s2) var(--s3);
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--text-dim);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--t-sm);
+}
+
+.nav-sheet-edit:hover { color: var(--text); }
+.nav-sheet-edit:active { background: var(--surface-2); }
+
+/*
+ * The keypad on the convert tab's calculator panel.
+ *
+ * Only rendered on a coarse pointer — see `ConvertTab.jsx` — so everything here
+ * is a phone or a tablet. It reuses `.calc-keypad` from the drawer wholesale;
+ * what this adds is the surrounding block.
+ *
+ * `position: sticky; bottom: 0` rather than `fixed`: the card is the scroll
+ * container, and a fixed pad would sit over the history panel below the card —
+ * a keypad that follows the user out of the calculator is not a keypad.
+ *
+ * ## The bottom offset is the phone bar's height, and it has to be
+ *
+ * Measured on the shipped layout at 390×844: `=` sat at 792–836px and the
+ * fixed bottom bar began at 787, so the last row of keys was underneath it.
+ * The bar is fixed to the viewport, outside the card entirely, so the scroll
+ * container has no idea it exists — offsetting the sticky pad by the bar's own
+ * height is what puts the pad above it. `--nav-h` carries that height for every
+ * rule that needs it.
+ */
+.calc-panel-keypad {
+  position: sticky;
+  bottom: var(--nav-h);
+  z-index: 1;
+  /* The pad sits over the card's own content as it scrolls, so its background
+     has to be opaque — the result sliding up behind a translucent keypad would
+     put two numbers in the same place. `--surface` rather than `--surface-2`
+     because the keys themselves are `--surface-2`. */
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+/*
+ * On a phone the keys are 44px, the same floor the drawer uses.
+ *
+ * The drawer's own rule is inside a media query that also re-arranges the
+ * keypad for the drawer's landscape layout; this pad is never in that layout,
+ * so it states the floor itself rather than depending on a rule that a future
+ * edit to the drawer's media query could move out from under it.
+ */
+.calc-panel-keypad .calc-key { min-height: 44px; }
+
+/* The toggle that hides the function rows, in the page-switch row. Pushed to
+   the right so it does not read as a third page. */
+.calc-page.is-toggle {
+  margin-left: auto;
+  color: var(--text-dim);
+}
+
+/* The way back to the function rows, below the pad. Full width and 44px so it
+   is a target rather than a link. */
+.calc-fn-show {
+  width: 100%;
+  min-height: 44px;
+  margin-top: var(--s1);
+  background: none;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  color: var(--text-dim);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--t-sm);
+}
+
+.calc-fn-show:hover { color: var(--text); border-color: var(--accent); }
+.calc-fn-show:active { background: var(--surface-2); }
+
+/* ==========================================================================
+   The navigation editor
+   ========================================================================== */
+
+/*
+ * Taller than the sheet, and it has to be.
+ *
+ * The sheet lists eleven destinations and scrolls; the editor lists twenty and
+ * each row carries a grip, an icon and a name. A 70dvh cap would leave about
+ * four rows visible, which is not enough to drag anything anywhere useful — the
+ * destination is usually off screen.
+ */
+.nav-editor {
+  /* The list is the scroll region, not the sheet, so the header and the size
+     control stay put while the rows move under them. */
+  overflow: hidden;
+  /*
+   * The bar's height moves from the sheet's bottom padding to a margin below
+   * the panel.
+   *
+   * `.nav-sheet` carries `padding-bottom: var(--nav-h)` so its last row of
+   * destinations is not under the fixed bar. On the editor that padding was
+   * inside the panel's own border — measured at 390×844 it left 57px of dead
+   * space below the reset button, which reads as the panel being cut off. As a
+   * margin the same clearance lifts the whole panel clear of the bar, so the
+   * panel's edge and its content end together.
+   */
+  margin-bottom: var(--nav-h);
+  padding-bottom: 0;
+  /* 88dvh plus that margin still has to fit, or the panel's foot is off screen. */
+  max-height: calc(88dvh - var(--nav-h));
+}
+
+/*
+ * On a desktop the editor is a dialog, not a bottom sheet.
+ *
+ * The sheet shape is the phone's, and the rail's edit button is only reachable
+ * on a desktop — the rail is hidden below 940px. A full-width panel anchored to
+ * the bottom of a 1440px window puts the list 1400px from the button that
+ * opened it and leaves the rows as thin bars across an empty field. Centred and
+ * capped, the list reads as a list.
+ *
+ * The same breakpoint the rail uses, so the two shapes meet exactly where the
+ * navigation changes.
+ */
+@media (min-width: 941px) {
+  /* The editor's own scrim class, so this rule does not also recentre the
+     phone's "more" sheet — that one is a sheet at every width. */
+  .nav-editor-scrim {
+    align-items: center;
+    justify-content: center;
+    padding: var(--s6);
+  }
+
+  .nav-editor {
+    width: min(560px, 100%);
+    max-height: min(720px, calc(100dvh - var(--s10)));
+    border-radius: var(--r-lg);
+    /* No bottom-bar clearance here: there is no bottom bar above 940px, so both
+       halves of the phone's clearance would be dead space in the dialog. */
+    margin-bottom: 0;
+    padding-bottom: 0;
+    /* The scrim already fades; the panel rises into place. A dialog that
+       appears from the bottom edge would read as a sheet, which is the shape
+       this rule exists to move away from. */
+    animation: editor-in var(--dur-fx-m) var(--ease-out);
+  }
+}
+
+@keyframes editor-in {
+  from { opacity: 0; transform: translate3d(0, -8px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+.nav-editor-hint,
+.nav-editor-note {
+  margin: 0;
+  padding: var(--s2) var(--s5) 0;
+  color: var(--text-dim);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+}
+
+.nav-editor-size {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s4) var(--s5) 0;
+}
+
+.nav-editor-size-label {
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.nav-editor-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.nav-editor-size-value {
+  min-width: 3.5ch;
+  text-align: center;
+  font-family: var(--font-num);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: var(--s4) 0 0;
+  padding: 0 var(--s4) var(--s4);
+  list-style: none;
+  overflow-y: auto;
+  /* The list is the scroll container, so it needs a height rather than a
+     max-height — a flex child with only a ceiling collapses to its content and
+     the scroll never engages. `min-height: 0` is what lets it shrink below the
+     content height in the first place. */
+  flex: 1;
+  min-height: 0;
+}
+
+.nav-editor-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  /* The row is a drag target, so it meets the same 44px floor as every other
+     control. */
+  min-height: 48px;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-mid);
+  font-size: var(--t-sm);
+  /*
+   * No `touch-action` here, deliberately.
+   *
+   * A touch resolves `touch-action` against the element it lands on, not against
+   * the scrollable ancestor. The rows fill the list — 48px each with a 4px gap —
+   * so declaring `none` on the row meant a finger landing on a row could not
+   * scroll at all; only the 4px gaps between rows could. Measured on a phone
+   * that is a twenty-row list that will not scroll.
+   *
+   * It is not needed here either: `onPointerDown` is bound to the grip, so a
+   * drag can only start there, and the grip carries its own `touch-action:
+   * none`. See `test/nav-editor.test.mjs`, which asserts both halves.
+   */
+  /* Colour only. The row's `transform` belongs to the drag — a transition on it
+     would make every frame of a drag chase the previous one. */
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+/*
+ * The boundary between the bar and More.
+ *
+ * A top border on the first item that is not in the bar, so it moves with the
+ * size rather than being anchored to a fixed position. A border rather than a
+ * pseudo-element: the rule spans the row, and the list's own gap already
+ * separates it from the row above, so there is nothing to position.
+ */
+.nav-editor-item.is-boundary {
+  margin-top: var(--s3);
+  border-top: 1px solid var(--border);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* In the bar: the number badge is the slot, and the row is marked as chosen. */
+.nav-editor-item.is-in-bar {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+/*
+ * The dragged row and the rows sliding around it.
+ *
+ * No transition here: the transform is rewritten every frame by the drag loop,
+ * and a transition would make each write chase the last one — the row would
+ * lag behind the pointer instead of tracking it.
+ */
+.nav-editor-item.is-dragging {
+  background: var(--surface-3);
+  box-shadow: var(--shadow-2);
+  transition: none;
+}
+
+/* Where a drop would land. A rule rather than a filled row: the row itself is
+   moving, so filling it would show the destination twice. */
+.nav-editor-item.is-target {
+  box-shadow: inset 0 2px 0 0 var(--accent);
+}
+
+.nav-editor-item.is-held {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.nav-editor-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 44px square, the touch floor, and the whole grip is the drag handle rather
+     than the row — a row-wide handle would make the name unselectable and the
+     tap-to-select gesture impossible. */
+  width: 44px;
+  height: 44px;
+  margin-left: calc(-1 * var(--s2));
+  background: none;
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  cursor: grab;
+  touch-action: none;
+  /* Colour and background only: the grip is the drag handle, and a transform
+     here would fight the drag's own translate. */
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.nav-editor-grip:hover { color: var(--text); background: var(--surface-3); }
+.nav-editor-grip:active { cursor: grabbing; background: var(--accent-soft); }
+
+.nav-editor-icon {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.nav-editor-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nav-editor-slot {
+  min-width: 2ch;
+  text-align: right;
+  color: var(--text-dim);
+  font-family: var(--font-num);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s5);
+  border-top: 1px solid var(--border);
+}
+
+.nav-editor-done {
+  color: var(--text-dim);
+  font-size: var(--t-xs);
+}
+
+/* ==========================================================================
+   Layout
+   ========================================================================== */
+
+/*
+ * The working area and the history panel.
+ *
+ * The panel is `1fr` rather than a fixed 400px so the two share the extra
+ * width proportionally on a large display, with a floor that keeps the panel
+ * readable and a ceiling that stops it from becoming the widest thing on the
+ * page — it holds short summary lines, and a 700px column of them would be
+ * mostly whitespace.
+ *
+ * The container for the card queries lives on `.work`, the wrapper inside this
+ * grid — see the note there.
+ */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  gap: var(--s6);
+  align-items: start;
+}
+
+/*
+ * On a tall desktop window the working card fills the height it is given.
+ *
+ * Measured before this rule: at 1920x900 the card was 336px tall and the
+ * viewport left **481px — 53% of the screen — empty below it**. The complaint
+ * was "排布很丑很不协调", and this is the number behind it: a small box in the
+ * top-left of a large window, with more empty space than content.
+ *
+ * `align-items: start` on the grid is what caused it, and it is right for the
+ * history column — a panel that stretches to the floor to hold three rows looks
+ * worse than one that ends where its content does. So the stretch is applied to
+ * the working column alone.
+ *
+ * The card grows rather than the fields spreading out: `justify-content:
+ * space-between` would push the Calculate button to the bottom of a 900px card,
+ * which is a longer trip for the thumb and separates the button from the fields
+ * it acts on. The fields stay at the top and the card's own padding absorbs the
+ * extra height, so the result panel that appears after a calculation has room
+ * without moving anything the user has already aimed at.
+ *
+ * Gated on height as well as width, because a short window is the case where
+ * stretching would add a scrollbar instead of removing dead space.
+ */
+@media (min-width: 1100px) and (min-height: 720px) {
+  .split { align-items: stretch; }
+  .split > .card { align-self: start; }
+  .split > .work { align-self: stretch; }
+  /*
+   * The subtraction is the chrome above and below the card, not a guess.
+   * Measured at 1920x900: header bottom at 75px, card top at 83px, and the
+   * page bottom padding plus footer take another ~90px. `--s10` alone (40px)
+   * left the card 43px past the fold, which trades empty space for a
+   * scrollbar — worse than the thing being fixed.
+   *
+   * `100dvh` rather than `100vh` so a mobile browser's collapsing toolbar does
+   * not leave the last row of the card behind the address bar.
+   */
+  .split > .work > .card {
+    min-height: calc(100dvh - 200px);
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+/*
+ * The working column is the container the card queries measure.
+ *
+ * It has to be this wrapper and not `.split`, because the history panel is also
+ * a `.card` and lives as a direct child of `.split` — naming `.split` as the
+ * container would make the panel match the card rules too and render itself as
+ * a two-column grid with an empty right half.
+ */
+.work {
+  container-type: inline-size;
+  container-name: card;
+  min-width: 0;
+}
+
+/*
+ * The history panel gets its own scroll on a tall screen.
+ *
+ * It is the one thing on the page that grows without bound — a bench session
+ * accumulates entries all day — and letting it grow the document pushes the
+ * footer and the form out of reach. `position: sticky` keeps it in view while
+ * the working column scrolls, which is the behaviour a side panel is for.
+ *
+ * The max-height is in `dvh` so a mobile browser's collapsing toolbar does not
+ * leave the last entry behind the address bar.
+ */
+@media (min-width: 1100px) {
+  /*
+   * `height`, not only `max-height`.
+   *
+   * A ceiling is not a size. The panel is `align-self: start` in the grid, so
+   * it is content-sized; with only a ceiling it grew to its content and
+   * stopped. That was invisible while `.history-list` carried a hard
+   * `max-height: 620px`, because that constant is what had been forcing the
+   * panel open — remove it and the panel shrinks.
+   *
+   * Measured after that constant was removed: 894px with 69 records, 382.5px
+   * with the history cleared, against 860px of available space. The empty state
+   * collapsed to its own text, which is a worse asymmetry than the one the fix
+   * was for.
+   *
+   * Claiming the height makes both states agree and gives `flex: 1` on the list
+   * something to distribute. The chrome above the list is still measured by the
+   * panel's own layout rather than subtracted here, because it is not a
+   * constant: the group bar is absent when there are no groups.
+   */
+  .split > .card {
+    position: sticky;
+    top: var(--s6);
+    height: calc(100dvh - var(--s10));
+    max-height: calc(100dvh - var(--s10));
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+/*
+ * The rail and the content. Below the rail's breakpoint this is a single
+ * column with the rail hidden, so the two rules together are the whole
+ * responsive story for the shell.
+ */
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s6);
+  align-items: start;
+}
+
+@media (min-width: 941px) {
+  /* The collapsed width — not the 208px it expands to. Reserving the expanded
+     width would leave a permanent 140px gutter and defeat the point of
+     collapsing at all. Must match `.rail`'s own width or the rail overlaps the
+     content it sits beside. */
+  .shell { grid-template-columns: 68px minmax(0, 1fr); }
+  .rail { display: flex; }
+  .mobile-nav { display: none; }
+
+  /*
+   * The column widens with the rail, so the content reflows instead of being
+   * covered.
+   *
+   * This is the opposite of what the rail did when it expanded on hover, and
+   * the change of trigger is what changes the answer. A hover-expanded rail had
+   * to overlay: the content must not reflow every time the pointer crosses the
+   * rail on its way somewhere else. A rail expanded by a deliberate click has
+   * no such constraint — the user asked for it — and overlaying is then the
+   * worse outcome, because 152px of the page they are working on sits
+   * permanently under the rail they just opened. One reflow per click is the
+   * cheaper cost.
+   *
+   * `:has()` rather than a class on the shell, so the open state stays where it
+   * is used — in `NavRail` — and the layout stays in the stylesheet. The
+   * fallback where `:has()` is unsupported is the old overlay behaviour, which
+   * still works; it just covers the content.
+   */
+  .shell:has(.rail.is-open) { grid-template-columns: 208px minmax(0, 1fr); }
+}
+
+@media (max-width: 940px) {
+  .split { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+  /*
+   * Bottom padding clears the fixed navigation bar.
+   *
+   * The bar is 56px plus the device's bottom inset, and it is out of the flow —
+   * so without this the footer and the last row of every card end up underneath
+   * it and cannot be scrolled into view. The extra `--s6` is breathing room, so
+   * the footer does not sit flush against the bar.
+   */
+  .app {
+    padding: var(--s6) var(--s4) calc(var(--nav-h) + var(--s6));
+  }
+}
+
+/*
+ * The periodic table needs the full width: 18 columns do not fit in the ~660px
+ * left over once the history panel takes its 400px, and a periodic table you
+ * have to scroll horizontally is a worse periodic table — the trends it exists
+ * to show are exactly what falls off the edge.
+ *
+ * So the panel moves below the table rather than beside it. Order matters: the
+ * table is the content here, and putting an empty history box above it pushes
+ * the thing the user came for off the first screen.
+ */
+.split.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell.is-history-hidden .split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell.is-history-hidden .split > .card {
+  display: none;
+}
+
+/* ==========================================================================
+   Narrow header
+   ==========================================================================
+   The header is one flex row: brand on the left, language and theme controls on
+   the right. At 390px the two controls take about 320px, leaving the brand 65px
+   — and `.brand-text` has `min-width: 0` so it obliges, shrinking to **17px**.
+   The subtitle then renders one character per line in a 417px-tall vertical
+   strip, which is what a phone actually showed.
+
+   The fix is to let the row wrap, so the controls move to their own line and
+   the brand keeps the width it needs. Nothing is hidden: the app's name and
+   the one-line description are the two things a first-time visitor reads.
+   ========================================================================== */
+@media (max-width: 620px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: var(--s3);
+  }
+
+  /* The brand takes the whole first line, so the wordmark has room to breathe
+     rather than being a column of characters. */
+  .brand {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .brand-text { flex: 1 1 auto; }
+
+  .topbar-actions {
+    /* Both of these are set on the base rule and both fight this one:
+       `margin-left: auto` would push the row to the right edge of its own
+       line, and `flex-shrink: 0` would keep it from wrapping at all. */
+    flex: 1 1 100%;
+    margin-left: 0;
+    flex-shrink: 1;
+    justify-content: flex-start;
+    /*
+     * The controls wrap *within* the row, not just as a row.
+     *
+     * Four controls — language, icon style, material, theme — are 507px
+     * together, which overflows a 390px phone. Without this the row itself
+     * wrapped to its own line and then overflowed that line, so the document
+     * was 524px wide in a 390px viewport: every screen scrolled sideways and
+     * the right-hand controls were unreachable. `min-width: 0` is what lets
+     * the flex items shrink below their content width instead of holding the
+     * row open.
+     */
+    flex-wrap: wrap;
+    row-gap: var(--s2);
+  }
+
+  .topbar-actions > * { min-width: 0; }
+
+  /*
+   * The labels go before the controls do.
+   *
+   * Each control is an icon plus a word, and the icon is what carries the
+   * meaning once the row is tight — a language dropdown reading "中文" is
+   * recognisable from its glyph and its position. Dropping the text keeps all
+   * four reachable, where dropping whole controls would hide a setting the
+   * user came to change.
+   */
+  .topbar-actions .control-label { display: none; }
+
+  .topbar-actions .control { padding: 0 var(--s3); }
+
+  /*
+   * The settings panel is not a topbar control, so the rule above must not
+   * reach it.
+   *
+   * `display: none` on every `.control-label` inside `.topbar-actions` is right
+   * for the bar itself — the icons carry the meaning once the row is tight —
+   * but the settings popover is *rendered inside* `.topbar-actions`, so its own
+   * icon-style and density buttons lost their labels too and became two
+   * unlabelled glyphs. The label is the thing that says what they do; without
+   * it the panel is a row of symbols.
+   */
+  .settings-menu .control-label { display: inline; }
+}

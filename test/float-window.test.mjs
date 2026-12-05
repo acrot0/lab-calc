@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 import {
   GRAB_MARGIN, DEFAULT_INSET,
   clampPosition, defaultPosition, dragTo, isDragHandle, keyboardInset,
@@ -214,7 +214,7 @@ describe('mobile layout regressions', () => {
    * CSS declarations, and a DOM test would need a real layout engine to catch
    * their absence.
    */
-  const css = readFileSync('src/ui/styles.css', 'utf8');
+  const css = loadStylesCss();
   const narrow = css.slice(css.indexOf('@media (max-width: 620px)'));
   const block = narrow.slice(0, narrow.indexOf('/* ===='));
 
@@ -247,7 +247,7 @@ describe('calculator landscape layout', () => {
    * stylesheet because proving it needs a real layout engine and a coarse
    * pointer, which jsdom has neither of.
    */
-  const css = readFileSync('src/ui/styles.css', 'utf8');
+  const css = loadStylesCss();
   const marker = '@media (pointer: coarse) and (max-height: 500px) and (min-width: 640px)';
   const start = css.indexOf(marker);
   const landscape = css.slice(start, css.indexOf('/* ====', start));
@@ -313,7 +313,7 @@ describe('calculator touch targets', () => {
    * 48x28, unit chips 28px, the function-page switch 30px. All under the 44px
    * floor, on the surface a thumb is meant to hit without looking.
    */
-  const css = readFileSync('src/ui/styles.css', 'utf8');
+  const css = loadStylesCss();
   const coarse = css.slice(css.indexOf('@media (pointer: coarse)'));
   const block = coarse.slice(0, coarse.indexOf('/* ===='));
 
@@ -354,7 +354,7 @@ describe('topbar control alignment', () => {
    * declaration, and a DOM test would need a layout engine to catch its
    * absence.
    */
-  const css = readFileSync('src/ui/styles.css', 'utf8');
+  const css = loadStylesCss();
   const rule = /\.control-group select\.control\s*\{([^}]*)\}/.exec(css);
 
   it('should size the grouped select from its wrapper, not from a literal', () => {

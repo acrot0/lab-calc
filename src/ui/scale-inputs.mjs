@@ -1,4 +1,4 @@
-import { hasProcedure } from './procedure.mjs';
+import { hasProcedure, capabilityFor } from './procedure.mjs';
 import { CalcError } from '../calc/errors.mjs';
 import { stockFromSolid, dilution } from '../calc/solution.mjs';
 import { bufferRecipe, dilutionSeries } from '../calc/buffer.mjs';
@@ -160,6 +160,14 @@ export function scaleInputs(inputs, factor) {
  */
 export function scaleKind(kind) {
   return typeof kind === 'string' && hasProcedure(kind);
+}
+
+/**
+ * Whether a kind (legacy or newer wet-lab mode in CAPABILITY_REGISTRY)
+ * supports batch scaling.
+ */
+export function hasScalableCapability(kind) {
+  return scaleKind(kind) || capabilityFor(kind)?.scalable === true;
 }
 
 /**

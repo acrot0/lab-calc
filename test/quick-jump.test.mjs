@@ -40,7 +40,7 @@ describe('TAB_ALIASES', () => {
     const appIds = [
       'weigh', 'dilute', 'buffer', 'series', 'ph', 'percent', 'curve', 'kinetics', 'reagent',
       'spectro', 'lab', 'colligative', 'convert', 'reaction', 'electro',
-      'elements', 'bio', 'uncertainty', 'stats', 'analytical', 'physical',
+      'elements', 'bio', 'uncertainty', 'stats', 'analytical', 'physical', 'workflow',
     ];
     for (const id of appIds) {
       expect(Array.isArray(TAB_ALIASES[id]), `${id} has no aliases`).toBe(true);
@@ -52,7 +52,7 @@ describe('TAB_ALIASES', () => {
     const appIds = new Set([
       'weigh', 'dilute', 'buffer', 'series', 'ph', 'percent', 'curve', 'kinetics', 'reagent',
       'spectro', 'lab', 'colligative', 'convert', 'reaction', 'electro',
-      'elements', 'bio', 'uncertainty', 'stats', 'analytical', 'physical',
+      'elements', 'bio', 'uncertainty', 'stats', 'analytical', 'physical', 'workflow',
     ]);
     for (const id of Object.keys(TAB_ALIASES)) {
       expect(appIds.has(id), `${id} is aliased but not a tab`).toBe(true);

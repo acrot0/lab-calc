@@ -243,9 +243,7 @@ const bio = byMode({
   centrifuge: (i, o, t) => t('summaries.bioCentrifuge', {
     rpm: fmt(i.rpm, 0), r: i.radius, rcf: fmtSci(o.rcf, 4),
   }),
-  kinetics: (i, o, t) => t('summaries.bioKinetics', {
-    vmax: fmt(o.vmax, 4), km: fmt(o.km, 4), r2: fmt(o.r2, 4),
-  }),
+  kinetics: (i, o, t) => kineticsSummary(i, o, t),
   ligation: (i, o, t) => {
     const ref = o.rows?.find((r) => r.ratio === 3) ?? o.rows?.[0];
     return t('summaries.bioLigation', {
@@ -423,6 +421,40 @@ const stoichiometry = (i, o, t) => {
     : t('summaries.stoichiometry', { lim, mmol, n });
 };
 
+const kineticsSummary = (i, o, t) => {
+  if (i?.mode === 'inhibition') {
+    const modelKey = typeof o?.selectedModel === 'string' && o.selectedModel
+      ? o.selectedModel
+      : (typeof o?.bestModel === 'string' && o.bestModel ? o.bestModel : '');
+    const modelName = modelKey ? t(`kinetics.model_${modelKey}`) : '?';
+    return t('summaries.kineticsInhibition', {
+      model: modelName === `kinetics.model_${modelKey}` ? modelKey : modelName,
+      ki: fmt(o?.ki, 4),
+      km: fmt(o?.km, 4),
+      r2: fmt(o?.r2, 4),
+    });
+  }
+  return t('summaries.bioKinetics', {
+    vmax: fmt(o?.vmax, 4), km: fmt(o?.km, 4), r2: fmt(o?.r2, 4),
+  });
+};
+
+const workflow = (i, o, t) => {
+  const presetId = typeof i?.presetId === 'string' && i.presetId ? i.presetId : null;
+  const titleKey = presetId ? `workflow.preset.${presetId}.title` : null;
+  const translated = titleKey ? t(titleKey) : '';
+  const name = translated && translated !== titleKey ? translated : t('tabs.workflow');
+  const total = Number.isFinite(o?.totalSteps)
+    ? o.totalSteps
+    : (Array.isArray(i?.steps) ? i.steps.length : 0);
+  const failed = Number.isFinite(o?.failedCount) ? o.failedCount : 0;
+  const ok = Math.max(0, total - failed);
+  const scale = Number.isFinite(o?.scaleFactor)
+    ? fmt(o.scaleFactor, 2)
+    : (Number.isFinite(i?.scaleFactor) ? fmt(i.scaleFactor, 2) : '1');
+  return t('summaries.workflow', { name, ok, total, scale });
+};
+
 /** Every kind the history can hold. Two share one summary: the weigh tab
  *  records a solid as either kind depending on which direction was used. */
 const BY_KIND = {
@@ -441,6 +473,8 @@ const BY_KIND = {
   reaction,
   electro,
   bio,
+  kinetics: kineticsSummary,
+  workflow,
   uncertainty,
   stats,
   analytical,

@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { looksLikeExpression } from '../../calc/expression.mjs';
 import { readNumberField, safeEvaluate } from '../field-input.mjs';
 import { fmt } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
-import { claimField } from '../field-bridge.mjs';
+import { claimField, registerField, publishResults } from '../field-bridge.mjs';
 import { useNumberReveal } from '../number-reveal.mjs';
 import { saveFile } from '../save-file.mjs';
 
@@ -39,6 +39,7 @@ function useFillTarget(label) {
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return undefined;
+    const unregister = registerField(el, label);
     let release = null;
     const onFocus = () => {
       release?.();
@@ -48,6 +49,7 @@ function useFillTarget(label) {
     return () => {
       el.removeEventListener('focus', onFocus);
       release?.();
+      unregister();
     };
   }, [label]);
   return inputRef;
@@ -315,6 +317,32 @@ export function Worked({ steps, label }) {
  * The key is the value *and* the row contents, because two different inputs can
  * produce the same headline number with different secondary rows.
  */
+const SUPER_MAP = {
+  '⁻': '-', '⁺': '+', '⁰': '0', '¹': '1', '²': '2', '³': '3',
+  '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+};
+
+function parseResultNumeric(raw) {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim().replace(/−/g, '-');
+  if (!text) return null;
+
+  const sciMatch = text.match(/^([-+]?\d+(?:\.\d+)?)\s*[×x]\s*10([⁻⁺⁰¹²³⁴⁵⁶⁷⁸⁹]+)\s*(.*)$/);
+  if (sciMatch) {
+    const exp = sciMatch[2].split('').map((ch) => SUPER_MAP[ch] ?? '').join('');
+    const num = Number(`${sciMatch[1]}e${exp}`);
+    if (Number.isFinite(num)) {
+      return { value: num, unit: sciMatch[3].trim() };
+    }
+  }
+
+  const plainMatch = text.match(/^([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*(.*)$/);
+  if (!plainMatch) return null;
+  const num = Number(plainMatch[1]);
+  if (!Number.isFinite(num)) return null;
+  return { value: num, unit: plainMatch[2].trim() };
+}
+
 export function Result({ value, unit, note, rows, worked, workedLabel, unc, title }) {
   /*
    * The reveal is keyed on the value, so a second calculation replays it.
@@ -351,15 +379,78 @@ export function Result({ value, unit, note, rows, worked, workedLabel, unc, titl
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef(null);
+  const resultRef = useRef(null);
+  const sourceId = useId();
   useEffect(() => () => {
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
   }, []);
 
   const headline = unc?.value ?? value;
   const shown = useNumberReveal(headline ?? '', [String(headline ?? '')]);
+  const stamp = value === null || value === undefined
+    ? ''
+    : `${headline}|${rows?.map(([k, v]) => `${k}${v}`).join(',') ?? ''}`;
+
+  useEffect(() => {
+    if (value === null || value === undefined) return undefined;
+    const container = resultRef.current;
+    if (!container) return undefined;
+
+    const extracted = [];
+    const mainRaw = container.querySelector('.result-main .sr-only')?.textContent ?? headline;
+    const mainUnitDom = container.querySelector('.result-main .unit')?.textContent ?? '';
+    const parsedMain = parseResultNumeric(mainRaw);
+    if (parsedMain) {
+      const mainLabel = typeof title === 'string' && title.trim() !== ''
+        ? title.trim()
+        : t('convert.calcResult');
+      const fallbackUnit = typeof unit === 'string' ? unit.trim() : '';
+      extracted.push({
+        label: mainLabel,
+        value: parsedMain.value,
+        unit: parsedMain.unit || mainUnitDom.trim() || fallbackUnit,
+      });
+    }
+
+    for (const rowEl of container.querySelectorAll('.result-grid > div')) {
+      if (extracted.length >= 6) break;
+      const rowLabel = rowEl.querySelector('span')?.textContent?.trim() ?? '';
+      const rowRaw = rowEl.querySelector('strong')?.dataset?.value
+        ?? rowEl.querySelector('strong')?.textContent;
+      const parsedRow = parseResultNumeric(rowRaw);
+      if (parsedRow) {
+        extracted.push({
+          label: rowLabel,
+          value: parsedRow.value,
+          unit: parsedRow.unit,
+        });
+      }
+    }
+
+    for (const dl of container.querySelectorAll('dl:not(.worked-steps)')) {
+      if (extracted.length >= 6) break;
+      const dts = dl.querySelectorAll('dt');
+      const dds = dl.querySelectorAll('dd');
+      const len = Math.min(dts.length, dds.length);
+      for (let i = 0; i < len && extracted.length < 6; i++) {
+        const dtLabel = dts[i].textContent?.trim() ?? '';
+        const ddRaw = dds[i].dataset?.value ?? dds[i].textContent;
+        const parsedDd = parseResultNumeric(ddRaw);
+        if (parsedDd) {
+          extracted.push({
+            label: dtLabel,
+            value: parsedDd.value,
+            unit: parsedDd.unit,
+          });
+        }
+      }
+    }
+
+    if (extracted.length === 0) return undefined;
+    return publishResults(sourceId, extracted.slice(0, 6));
+  }, [stamp, value, headline, unit, title, sourceId, t]);
 
   if (value === null || value === undefined) return null;
-  const stamp = `${headline}|${rows?.map(([k, v]) => `${k}${v}`).join(',') ?? ''}`;
 
   async function handleCopy() {
     const text = unit ? `${headline} ${unit}` : String(headline);
@@ -374,7 +465,7 @@ export function Result({ value, unit, note, rows, worked, workedLabel, unc, titl
   }
 
   return (
-    <div className="result" role="status" aria-live="polite">
+    <div className="result" ref={resultRef} role="status" aria-live="polite">
       <div className="result-body" key={stamp}>
         <div className="result-main">
           {/*

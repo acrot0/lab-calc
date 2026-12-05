@@ -39,7 +39,10 @@ Lab Calc 的定位是**带记忆的计算器**：每次计算自动留存，可�
 | `reaction.mjs` | 反应计量与合成当量表 | 配平校验 + 限量试剂判定 + 理论/分离收率 + 原子经济性 + 一键放大当量表 |
 | `reagent.mjs` | 浓试剂换算 | 由质量分数与密度求摩尔浓度；当量浓度、质量摩尔浓度、摩尔分数 |
 | `reagent.mjs` | 离子强度与活度系数 | **Davies 方程**：log₁₀γ = −A·z²·(√I/(1+√I) − 0.3·I) |
-| `reagent.mjs` | 分光光度与 4PL | Beer–Lambert：A = εcl，线性回归（OLS / 1/x / 1/x²）及多起点 LM 4PL ELISA/IC50 拟合 |
+| `reagent.mjs` | 分光光度与 4PL | Beer–Lambert：A = εcl，线性回归（OLS / 1/x / 1/x²），多起点 LM 4PL 拟合与 Bates–Watts Delta-Method 95% 置信带/EC50 CI |
+| `kinetics.mjs` | 酶动力学与抑制 | Michaelis–Menten 拟合（kcat/Km）、Copeland 四模型酶抑制全球拟合（Ki）、AICc 优选与 Cheng–Prusoff 换算 |
+| `workflow.mjs` | 流程串联 DAG | 多步骤配液/电泳/组装拓扑管道传递、外延/内含缩放不变量与 Bench Mode 合并 |
+| `audit-seal.mjs` | ALCOA+ 审计封签 | RFC 8785 (JCS) 确定性规范化 + FIPS 180-4 SHA-256 备份与打印报告防篡改校验 |
 | `instrumental.mjs` | 色谱方法转移 | **USP <621> / Ph. Eur. 2.2.46**：L/dp 校核、流速/进样/梯度时间缩放、滞留补偿与 Kozeny–Carman 反压比 |
 | `bio.mjs` | 引物、蛋白、qPCR 与克隆 | **SantaLucia (1998)** 引物 Tm、**ExPASy/Pace 1995** 蛋白 A280、**Pfaffl/Livak** qPCR 及 **Gibson / NEBuilder HiFi** 组装 |
 | `pipette.mjs` | 移液器规划 | **ISO 8655-2:2022** 可定制枪架（P2–P5000）分度取整、不确定度合成与多级稀释拆分 |
@@ -64,7 +67,7 @@ Kf / Kb 用的是标准表列值（水 Kf=1.86、Kb=0.512 K·kg/mol 等），共
 
 ## 三、结果是怎么验证的
 
-**2893 个自动化测试**（143 个测试文件）+ **20 项对已知答案的冒烟检查**。
+**2955 个自动化测试**（146 个测试文件）+ **20 项对已知答案的冒烟检查**。
 
 验证方式分三层：
 
@@ -159,7 +162,7 @@ Kf / Kb 用的是标准表列值（水 Kf=1.86、Kb=0.512 K·kg/mol 等），共
 ### 写论文时
 
 - **方法学与配制溯源**：导出的 Excel 表格可直接作为配制记录附在补充材料里；称量/稀释/缓冲液可直接生成 **70×38 mm 矢量试剂瓶签**，打印审计报告自动带出绑定试剂的批号、库位与纯度元数据。
-- **可复现性**：JSON 备份文件包含完整输入输出，换电脑可继续，三年后能查。
+- **可复现性与防篡改封签**：JSON 备份文件包含完整输入输出并附带 RFC 8785 JCS + SHA-256 完整性封签，换电脑导入时自动核验未遭篡改。
 - **数据整理**：Excel 导出每个输入输出独占一列，可直接排序、筛选、作图；CSV 是扁平的五列格式，适合快速粘贴。
 
 ### 准备复试时
@@ -184,7 +187,7 @@ Kf / Kb 用的是标准表列值（水 Kf=1.86、Kb=0.512 K·kg/mol 等），共
 git clone https://github.com/acrot0/lab-calc
 cd lab-calc
 npm install
-npm test          # 2893 个测试
+npm test          # 2955 个测试
 npm run verify    # 20 项已知答案检查
 ```
 
@@ -196,4 +199,4 @@ npm run verify    # 20 项已知答案检查
 
 ---
 
-*本文算法表与可验证清单已同步至 v1.9.0（测试基线仍由 `npm run verify` 实时核对）。局限性一节不是免责声明，是使用说明——知道工具在哪里失效，比相信它处处有效更有用。*
+*本文算法表与可验证清单已同步至 v2.0.0（测试基线仍由 `npm run verify` 实时核对）。局限性一节不是免责声明，是使用说明——知道工具在哪里失效，比相信它处处有效更有用。*

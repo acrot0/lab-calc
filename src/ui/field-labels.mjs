@@ -258,7 +258,7 @@ const COMMON = {
   r2: { zh: 'R²', en: 'R²' },
   EaKJ: { zh: '活化能 (kJ/mol)', en: 'Activation energy (kJ/mol)' },
   lambda: { zh: '摩尔电导率', en: 'Molar conductivity' },
-  alpha: { zh: '解离度', en: 'Degree of dissociation' },
+  alpha: { zh: '解离度 / 抑制因子 α', en: 'Degree of dissociation / α' },
   K: { zh: '平衡常数 K', en: 'Equilibrium constant K' },
   eutecticC: { zh: '低共熔温度 (°C)', en: 'Eutectic temperature (°C)' },
   xA: { zh: '摩尔分数 x', en: 'Mole fraction x' },
@@ -357,6 +357,22 @@ const COMMON = {
   stackingVolumeMl: { zh: '浓缩胶体积 (mL)', en: 'Stacking volume (mL)' },
   gelCount: { zh: '配胶数量 (块)', en: 'Number of gels' },
   acrylamideStockPct: { zh: '丙烯酰胺母液浓度 (%)', en: 'Acrylamide/Bis stock (%)' },
+
+  /* --- v2.0 Workflow & Enzyme Inhibition --- */
+  presetId: { zh: '流程模板', en: 'Protocol preset' },
+  scaleFactor: { zh: '整链缩放倍数', en: 'Chain scale factor' },
+  totalSteps: { zh: '流程总步数', en: 'Total workflow steps' },
+  failedCount: { zh: '失败步骤数', en: 'Failed steps' },
+  bestModel: { zh: 'AICc 最优抑制模型', en: 'Best AICc inhibition model' },
+  selectedModel: { zh: '所选抑制模型', en: 'Selected inhibition model' },
+  mergedBenchSteps: { zh: '合并操作步骤', en: 'Merged bench steps' },
+  ki: { zh: '抑制常数 Ki', en: 'Inhibition constant Ki' },
+  ic50: { zh: '半数抑制浓度 IC50', en: 'IC50' },
+  substrate: { zh: '底物浓度 [S]', en: 'Substrate [S]' },
+  inhibitor: { zh: '抑制剂浓度 [I]', en: 'Inhibitor [I]' },
+  aicc: { zh: 'AICc 准则值', en: 'AICc' },
+  akaikeWeight: { zh: 'Akaike 权重', en: 'Akaike weight' },
+  inhText: { zh: '抑制动力学数据表', en: 'Inhibition data table' },
 };
 
 

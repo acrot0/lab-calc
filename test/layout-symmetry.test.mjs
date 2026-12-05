@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 
 /*
  * The form card's width, read out of the stylesheet.
@@ -35,7 +35,7 @@ import { readFileSync } from 'node:fs';
  * that decide it is enough to catch a regression, and it fails on the cause
  * rather than on a symptom.
  */
-const css = readFileSync('src/ui/styles.css', 'utf8');
+const css = loadStylesCss();
 
 /**
  * Rule bodies for a selector, comments stripped so prose cannot match.

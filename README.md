@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/icon-192.png" width="76" alt="Lab Calc Logo" />
   <h1>Lab Calc</h1>
-  <p><b>会记账的离线实验室工作台</b> —— 24 个化学/生物模块 · 仪器推断不确定度 · 期刊级矢量出图 · 四端离线</p>
+  <p><b>会记账的离线实验室工作台</b> —— 25 个化学/生物模块 · 仪器推断不确定度 · 期刊级矢量出图 · 四端离线</p>
   <p>
     <a href="https://acrot0.github.io/lab-calc/"><b>在线使用</b></a> ·
     <a href="#安装与多端交付"><b>下载</b></a> ·
@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/github/v/release/acrot0/lab-calc?style=flat-square&color=0f766e" alt="Release" />
     <img src="https://img.shields.io/github/actions/workflow/status/acrot0/lab-calc/ci.yml?style=flat-square" alt="CI" />
-    <img src="https://img.shields.io/badge/tests-2893%20passing-0f766e?style=flat-square" alt="Tests" />
+    <img src="https://img.shields.io/badge/tests-2955%20passing-0f766e?style=flat-square" alt="Tests" />
     <img src="https://img.shields.io/github/license/acrot0/lab-calc?style=flat-square" alt="MIT" />
     <img src="https://img.shields.io/badge/offline--first-PWA%20%7C%20Tauri%20%7C%20Android-334155?style=flat-square" alt="Platforms" />
   </p>
@@ -41,17 +41,17 @@
 
 ## 核心创新
 
-1. **计算即台账（Calculation-as-Record）**：纯前端对齐 **ALCOA+** 原则——自动时间戳、不可变参数快照、`deletedAt` 墓碑回收站与撤销条、自由备注与 `#tag` 过滤、按倍数批量缩放配方，并支持派生双语摘要的 Excel / CSV / Markdown / PDF / JSON 导出。
-2. **仪器驱动的不确定度预算与贡献条**：无需预知每一项 `±`，只需选定容量瓶等级（A/B）、移液管与天平参数，依据 **ISO 1042 / ISO 648 / ASTM E288 / ASTM E969 / Eurachem QUAM:2012 §8.1.4** 按保守矩形分布自动推导合成不确定度，并以堆叠贡献条标出主误差源。
-3. **精确平衡求解与期刊矢量 SVG 导出**：滴定采用全质子化态电荷平衡；溶解度与络合平衡采用 `pX = −log₁₀[X]` 对数空间 Newton–Raphson 联立求解；酶动力学与 **ELISA / 剂量–反应 4PL 曲线（`EC50/IC50`，含 `1/y`/`1/y²` 加权与 FDA/EMA ±15% 回算）** 采用 Levenberg–Marquardt 非线性拟合；内置 **USP <621> HPLC→UHPLC 方法转移**与梯度对比图、**SantaLucia (1998) + Owczarzy (2004) 引物 $T_m$**、**Gibson / NEBuilder HiFi 多片段组装**（含环状质粒矢量图）、**ExPASy ProtParam + Pace 1995 $A_{280}$ 蛋白参数与 Kyte–Doolittle 疏水性剖面**、**Pfaffl (2001) / Livak qPCR 相对定量（含 MIQE 效率校核）** 与 **有机合成当量表**。科学图表配备悬停十字准星与 `DiagramToolbar`，一键导出 **Nature (89/183 mm)**、**ACS (84/178 mm)**、**RSC (83 mm)**、**Cell (85 mm)** 独立矢量 SVG（支持深色下切换「论文白底模式」）。
-4. **`⌘K` 即时快算、96 孔板与制胶台面、可定制枪架与防错读排版**：`⌘K / Ctrl+K` 全局中枢可直接求值 `NaCl 0.15M 500mL`、`MW H2SO4`、`250 uL to mL` 并支持 4PL / Gibson / SDS-PAGE 等全子模式别名直达；12 个核心配液与换算标签页接入防抖实时推演；梯度稀释内置 **96 孔板稀释设计器**（含富余量预算与 UTF-8 CSV 导出）；称量配制支持 **无水盐 ↔ 水合物双向换算**；实验台计算内置 **Laemmli SDS-PAGE 制胶配方**（含 kDa 分离标尺矢量图）及与 PCR Master Mix 共用的全屏防休眠 **Bench Mode**；内置 ISO 8655-2 可定制移液器枪架（覆盖 `P2`–`P5000`，含 `P100`/`P5000`）；主读数采用 Geist Tabular 数字与反错读遮罩揭示，无下界物理量强制 `fmtSci` 科学记数防止微小量显示为 `0`。
-5. **118 元素周期表与分子结构渲染**：支持 **0–6000 K** 物态温度滑块实时演示固/液/气相变、最多 4 元素雷达对比、对数色标热图、键盘方向键导航与内联 SMILES 2D 分子结构绘制。
-6. **零账户四端离线工作台与 GLP 台面闭环**：内置 **11 套主题**（默认「实验纸本 Lab Paper」浅色与暗室深色，含 Catppuccin、Rosé Pine、Gruvbox、Solarized）、中英双语、2×2 实验台驾驶舱、试剂柜效期提醒与称量/稀释/缓冲液一键生成 **70×38 mm 热敏矢量瓶签**、可打印审计报告自动附带试剂批号与库位溯源、Web Audio 多路计时器与纯矢量分享卡片。
+1. **计算即台账（ALCOA+ 离线防篡改审计封签）**：纯前端对齐 **ALCOA+** 原则——自动时间戳、不可变参数快照、`deletedAt` 墓碑回收站与撤销条、自由备注与 `#tag` 过滤、按倍数批量缩放配方；JSON 备份与可打印 GLP 审计报告现已内置 **RFC 8785 (JCS) 规范序列化 + FIPS 180-4 SHA-256 离线防篡改封签**（Web Crypto 与纯 JS 离线双轨校验），并支持派生双语摘要的 Excel / CSV / Markdown / PDF / JSON 导出。
+2. **响应式实验流程串联（Protocol Chain DAG）与计算器双向数据桥**：新增 **流程串联（Workflow）** 标签页与 `CAPABILITY_REGISTRY`，支持将称量、稀释、缓冲、梯度、96 孔板、SDS-PAGE 制胶与 Gibson 组装串联为上游→下游自动传参 DAG，执行保持浓度/pH/稀释倍数不变的外延量整体缩放并合并生成 **Bench Mode** 台面执行清单；科学计算器抽屉同步升级双向数据桥（`field-bridge.mjs`），支持一键引用当前计算结果胶囊并在任意注册字段间精准回填。
+3. **仪器驱动的不确定度预算与贡献条**：无需预知每一项 `±`，只需选定容量瓶等级（A/B）、移液管与天平参数，依据 **ISO 1042 / ISO 648 / ASTM E288 / ASTM E969 / Eurachem QUAM:2012 §8.1.4** 按保守矩形分布自动推导合成不确定度，并以堆叠贡献条标出主误差源。
+4. **精确平衡求解、统计置信带、酶抑制 $K_i$ 优选与期刊 SVG 导出**：滴定采用全质子化态电荷平衡；溶解度与络合平衡采用 `pX = −log₁₀[X]` 对数空间 Newton–Raphson 联立求解；**4PL 剂量–反应曲线**依据 Bates & Watts (1988) 新增 **Delta-Method 逐点 95% 置信带阴影与非对称 $\mathrm{EC}_{50}/\mathrm{IC}_{50}$ 95% 置信区间**；**酶动力学**新增 **Copeland 四模型酶抑制全球拟合（竞争/非竞争/反竞争/混合型）、$\mathrm{AIC}_c$ 模型优选与 Cheng–Prusoff / Cer et al. (2009) $\mathrm{IC}_{50} \leftrightarrow K_i$ 换算**；同时内置 **USP <621> HPLC→UHPLC 方法转移**、**SantaLucia (1998) + Owczarzy (2004) 引物 $T_m$**、**Gibson / NEBuilder HiFi 多片段组装**、**ExPASy ProtParam + Pace 1995 $A_{280}$ 蛋白参数与 Kyte–Doolittle 疏水性剖面**、**Pfaffl (2001) / Livak qPCR 相对定量** 与 **有机合成当量表**。科学图表配备悬停十字准星与 `DiagramToolbar`，一键导出 **Nature (89/183 mm)**、**ACS (84/178 mm)**、**RSC (83 mm)**、**Cell (85 mm)** 独立矢量 SVG。
+5. **`⌘K` 即时快算、96 孔板与制胶台面、可定制枪架与防错读排版**：`⌘K / Ctrl+K` 全局中枢可直接求值 `NaCl 0.15M 500mL`、`MW H2SO4`、`250 uL to mL` 并支持流程串联 / 抑制 $K_i$ / 4PL / Gibson / SDS-PAGE 等全子模式别名直达；12 个核心配液与换算标签页接入防抖实时推演；梯度稀释内置 **96 孔板稀释设计器**；称量配制支持 **无水盐 ↔ 水合物双向换算**；实验台计算内置 **Laemmli SDS-PAGE 制胶配方**及与 PCR Master Mix 共用的全屏防休眠 **Bench Mode**；内置 ISO 8655-2 可定制移液器枪架（`P2`–`P5000`）；主读数采用 Geist Tabular 数字与反错读遮罩揭示，无下界物理量强制 `fmtSci` 科学记数防止微小量显示为 `0`。
+6. **118 元素周期表、零账户四端离线工作台与模块化按需拆包**：支持 **0–6000 K** 物态温度滑块、4 元素雷达对比与内联 SMILES 2D 结构；内置 **11 套主题**、中英双语异步按需加载（`LocaleContext`）、弹层组件懒加载与模块化拆分（`BioTab` 子模块）、2×2 实验台驾驶舱、试剂柜效期提醒、**70×38 mm 热敏矢量瓶签** 与基于性质的科学不变量测试守护。
 
-## 24 个功能模块
+## 25 个功能模块
 
 <details>
-<summary>展开查看全部 24 个模块（按 5 大实验分组排列）</summary>
+<summary>展开查看全部 25 个模块（按 5 大实验分组排列）</summary>
 
 | 标签页 | 算什么 | 分组 |
 |---|---|---|
@@ -74,8 +74,9 @@
 | **元素周期表** | 118 元素数据、0–6000 K 物态滑块、雷达对比、对数热图与 SMILES 2D 结构 | 物化与图表 |
 | **单位换算** | 质量、体积、浓度与温度单位换算，显式拒绝跨维度无效换算 | 物化与图表 |
 | **生物** | 14 项子计算：核酸定量、260/280 纯度、Oligo、双引物 Tm、Gibson/NEBuilder 组装、蛋白参数/A280、qPCR 相对定量、细胞接种、倍增时间、RPM↔RCF、连接摩尔比、细胞计数与酶动力学 | 生物与药学 |
-| **酶动力学** | Michaelis–Menten 非线性拟合（kcat / kcat/Km）与孔板批量初速度扣空白 | 生物与药学 |
+| **酶动力学** | Michaelis–Menten 拟合（kcat/Km）、Copeland 四模型酶抑制全球拟合（Ki/AICc）、Cheng–Prusoff 换算与批量初速度 | 生物与药学 |
 | **总览** | 2×2 实验台驾驶舱：最近续算、临期试剂预警、环形计时器与台账统计 | 台面工具 |
+| **流程串联** | 多步骤实验流程 DAG 引擎：称量/稀释/缓冲/梯度/96孔板/制胶/Gibson 跨步参数传递、整体缩放与 Bench Mode 合并 | 台面工具 |
 | **实验台计算** | 摩尔↔质量↔体积、菌落计数 CFU/mL、核酸拷贝数、Master Mix 与 SDS-PAGE 制胶（均支持 Bench Mode） | 台面工具 |
 | **试剂柜** | 瓶级台账（批号/位置/开瓶日/效期），临期与过期状态自动置顶标红 | 台面工具 |
 | **计时器** | 多路平行倒计时（支持 `90s` / `2h`）、Web Audio 合成响铃与标题栏提醒 | 台面工具 |
@@ -121,13 +122,13 @@ SHA-1    B8:2E:6B:A6:7F:FB:8D:34:31:37:FE:50:C3:AD:26:F3:69:C0:DB:D1
 npm install
 npm run dev      # 启动开发服务器
 npm run build    # 构建纯静态产物到 dist/
-npm test         # 运行 2893 个测试（143 个测试文件）
+npm test         # 运行 2955 个测试（146 个测试文件）
 npm run verify   # 导入完整性 + 死导出 + 图标测量 + 许可 + 设计审计 + 文档数字核对 + 冒烟检查
 ```
 
 | 指标 | 状态 |
 |---|---|
-| **代码与测试** | 测试 2893 通过 / 143 文件 · 纯函数计算层（`src/calc/`）零 DOM/i18n 副作用 |
+| **代码与测试** | 测试 2955 通过 / 146 文件 · 纯函数计算层（`src/calc/`）零 DOM/i18n 副作用 |
 | **多端与导出** | Web (PWA) · Windows (Tauri / Electron) · Android · Excel / CSV / Markdown / PDF / JSON / 期刊 SVG |
 | **字体与图标** | [Geist](https://vercel.com/font) & [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL-1.1) · [Phosphor Icons](https://phosphoricons.com) (MIT) |
 

@@ -41,7 +41,19 @@ export default defineConfig(({ mode }) => ({
   // Relative base so the build works both at a domain root and under the
   // /lab-calc/ subpath GitHub Pages serves project sites from.
   base: './',
-  build: { outDir: 'dist' },
+  build: {
+    outDir: 'dist',
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
+            { name: 'icons', test: /node_modules[\\/]@phosphor-icons[\\/]/, priority: 20 },
+          ],
+        },
+      },
+    },
+  },
   /*
    * The desktop build is a plain script; the web build is a module.
    *

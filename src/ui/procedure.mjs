@@ -82,6 +82,35 @@ const RECIPES = {
   },
 };
 
+/**
+ * Unified capability registry across legacy history-record kinds and newer
+ * wet-lab protocol/sub-mode kinds.
+ *
+ * Kept separate from `RECIPES` / `proceduralKinds()` so legacy history export
+ * and batch-scaling contracts remain 100% backward-compatible.
+ */
+export const CAPABILITY_REGISTRY = Object.freeze({
+  massForMolarity: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: false, category: 'chem' }),
+  stockFromSolid: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: true, stepType: 'weigh', category: 'chem' }),
+  dilution: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: true, stepType: 'dilute', category: 'chem' }),
+  bufferRecipe: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: true, stepType: 'buffer', category: 'chem' }),
+  dilutionSeries: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: true, stepType: 'series', category: 'chem' }),
+  workflow: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: false, category: 'workflow' }),
+  gibson: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: true, stepType: 'gibson', category: 'bio' }),
+  gel: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: true, stepType: 'gel', category: 'bio' }),
+  pcrMix: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: false, category: 'bio' }),
+  plate: Object.freeze({ procedural: true, scalable: true, benchMode: true, workflowStep: true, stepType: 'plate', category: 'bio' }),
+  hydrate: Object.freeze({ procedural: false, scalable: true, benchMode: false, workflowStep: false, category: 'chem' }),
+  stoich: Object.freeze({ procedural: false, scalable: true, benchMode: false, workflowStep: false, category: 'chem' }),
+});
+
+/** Look up capability metadata for a kind, or null when unregistered. */
+export function capabilityFor(kind) {
+  return typeof kind === 'string' && Object.hasOwn(CAPABILITY_REGISTRY, kind)
+    ? CAPABILITY_REGISTRY[kind]
+    : null;
+}
+
 /** Whether a kind has a procedure at all. */
 export function hasProcedure(kind) {
   return Object.hasOwn(RECIPES, kind);
@@ -174,6 +203,9 @@ function fill(template, values) {
  * with no steps is a promise the file does not keep.
  */
 export function procedureFor(record, locale = 'zh') {
+  if (record?.kind === 'workflow') {
+    return procedureForWorkflow(record, locale);
+  }
   const recipe = RECIPES[record?.kind];
   if (!recipe) return null;
   const values = valuesFor(record);
@@ -221,4 +253,39 @@ export function proceduresFor(entries, locale = 'zh') {
       return p ? { summary: e?.summary ?? '', ...p } : null;
     })
     .filter(Boolean);
+}
+
+/**
+ * Render `{ title, steps }` for an evaluated workflow result or a saved
+ * `workflow` history record. Returns null if there are no runnable bench steps.
+ */
+export function procedureForWorkflow(recordOrResult, locale = 'zh') {
+  if (!recordOrResult || typeof recordOrResult !== 'object') return null;
+  const source = recordOrResult.outputs && typeof recordOrResult.outputs === 'object'
+    ? recordOrResult.outputs
+    : recordOrResult;
+  const benchSteps = Array.isArray(source.mergedBenchSteps) ? source.mergedBenchSteps : [];
+  if (benchSteps.length === 0) return null;
+
+  const totalSteps = typeof source.totalSteps === 'number'
+    ? source.totalSteps
+    : (Array.isArray(source.steps) ? source.steps.length : benchSteps.length);
+  const scaleFactor = typeof source.scaleFactor === 'number' && Number.isFinite(source.scaleFactor)
+    ? source.scaleFactor
+    : (typeof recordOrResult.inputs?.scaleFactor === 'number' ? recordOrResult.inputs.scaleFactor : 1);
+
+  const customTitle = typeof recordOrResult.title === 'string' && recordOrResult.title.trim().length > 0
+    ? recordOrResult.title.trim()
+    : null;
+  const scaleSuffix = scaleFactor !== 1 ? ` ×${fmt(scaleFactor, 2)}` : '';
+  const title = customTitle ?? (locale === 'en'
+    ? `Workflow protocol (${totalSteps} steps${scaleSuffix})`
+    : `实验工作流（${totalSteps} 步${scaleSuffix}）`);
+
+  const steps = benchSteps
+    .filter((item) => item && typeof item.label === 'string' && typeof item.detail === 'string')
+    .map((item) => `[${(item.stepIndex ?? 0) + 1}] ${item.label}: ${item.detail}`);
+
+  if (steps.length === 0) return null;
+  return { title, steps };
 }

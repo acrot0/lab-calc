@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../LocaleContext.jsx';
 import { recordSummary } from '../summaries.mjs';
 import { fieldLabel } from '../field-labels.mjs';
 import { formulaOf } from '../../calc/data/formulas.mjs';
+import { sealReportSnapshot } from '../audit-seal.mjs';
 
 /**
  * The printable lab report.
@@ -50,9 +51,26 @@ import { formulaOf } from '../../calc/data/formulas.mjs';
  * the visibility rule is in the stylesheet with the rest of the print rules
  * rather than inline here.
  */
-export default function Report({ entries, title }) {
+export default function Report({ entries = [], groups = [], title }) {
   const { t, locale } = useI18n();
-  const now = new Date();
+  const now = useMemo(() => new Date(), [entries, groups]);
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? String(__APP_VERSION__) : '';
+  const [seal, setSeal] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    sealReportSnapshot({
+      entries,
+      groups,
+      appVersion,
+      generatedAt: now.toISOString(),
+    }).then((next) => {
+      if (!cancelled) setSeal(next);
+    }).catch(() => {
+      if (!cancelled) setSeal(null);
+    });
+    return () => { cancelled = true; };
+  }, [entries, groups, appVersion, now]);
 
   // The entry's own formula, looked up by the tab it came from. A record whose
   // kind has no registry entry — an old record, or one from a removed tab —
@@ -201,6 +219,33 @@ export default function Report({ entries, title }) {
           </article>
         );
       })}
+
+      {seal && (
+        <footer className="report-audit-footer">
+          <div className="report-audit-head">
+            <strong>{t('report.auditTitle')}</strong>
+            <span className="report-audit-algo">{seal.algorithm}</span>
+          </div>
+          <dl className="report-audit-meta">
+            <div>
+              <dt>{t('report.auditShortCode')}</dt>
+              <dd><code>{seal.shortCode}</code></dd>
+            </div>
+            <div>
+              <dt>{t('report.auditCount')}</dt>
+              <dd>{seal.recordCount}</dd>
+            </div>
+            <div>
+              <dt>{t('report.software')}</dt>
+              <dd>{appVersion || t('app.footerVersion')}</dd>
+            </div>
+            <div className="report-audit-hash">
+              <dt>{t('report.auditSha256')}</dt>
+              <dd><code>{seal.sha256}</code></dd>
+            </div>
+          </dl>
+        </footer>
+      )}
     </div>
   );
 }

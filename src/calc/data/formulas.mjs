@@ -674,6 +674,30 @@ export const FORMULAS = [
       { key: 'xA', unit: null },
     ],
   },
+  {
+    id: 'workflow',
+    module: 'workflow.mjs',
+    equation: 'xᵢ = fᵢ(uᵢ, {scale · yⱼ})   V_scaled = α · V_base',
+    source: 'Sequential directed acyclic graph (DAG) protocol evaluator combining '
+      + 'solution preparation, Henderson–Hasselbalch buffers, serial and 96-well '
+      + 'plate dilutions, SDS-PAGE casting, and Gibson/NEBuilder DNA assembly.',
+    assumptions: [
+      'Upstream outputs pipe only to downstream steps (acyclic evaluation order) '
+      + 'with optional multiplicative unit conversion.',
+      'Whole-chain scaling multiplies extensive quantities (volumes, masses, gel '
+      + 'counts, pmol) while preserving intensive quantities (concentrations, pH, %T).',
+      'Each step is validated independently; a failing step flags its own card and '
+      + 'any downstream link that depends on it without aborting unrelated steps.',
+    ],
+    inputs: [
+      { key: 'steps', type: 'number', unit: null, min: 1 },
+      { key: 'scale', type: 'number', unit: null, min: 0 },
+    ],
+    outputs: [
+      { key: 'result', unit: null },
+      { key: 'steps', unit: null },
+    ],
+  },
 ];
 
 /** Look up a formula by id. */

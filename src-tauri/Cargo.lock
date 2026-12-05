@@ -1818,7 +1818,7 @@ dependencies = [
 
 [[package]]
 name = "lab-calc"
-version = "1.9.0"
+version = "2.0.0"
 dependencies = [
  "log",
  "serde",

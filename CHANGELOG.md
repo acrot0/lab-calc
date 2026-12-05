@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-05
+
+### Added
+
+- **Reactive Protocol Chain DAG & Capability Registry (`src/calc/workflow.mjs`, `src/ui/tabs/WorkflowTab.jsx`, `src/ui/procedure.mjs`).** Added `evaluateWorkflow`, `scaleWorkflowSteps`, `WORKFLOW_PRESETS`, and `CAPABILITY_REGISTRY` orchestrating multi-step wet-lab preparations (`weigh`, `dilute`, `buffer`, `series`, `plate`, `gel`, `gibson`) with topological upstream-to-downstream parameter piping, cycle/forward-reference guards, extensive-only batch scaling invariants, and merged `BenchMode` execution checklists.
+- **Bidirectional Calculator-to-Field/Result Bridge (`src/ui/field-bridge.mjs`, `src/ui/components/CalculatorDrawer.jsx`).** Added live field registry (`registerField`, `listFields`, `fillFieldById`) and live result snapshot channel (`publishResults`, `getLatestResults`) so users can pull active tab outputs straight into calculator expressions and write computed values back to any mounted numeric input.
+- **ALCOA+ Offline Tamper-Evident Audit Seal (`src/ui/audit-seal.mjs`, `src/ui/export.mjs`, `src/ui/components/Report.jsx`).** Added RFC 8785 JSON Canonicalization Scheme (`canonicalizeJcs`) and FIPS 180-4 SHA-256 (`sha256Hex` using Web Crypto with pure-JS offline fallback) to seal exported JSON bundles (`sealBundle` / `verifyBundle`) and printable GLP audit reports (`sealReportSnapshot`) with 12-char verification short codes.
+- **4PL Delta-Method 95% confidence bands & asymmetric EC50 CI (`src/calc/reagent.mjs`, `src/ui/tabs/SpectroTab.jsx`).** Extended `fitFourPL` using Bates & Watts (1988) weighted Jacobian covariance to compute pointwise `yLo`/`yHi` 95% confidence bands across the 80-point semi-log curve and back-transformed asymmetric 95% confidence intervals for `EC50` / `IC50` (`ci95.ec50`).
+- **Enzyme inhibition global kinetics (Ki), AICc selection & Cheng–Prusoff (`src/calc/kinetics.mjs`, `src/ui/tabs/KineticsTab.jsx`).** Added `evalInhibitionRate`, `fitEnzymeInhibition`, and `chengPrusoff` implementing Copeland's competitive (Eq. 3.1), noncompetitive (Eq. 3.4), uncompetitive (Eq. 3.6), and mixed (Eq. 3.2) models via log-parameterized multi-start Levenberg–Marquardt global fitting, small-sample `AICc` + Akaike weights ranking, natural-space 95% CIs, Lineweaver–Burk diagnostics, and Cer et al. (2009) generalized IC50-to-Ki conversion.
+
+### Changed
+
+- **Async locale & modal code-splitting + modular `BioTab` architecture (`src/ui/LocaleContext.jsx`, `src/ui/App.jsx`, `src/ui/tabs/bio/*`).** Lazy-loaded `en.mjs`, all 25 tab modules, and heavy modal components (`NoticeModal`, `NavEditor`, `CalculatorDrawer`, `QuickJump`) while extracting `BioPrimerSection`, `BioProteinSection`, `BioQpcrSection`, and `BioGibsonSection` for cleaner bundle boundaries.
+
 ## [1.9.0] - 2026-12-05
 
 ### Added

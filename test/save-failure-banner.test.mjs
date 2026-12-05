@@ -228,6 +228,11 @@ describe('the standing banner for a rejected write', () => {
     try {
       await renderApp(s.store);
       expect(() => banner().querySelector('.save-failed-export').click()).not.toThrow();
+      for (let i = 0; i < 60 && created.length === 0; i += 1) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => { clearTimeout(timer); resolve(); }, 10);
+        });
+      }
       expect(created).toHaveLength(1);
       expect(clicks).toHaveLength(1);
       expect(clicks[0]).toMatch(/\.json$/);

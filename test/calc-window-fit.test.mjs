@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fs from 'node:fs';
+import { loadStylesCss } from './helpers/load-css.mjs';
 
 /*
  * The calculator window opens with the whole keypad visible.
@@ -17,12 +17,6 @@ import fs from 'node:fs';
  * and gaps. Viewport height is not modelled; `100dvh` is the other term in the
  * `min()` and is not what this is about.
  */
-const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-
-function read(rel) {
-  return fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
-}
-
 /** The `Npx` value of a custom property in `:root`, as a number. */
 function spaceScale(css) {
   const scale = {};
@@ -31,7 +25,7 @@ function spaceScale(css) {
 }
 
 describe('calculator window fit', () => {
-  const css = read('src/ui/styles.css');
+  const css = loadStylesCss();
 
   it('should count nine key rows on each function page', async () => {
     // Four function rows, one memory row and four digit rows — the same on both

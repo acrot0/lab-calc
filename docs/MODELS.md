@@ -251,7 +251,68 @@ $$Y = \text{Bottom} + \frac{\text{Top} - \text{Bottom}}{1 + 10^{(\log_{10}\mathr
 
 ---
 
-## 16. 所有模块共同的未建模边界
+## 16. 4PL 回归 Delta-Method 95% 置信带与 $\mathrm{EC}_{50}$ 置信区间（`src/calc/reagent.mjs`：`fitFourPL`）
+
+在 Section 13 的四参数 Logistic 模型基础上，`fitFourPL` 依据 Bates & Watts (1988) 非线性回归渐近协方差理论，计算参数 95% 置信区间与整条曲线的逐点 95% 置信带（供 `SpectroTab` 半对数曲线渲染阴影带）：
+
+- **非线性最小二乘渐近协方差矩阵**：当 $n > 4$（自由度 $\mathrm{df} = n - 4 \ge 1$）且加权正规方程矩阵可逆时，基于收敛处解析 Jacobian $\mathbf{J}$ 与对角权重矩阵 $\mathbf{W}$ 构造协方差矩阵：
+  $$\mathbf{Cov}(\hat{\theta}) = \hat{s}^2 \left(\mathbf{J}^\top \mathbf{W} \mathbf{J}\right)^{-1}, \qquad \hat{s}^2 = \frac{\mathrm{SSE}_w}{n - 4}$$
+  其中 $\hat{\theta} = [\text{Bottom},\, \text{Top},\, \log_{10}\mathrm{EC}_{50},\, \text{HillSlope}]^\top$。
+- **Delta-Method 逐点 95% 置信带**：在横轴 $[\log_{10}(x_{\min}/2),\, \log_{10}(2x_{\max})]$ 的 80 个等间距对数网格点上，计算响应对参数的解析梯度 $\mathbf{g}(x) = \nabla_\theta Y(\log_{10} x;\,\hat{\theta})$，并由双侧 Student-$t$ 临界值 $t_{0.975,\,n-4}$ 给出置信带半宽 $D(x)$ 与上下界 `[yLo, yHi]`：
+  $$D(x) = t_{0.975,\,n-4} \sqrt{\mathbf{g}(x)^\top \mathbf{Cov}(\hat{\theta})\, \mathbf{g}(x)}, \qquad Y_{95\%}(x) = \hat{Y}(x) \pm D(x)$$
+- **非对称反向变换 $\mathrm{EC}_{50}$ 95% 置信区间**：先在对数参数空间构造对称区间 $\log_{10}\mathrm{EC}_{50} \pm t_{0.975,\,n-4}\cdot\mathrm{SE}(\log_{10}\mathrm{EC}_{50})$，再经以 10 为底的指数反向映射得到保持正定与对数正态偏态的 $\mathrm{EC}_{50}$ / $\mathrm{IC}_{50}$ 95% 置信区间（`ci95.ec50`）：
+  $$\left[10^{\log_{10}\mathrm{EC}_{50} - t_{0.975,\,n-4}\cdot\mathrm{SE}(\log_{10}\mathrm{EC}_{50})},\; 10^{\log_{10}\mathrm{EC}_{50} + t_{0.975,\,n-4}\cdot\mathrm{SE}(\log_{10}\mathrm{EC}_{50})}\right]$$
+- **自由度与奇异矩阵护栏**：当 $n = 4$（零自由度）或 $\mathbf{J}^\top \mathbf{W} \mathbf{J}$ 病态奇异时，`cov`、`ci95` 与 `yLo`/`yHi` 返回 `null`，不外推虚假置信区间。
+
+---
+
+## 17. 酶抑制全球动力学（$K_i$）、$\mathrm{AIC}_c$ 模型优选与 Cheng–Prusoff 换算（`src/calc/kinetics.mjs`）
+
+`evalInhibitionRate`、`fitEnzymeInhibition` 与 `chengPrusoff` 依据 Copeland《*Evaluation of Enzyme Inhibitors in Drug Discovery*》（2nd ed.）建立可逆酶抑制的全球多模型拟合与机制判别流程：
+
+- **四种可逆抑制机制速率方程**（Copeland Eqs. 3.1, 3.2, 3.4, 3.6）：
+  - **竞争性抑制（Competitive，Eq. 3.1）**：抑制剂仅结合游离酶 $E$，表观 $K_m^{\text{app}} = K_m(1 + [I]/K_i)$、$V_{\max}^{\text{app}} = V_{\max}$：
+    $$v = \frac{V_{\max}[S]}{K_m(1 + [I]/K_i) + [S]}$$
+  - **非竞争性抑制（Noncompetitive，Eq. 3.4，$\alpha = 1$）**：抑制剂等亲和力结合 $E$ 与 $ES$（$K_i' = K_i$），表观 $V_{\max}^{\text{app}} = V_{\max}/(1 + [I]/K_i)$、$K_m^{\text{app}} = K_m$：
+    $$v = \frac{V_{\max}[S]}{(K_m + [S])(1 + [I]/K_i)}$$
+  - **反竞争性抑制（Uncompetitive，Eq. 3.6）**：抑制剂仅结合 $ES$ 复合物（参数记作 $K_i'$），$V_{\max}^{\text{app}} = V_{\max}/(1 + [I]/K_i')$、$K_m^{\text{app}} = K_m/(1 + [I]/K_i')$：
+    $$v = \frac{V_{\max}[S]}{K_m + [S](1 + [I]/K_i')}$$
+  - **混合型抑制（Mixed，Eq. 3.2）**：引入协同/拮抗系数 $\alpha = K_i'/K_i > 0$ 同时拟合 $K_i$ 与 $K_i'$：
+    $$v = \frac{V_{\max}[S]}{K_m(1 + [I]/K_i) + [S](1 + [I]/(\alpha K_i))}$$
+- **对数参数化多起点 Levenberg–Marquardt 全球拟合**：在 $\theta = \ln p$ 对数参数空间执行阻尼 LM 迭代（保证 $V_{\max}, K_m, K_i, \alpha$ 严格为正），由最低 $[I]$ 切片的米氏初值结合跨数量级 $K_i \in \{0.2,\, 1,\, 5\}\times\mathrm{median}([I])$ 与 $\alpha \in \{0.3,\, 1.0,\, 5.0\}$ 多起点全局求解全部 $([S],[I],v)$ 数据。对数 Jacobian $\mathbf{J}_{\log}$ 经一阶误差传递映射回自然空间协方差矩阵 $\mathbf{Cov}(p) = \mathrm{diag}(p)(\mathbf{J}_{\log}^\top \mathbf{J}_{\log})^{-1}\mathrm{diag}(p)\,\hat{s}^2$，输出各参数标准误与 $t_{0.975,\,n-p}$ 95% 置信区间；同步生成各抑制剂浓度的饱和曲线与 Lineweaver–Burk 双倒数诊断线。
+- **小样本校正赤池信息准则（$\mathrm{AIC}_c$）与 Akaike 权重**：对最小二乘模型计入残差方差参数 $K = p + 1$（3 参数模型 $K=4$，混合型模型 $K=5$）：
+  $$\mathrm{AIC}_c = n\ln\!\left(\frac{\mathrm{RSS}}{n}\right) + 2K + \frac{2K(K+1)}{n - K - 1} \quad (n > K + 1)$$
+  无噪声数据下对 $\mathrm{RSS}$ 施以 $\max(10^{-30},\, \mathrm{SST}\times 10^{-20})$ 下限保护，避免浮点舍入微差让 4 参数混合型模型在纯 3 参数数据上虚假胜出；由 $\Delta_m = \mathrm{AIC}_{c,m} - \min_j \mathrm{AIC}_{c,j}$ 计算归一化 Akaike 权重 $w_m = \exp(-\Delta_m/2) / \sum_j \exp(-\Delta_j/2)$。
+- **Cheng–Prusoff（1973）与 Cer et al.（2009）$\mathrm{IC}_{50} \leftrightarrow K_i$ 换算**：
+  - 竞争性：$K_i = \dfrac{\mathrm{IC}_{50}}{1 + [S]/K_m}$；非竞争性：$K_i = K_i' = \mathrm{IC}_{50}$；反竞争性：$K_i' = \dfrac{\mathrm{IC}_{50}}{1 + K_m/[S]}$（要求 $[S] > 0$）；
+  - 广义混合型（Cer et al., 2009）：
+    $$K_i = \mathrm{IC}_{50}\cdot\frac{1 + [S]/(\alpha K_m)}{1 + [S]/K_m},\qquad K_i' = \alpha K_i$$
+
+---
+
+## 18. ALCOA+ 离线防篡改审计封签（`src/ui/audit-seal.mjs`：`canonicalizeJcs`, `sha256Hex`, `sealBundle`, `verifyBundle`, `sealReportSnapshot`）
+
+为在不依赖云端服务的前提下确保本地导出的 JSON 历史备份与打印 GLP 审计报告具备 ALCOA+ 完整性（Original / Accurate / Tamper-evident），系统采用标准密码学规范化与散列流水线：
+
+- **RFC 8785（JSON Canonicalization Scheme, JCS）确定性序列化**：`canonicalizeJcs` 将任意合法 JSON 值规约为唯一字节序列：
+  - 数值须满足有限性（拒绝 `NaN`、`±Infinity` 与 `BigInt`），并将 `-0` 统一规范化为 `'0'`；
+  - 数组保持元素顺序（内部 `undefined`/函数/符号按 JSON 规则序列化为 `null`）；
+  - 对象先求取自身可枚举键，按严格 UTF-16 代码单元序（`a < b ? -1 : a > b ? 1 : 0`）递归升序排列，省略可忽略属性值后拼接无空白符的 I-JSON 紧凑字符串。
+- **FIPS 180-4 SHA-256 双轨摘要与验证**：`sha256Hex` 将 JCS 规范字符串按 UTF-8 编码为字节流，在安全上下文（`https://`、Tauri/Capacitor 原生壳）优先调用 Web Crypto API（`crypto.subtle.digest('SHA-256', bytes)`），在 `file://` 或局域网 `http://` 等非安全上下文自动无缝回退至零依赖纯 JavaScript SHA-256（`sha256BytesFallback`），输出 64 位小写十六进制摘要及 12 位大写分组校验短码（`shortDigest`，如 `A1B2-C3D4-E5F6`）。`verifyBundle` 对导入文件重新执行规范化摘要比对，准确区分无封签历史备份（`unsigned`）、完整有效（`valid`）、内容或元数据被篡改（`tampered`）及损坏输入（`invalid`）。
+
+---
+
+## 19. 响应式实验流程串联 DAG 引擎与能力注册表（`src/calc/workflow.mjs`, `src/ui/procedure.mjs`）
+
+`evaluateWorkflow`、`scaleWorkflowSteps` 与 `CAPABILITY_REGISTRY` 将原本孤立的称量、稀释、缓冲、梯度、96 孔板、SDS-PAGE 制胶与 Gibson 组装模块组织为可组合、可缩放的有向无环图（DAG）实验流程引擎：
+
+- **拓扑求值与跨步参数管道**：`evaluateWorkflow` 按步骤拓扑序依次调用对应计算核心，允许下游字段通过 `{ targetField, sourceStepId, sourceField, scale }` 引用前序步骤的计算输出或有效输入（按比例系数 `scale` 换算单位，如 `mol/L → mmol/L` 乘 `1000`），同时在校验阶段显式拦截自环（`selfLink`）、前向非法引用（`forwardLink`）及上游失败级联（`sourceStepFailed`），并将各步操作聚合成连续的 `BenchMode` 台面执行清单（`mergedBenchSteps`）。
+- **外延量 / 内含量缩放不变量（`scaleWorkflowSteps`）**：执行整体批处理缩放（`scaleFactor > 0`）时，引擎严格区分外延量（extensive）与内含量（intensive）：仅对体积、溶质质量、摩尔数、凝胶块数（1–20 块内直接缩放块数，超域则保持块数并缩放单胶体积）与载体总 pmol 进行等比例缩放，同时**恒定保持**目标浓度、$\mathrm{pH}$、$\mathrm{p}K_a$、稀释倍数、凝胶 `%T` 与 DNA 片段碱基长度等内含量，确保放大多步配方不产生浓度失真。
+- **能力注册表（`CAPABILITY_REGISTRY`）**：在 `src/ui/procedure.mjs` 中以不可变对象统一声明各计算类型的 `procedural`、`scalable`、`benchMode`、`workflowStep` 与领域分类，保证流程步骤、缩放控制与实验台模式的行为一致。
+
+---
+
+## 20. 所有模块共同的未建模边界
 
 - **CO₂ 溶解**：敞口放置的碱液会吸收空气中 $\mathrm{CO_2}$ 导致 pH 缓慢漂移，未纳入静态计算。
 - **溶剂混合体积收缩**：乙醇/水等非理想混合体系的偏摩尔体积收缩未纳入体积加和。
