@@ -3,6 +3,7 @@ import {
   EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc,
   seedingVolume, doublingTime, centrifuge, kFactor,
   michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, primerPairTm,
+  proteinParams, qpcrEfficiency, qpcrRelative,
 } from '../../calc/bio.mjs';
 import { NumField, Result, Warn, Err } from '../components/Fields.jsx';
 import { UncertaintyPanel, Contribution } from '../components/UncertaintyPanel.jsx';
@@ -13,6 +14,7 @@ import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
 import { Icons } from '../icons.jsx';
 import KineticsPlot from '../components/KineticsPlot.jsx';
+import DiagramToolbar from '../components/DiagramToolbar.jsx';
 import { nucleicAcidInstrumentUncertainty } from '../../calc/instruments.mjs';
 import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
@@ -31,6 +33,13 @@ import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 const MODES = [
   'nucleic', 'purity', 'dilution', 'oligo', 'seeding', 'doubling',
   'centrifuge', 'kinetics', 'ligation', 'hemo', 'primerTm',
+  'protein', 'qpcr',
+];
+
+const DEFAULT_PROTEIN_SEQ = 'KVFERCELARTLKRLGMDGYRGISLANWMCLAKWESGYNT';
+const DEFAULT_QPCR_SAMPLES = [
+  { name: 'Treated 1', targetCt: '21.8, 21.9, 21.7', refCt: '18.6, 18.5, 18.7' },
+  { name: 'Treated 2', targetCt: '26.1, 26.3, 26.0', refCt: '18.4, 18.5, 18.3' },
 ];
 
 /** Which nucleic acid types offer a coefficient, in the order a menu should list them. */
@@ -110,6 +119,60 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
   const [naMm, setNaMm] = useState(restored?.naMm != null ? String(restored.naMm) : '50');
   const [copiedPrimer, setCopiedPrimer] = useState(null);
   const copyTimerRef = useRef(null);
+
+  // Protein parameters (ExPASy ProtParam + Pace 1995 A280)
+  const [protSeq, setProtSeq] = useState(
+    restored?.mode === 'protein' && restored?.sequence != null
+      ? String(restored.sequence)
+      : (restored?.protSeq ?? DEFAULT_PROTEIN_SEQ),
+  );
+  const [protA280, setProtA280] = useState(
+    restored?.mode === 'protein'
+      ? (restored.a280 != null ? String(restored.a280) : '')
+      : '0.65',
+  );
+  const [protPath, setProtPath] = useState(
+    restored?.mode === 'protein' && restored?.pathCm != null ? String(restored.pathCm) : '1',
+  );
+  const [protDil, setProtDil] = useState(
+    restored?.mode === 'protein' && restored?.dilution != null ? String(restored.dilution) : '1',
+  );
+  const [protReduced, setProtReduced] = useState(
+    restored?.mode === 'protein' ? Boolean(restored?.reduced) : false,
+  );
+  const [hydroHover, setHydroHover] = useState(null);
+  const protSvgRef = useRef(null);
+
+  // qPCR relative quantification (Pfaffl 2001 + Livak 2^-ddCt)
+  const [qpcrTargetEff, setQpcrTargetEff] = useState(
+    restored?.mode === 'qpcr' && restored?.targetEff != null ? String(restored.targetEff) : '1.95',
+  );
+  const [qpcrRefEff, setQpcrRefEff] = useState(
+    restored?.mode === 'qpcr' && restored?.refEff != null ? String(restored.refEff) : '2.00',
+  );
+  const [qpcrTargetSlope, setQpcrTargetSlope] = useState('');
+  const [qpcrRefSlope, setQpcrRefSlope] = useState('');
+  const [qpcrCtrlTarget, setQpcrCtrlTarget] = useState(
+    restored?.mode === 'qpcr' && Array.isArray(restored?.controlTargetCt)
+      ? restored.controlTargetCt.join(', ')
+      : '24.2, 24.4, 24.1',
+  );
+  const [qpcrCtrlRef, setQpcrCtrlRef] = useState(
+    restored?.mode === 'qpcr' && Array.isArray(restored?.controlRefCt)
+      ? restored.controlRefCt.join(', ')
+      : '18.5, 18.4, 18.6',
+  );
+  const [qpcrSamples, setQpcrSamples] = useState(() => {
+    if (restored?.mode === 'qpcr' && Array.isArray(restored?.samples) && restored.samples.length > 0) {
+      return restored.samples.map((s, idx) => ({
+        name: s?.name ?? `Sample ${idx + 1}`,
+        targetCt: Array.isArray(s?.targetCt) ? s.targetCt.join(', ') : String(s?.targetCt ?? ''),
+        refCt: Array.isArray(s?.refCt) ? s.refCt.join(', ') : String(s?.refCt ?? ''),
+      }));
+    }
+    return DEFAULT_QPCR_SAMPLES;
+  });
+  const qpcrSvgRef = useRef(null);
 
   const [submittedErr, setSubmittedErr] = useState(null);
   const [autoSave, setAutoSave] = useState(() => loadAutoSave());
@@ -214,6 +277,44 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
         naMm: n(naMm),
       };
       r = primerPairTm(inputs);
+    } else if (mode === 'protein') {
+      const seqStr = String(protSeq ?? '');
+      const hasA280 = String(protA280 ?? '').trim() !== '';
+      if (!strict && !seqStr.trim()) return null;
+      if (!strict && hasA280 && !hasValues(protPath, protDil)) return null;
+      const a280Val = hasA280 ? n(protA280) : null;
+      const pathVal = hasA280 ? n(protPath) : (String(protPath).trim() === '' ? 1 : n(protPath));
+      const dilVal = hasA280 ? n(protDil) : (String(protDil).trim() === '' ? 1 : n(protDil));
+      inputs = {
+        mode,
+        sequence: seqStr,
+        a280: a280Val,
+        pathCm: pathVal,
+        dilution: dilVal,
+        reduced: protReduced,
+      };
+      r = proteinParams(inputs);
+    } else if (mode === 'qpcr') {
+      if (!strict && (
+        !hasValues(qpcrTargetEff, qpcrRefEff, qpcrCtrlTarget, qpcrCtrlRef)
+        || qpcrSamples.length === 0
+        || qpcrSamples.some((s) => !hasValues(s.targetCt, s.refCt))
+      )) {
+        return null;
+      }
+      inputs = {
+        mode,
+        targetEff: n(qpcrTargetEff),
+        refEff: n(qpcrRefEff),
+        controlTargetCt: parseCtList(qpcrCtrlTarget),
+        controlRefCt: parseCtList(qpcrCtrlRef),
+        samples: qpcrSamples.map((s, idx) => ({
+          name: String(s.name ?? '').trim() || `Sample ${idx + 1}`,
+          targetCt: parseCtList(s.targetCt),
+          refCt: parseCtList(s.refCt),
+        })),
+      };
+      r = qpcrRelative(inputs);
     } else {
       if (!strict && !hasValues(kcat, km, pointsText)) return null;
       const pts = parsePoints(pointsText);
@@ -229,6 +330,8 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
     kcat, km, pointsText, vectorBp, insertBp, vectorNg, vectorConcNgUl, insertConcNgUl,
     liveCount, deadCount, squares, dilutionFactor, totalVolumeMl,
     forward, reverse, oligoConcNm, naMm,
+    protSeq, protA280, protPath, protDil, protReduced,
+    qpcrTargetEff, qpcrRefEff, qpcrCtrlTarget, qpcrCtrlRef, qpcrSamples,
   ]);
 
   const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(
@@ -272,7 +375,58 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
     sequence, stockDensity, targetDensity, cultureVol, cells0, cells1, hours, radius, rpm,
     kcat, km, pointsText, vectorBp, insertBp, vectorNg, vectorConcNgUl, insertConcNgUl,
     liveCount, deadCount, squares, dilutionFactor, totalVolumeMl,
-    forward, reverse, oligoConcNm, naMm]);
+    forward, reverse, oligoConcNm, naMm,
+    protSeq, protA280, protPath, protDil, protReduced,
+    qpcrTargetEff, qpcrRefEff, qpcrCtrlTarget, qpcrCtrlRef, qpcrSamples]);
+
+  useEffect(() => {
+    setHydroHover(null);
+  }, [protSeq]);
+
+  const targetSlopeInfo = useMemo(() => {
+    if (String(qpcrTargetSlope).trim() === '') return null;
+    try {
+      return qpcrEfficiency(n(qpcrTargetSlope));
+    } catch {
+      return null;
+    }
+  }, [qpcrTargetSlope]);
+
+  const refSlopeInfo = useMemo(() => {
+    if (String(qpcrRefSlope).trim() === '') return null;
+    try {
+      return qpcrEfficiency(n(qpcrRefSlope));
+    } catch {
+      return null;
+    }
+  }, [qpcrRefSlope]);
+
+  useEffect(() => {
+    if (targetSlopeInfo) {
+      setQpcrTargetEff(targetSlopeInfo.efficiency.toFixed(4));
+    }
+  }, [targetSlopeInfo]);
+
+  useEffect(() => {
+    if (refSlopeInfo) {
+      setQpcrRefEff(refSlopeInfo.efficiency.toFixed(4));
+    }
+  }, [refSlopeInfo]);
+
+  function updateQpcrSample(index, field, val) {
+    setQpcrSamples((prev) => prev.map((row, idx) => (idx === index ? { ...row, [field]: val } : row)));
+  }
+
+  function addQpcrSample() {
+    setQpcrSamples((prev) => [
+      ...prev,
+      { name: `Sample ${prev.length + 1}`, targetCt: '22.0, 22.1, 21.9', refCt: '18.5, 18.6, 18.4' },
+    ]);
+  }
+
+  function removeQpcrSample(index) {
+    setQpcrSamples((prev) => (prev.length <= 1 ? prev : prev.filter((_, idx) => idx !== index)));
+  }
 
   useEffect(() => {
     if (!didMountRef.current) {
@@ -465,6 +619,81 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
         })),
       ];
     }
+    if (shown.mode === 'protein') {
+      const activeExt = shown.reduced ? shown.extReduced : shown.extOxidized;
+      return [
+        {
+          term: 'MW',
+          value: t('common.worked_bioProtMw', {
+            len: fmt(shown.length, 0),
+            mwDa: fmt(shown.mwDa, 2),
+            mwKda: fmt(shown.mwKda, 3),
+          }),
+        },
+        {
+          term: 'ε280',
+          value: t('common.worked_bioProtExt', {
+            w: fmt(shown.counts.W, 0),
+            y: fmt(shown.counts.Y, 0),
+            ss: fmt(Math.floor(shown.counts.C / 2), 0),
+            ext: fmtSci(activeExt, 4),
+          }),
+        },
+        ...(shown.concMgMl != null ? [{
+          term: 'c',
+          value: t('common.worked_bioProtConc', {
+            a: fmt(shown.a280, 4),
+            dil: fmt(n(protDil), 2),
+            ext: fmtSci(activeExt, 4),
+            path: fmt(n(protPath), 2),
+            um: fmtSci(shown.concUm, 4),
+            mg: fmtSci(shown.concMgMl, 4),
+          }),
+        }] : []),
+        {
+          term: 'pI / GRAVY',
+          value: t('common.worked_bioProtPiGravy', {
+            pI: fmt(shown.pI, 2),
+            q: `${shown.netCharge74 >= 0 ? '+' : ''}${fmt(shown.netCharge74, 2)}`,
+            gravy: fmt(shown.gravy, 3),
+          }),
+        },
+      ];
+    }
+    if (shown.mode === 'qpcr') {
+      const firstRow = shown.results?.[0];
+      return [
+        {
+          term: 'ΔCt (Ctrl)',
+          value: t('common.worked_bioQpcrCtrl', {
+            target: fmt(shown.controlTarget.mean, 2),
+            ref: fmt(shown.controlRef.mean, 2),
+            dct: fmt(shown.controlDeltaCt, 2),
+          }),
+        },
+        ...(firstRow ? [
+          {
+            term: 'Livak',
+            value: t('common.worked_bioQpcrLivak', {
+              name: firstRow.name,
+              ddct: fmt(firstRow.ddCt, 2),
+              fc: fmt(firstRow.livakFoldChange, 3),
+            }),
+          },
+          {
+            term: 'Pfaffl',
+            value: t('common.worked_bioQpcrPfaffl', {
+              name: firstRow.name,
+              et: fmt(shown.targetEff, 3),
+              dt: fmt(firstRow.dCtTarget, 2),
+              er: fmt(shown.refEff, 3),
+              dr: fmt(firstRow.dCtRef, 2),
+              fc: fmt(firstRow.pfafflFoldChange, 3),
+            }),
+          },
+        ] : []),
+      ];
+    }
     return [
       { term: 'Vmax', value: t('common.worked_bioVmax', { v: fmt(shown.vmax, 4) }) },
       { term: 'Km', value: t('common.worked_bioKm', { k: fmt(shown.km, 4) }) },
@@ -472,7 +701,7 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
     ];
   }, [shown, naType, a260, pathCm, dilution, targetConc, finalVol, stockConc,
     targetDensity, cultureVol, stockDensity, cells0, cells1, hours, radius, rpm,
-    liveCount, squares, dilutionFactor, t]);
+    liveCount, squares, dilutionFactor, protPath, protDil, t]);
 
   return (
     <Card>
@@ -667,6 +896,223 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
               hint={t('bio.primerOligoConcHint')} />
             <NumField label={t('bio.primerNaMm')} value={naMm} onChange={setNaMm} min="0"
               hint={t('bio.primerNaMmHint')} />
+          </div>
+        </>
+      )}
+
+      {/* --- Protein parameters & A280 --- */}
+      {mode === 'protein' && (
+        <>
+          <div className="field">
+            <label htmlFor="bio-prot-seq">{t('bio.protSequence')}</label>
+            <textarea
+              id="bio-prot-seq"
+              rows={4}
+              value={protSeq}
+              spellCheck="false"
+              placeholder={DEFAULT_PROTEIN_SEQ}
+              onChange={(e) => setProtSeq(e.target.value)}
+              style={{ fontFamily: 'var(--font-code)', letterSpacing: '0.04em' }}
+            />
+            <div className="hint">{t('bio.protSequenceHint')}</div>
+          </div>
+
+          <div className="field">
+            <span className="field-label">{t('bio.protCysteineState')}</span>
+            <div className="chip-row" role="group" aria-label={t('bio.protCysteineState')}>
+              <button
+                type="button"
+                className={`chip${!protReduced ? ' is-active' : ''}`}
+                aria-pressed={!protReduced}
+                onClick={() => setProtReduced(false)}
+              >
+                {t('bio.protOxidized')}
+              </button>
+              <button
+                type="button"
+                className={`chip${protReduced ? ' is-active' : ''}`}
+                aria-pressed={protReduced}
+                onClick={() => setProtReduced(true)}
+              >
+                {t('bio.protReduced')}
+              </button>
+            </div>
+          </div>
+
+          <NumField
+            label={t('bio.protA280')}
+            value={protA280}
+            onChange={setProtA280}
+            min="0"
+            hint={t('bio.protA280Hint')}
+          />
+          <div className="row">
+            <NumField label={t('bio.protPathCm')} value={protPath} onChange={setProtPath} min="0" />
+            <NumField label={t('bio.protDilution')} value={protDil} onChange={setProtDil} min="0" />
+          </div>
+        </>
+      )}
+
+      {/* --- qPCR Pfaffl & Livak --- */}
+      {mode === 'qpcr' && (
+        <>
+          <div className="row">
+            <NumField
+              label={t('bio.qpcrTargetEff')}
+              value={qpcrTargetEff}
+              onChange={setQpcrTargetEff}
+              min="1"
+              hint={t('bio.qpcrTargetEffHint')}
+            />
+            <NumField
+              label={t('bio.qpcrRefEff')}
+              value={qpcrRefEff}
+              onChange={setQpcrRefEff}
+              min="1"
+              hint={t('bio.qpcrRefEffHint')}
+            />
+          </div>
+
+          <div className="row">
+            <div style={{ minWidth: 0 }}>
+              <NumField
+                label={t('bio.qpcrTargetSlope')}
+                value={qpcrTargetSlope}
+                onChange={setQpcrTargetSlope}
+                hint={t('bio.qpcrSlopeHint')}
+              />
+              {targetSlopeInfo && (
+                <div className="chip-row" style={{ marginTop: 'calc(-1 * var(--s2))', marginBottom: 'var(--s3)', alignItems: 'center' }}>
+                  <span className="primer-stat-badge">
+                    {`E = ${fmt(targetSlopeInfo.efficiency, 3)} (${fmt(targetSlopeInfo.efficiencyPct, 1)}%)`}
+                  </span>
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() => setQpcrTargetEff(targetSlopeInfo.efficiency.toFixed(4))}
+                  >
+                    {t('bio.qpcrApplySlope')}
+                  </button>
+                </div>
+              )}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <NumField
+                label={t('bio.qpcrRefSlope')}
+                value={qpcrRefSlope}
+                onChange={setQpcrRefSlope}
+                hint={t('bio.qpcrSlopeHint')}
+              />
+              {refSlopeInfo && (
+                <div className="chip-row" style={{ marginTop: 'calc(-1 * var(--s2))', marginBottom: 'var(--s3)', alignItems: 'center' }}>
+                  <span className="primer-stat-badge">
+                    {`E = ${fmt(refSlopeInfo.efficiency, 3)} (${fmt(refSlopeInfo.efficiencyPct, 1)}%)`}
+                  </span>
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() => setQpcrRefEff(refSlopeInfo.efficiency.toFixed(4))}
+                  >
+                    {t('bio.qpcrApplySlope')}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="row">
+            <div className="field">
+              <label htmlFor="bio-qpcr-ctrl-target">{t('bio.qpcrCtrlTarget')}</label>
+              <input
+                id="bio-qpcr-ctrl-target"
+                type="text"
+                value={qpcrCtrlTarget}
+                spellCheck="false"
+                onChange={(e) => setQpcrCtrlTarget(e.target.value)}
+                style={{ fontFamily: 'var(--font-num)' }}
+              />
+              <div className="hint">{t('bio.qpcrCtHint')}</div>
+            </div>
+            <div className="field">
+              <label htmlFor="bio-qpcr-ctrl-ref">{t('bio.qpcrCtrlRef')}</label>
+              <input
+                id="bio-qpcr-ctrl-ref"
+                type="text"
+                value={qpcrCtrlRef}
+                spellCheck="false"
+                onChange={(e) => setQpcrCtrlRef(e.target.value)}
+                style={{ fontFamily: 'var(--font-num)' }}
+              />
+              <div className="hint">{t('bio.qpcrCtHint')}</div>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 'var(--s2)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--s2)', marginBottom: 'var(--s2)' }}>
+              <span className="field-label">{t('bio.qpcrSamplesLabel')}</span>
+              <button type="button" className="ghost" onClick={addQpcrSample}>
+                <Icons.add />
+                <span>{t('bio.qpcrAddSample')}</span>
+              </button>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="series-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('bio.qpcrColSample')}</th>
+                    <th scope="col">{t('bio.qpcrColTargetCt')}</th>
+                    <th scope="col">{t('bio.qpcrColRefCt')}</th>
+                    <th scope="col" className="sr-only">{t('bio.qpcrRemoveSample')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {qpcrSamples.map((row, idx) => (
+                    <tr key={idx}>
+                      <td>
+                        <input
+                          type="text"
+                          value={row.name}
+                          aria-label={`${t('bio.qpcrColSample')} ${idx + 1}`}
+                          onChange={(e) => updateQpcrSample(idx, 'name', e.target.value)}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="text"
+                          value={row.targetCt}
+                          spellCheck="false"
+                          aria-label={`${t('bio.qpcrColTargetCt')} ${idx + 1}`}
+                          onChange={(e) => updateQpcrSample(idx, 'targetCt', e.target.value)}
+                          style={{ fontFamily: 'var(--font-num)' }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="text"
+                          value={row.refCt}
+                          spellCheck="false"
+                          aria-label={`${t('bio.qpcrColRefCt')} ${idx + 1}`}
+                          onChange={(e) => updateQpcrSample(idx, 'refCt', e.target.value)}
+                          style={{ fontFamily: 'var(--font-num)' }}
+                        />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => removeQpcrSample(idx)}
+                          disabled={qpcrSamples.length <= 1}
+                          aria-label={t('bio.qpcrRemoveSample')}
+                          title={t('bio.qpcrRemoveSample')}
+                        >
+                          <Icons.remove />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}
@@ -1020,6 +1466,471 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
           </div>
         );
       })()}
+
+      {shown?.mode === 'protein' && (() => {
+        const profile = shown.hydropathyProfile ?? [];
+        const hasConc = shown.concMgMl != null;
+        const svgW = 520;
+        const svgH = 240;
+        const pad = { l: 48, r: 18, t: 24, b: 38 };
+        const plotW = svgW - pad.l - pad.r;
+        const plotH = svgH - pad.t - pad.b;
+        const posMin = profile.length ? profile[0].pos : 1;
+        const posMax = profile.length ? profile[profile.length - 1].pos : 1;
+        const xOf = (pos) => (posMax === posMin
+          ? pad.l + plotW / 2
+          : pad.l + ((pos - posMin) / (posMax - posMin)) * plotW);
+        const yOf = (score) => pad.t + ((4.5 - Math.max(-4.5, Math.min(4.5, score))) / 9) * plotH;
+        const zeroY = yOf(0);
+        const yTicks = [-4, -2, 0, 2, 4];
+        const xTickCount = Math.min(6, Math.max(2, profile.length));
+        const xTicks = profile.length <= 1
+          ? (profile.length === 1 ? [posMin] : [])
+          : Array.from({ length: xTickCount }, (_, i) => (
+            Math.round(posMin + (i / (xTickCount - 1)) * (posMax - posMin))
+          )).filter((v, idx, arr) => idx === 0 || v !== arr[idx - 1]);
+        const pathD = profile.map((pt, idx) => (
+          `${idx === 0 ? 'M' : 'L'} ${xOf(pt.pos).toFixed(2)} ${yOf(pt.score).toFixed(2)}`
+        )).join(' ');
+        const hoverPt = hydroHover != null ? profile[hydroHover] : null;
+        const hoverX = hoverPt ? xOf(hoverPt.pos) : null;
+        const hoverY = hoverPt ? yOf(hoverPt.score) : null;
+
+        function handleHydroMove(e) {
+          if (!profile.length) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (!rect || rect.width === 0) return;
+          const vx = ((e.clientX - rect.left) / rect.width) * svgW;
+          let bestIdx = 0;
+          let bestDist = Infinity;
+          for (let i = 0; i < profile.length; i++) {
+            const dist = Math.abs(xOf(profile[i].pos) - vx);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestIdx = i;
+            }
+          }
+          setHydroHover(bestIdx);
+        }
+
+        return (
+          <div>
+            <Result
+              value={hasConc ? fmtSci(shown.concMgMl, 4) : fmtSci(shown.mwKda, 2)}
+              unit={hasConc ? 'mg/mL' : 'kDa'}
+              worked={worked}
+              workedLabel={t('common.worked')}
+              note={hasConc
+                ? t('bio.protConcNote', {
+                  um: fmtSci(shown.concUm, 4),
+                  mwKda: fmt(shown.mwKda, 2),
+                  pI: fmt(shown.pI, 2),
+                })
+                : t('bio.protResultNote', {
+                  len: shown.length,
+                  mwDa: fmt(shown.mwDa, 1),
+                  pI: fmt(shown.pI, 2),
+                })}
+              rows={[
+                ...(hasConc ? [[t('bio.protConcUm'), `${fmtSci(shown.concUm, 4)} µM`]] : []),
+                [t('bio.protMw'), `${fmt(shown.mwKda, 2)} kDa (${fmt(shown.mwDa, 1)} Da)`],
+                [t('bio.protLength'), `${shown.length} aa`],
+                [t('bio.protPi'), fmt(shown.pI, 2)],
+                [t('bio.protCharge74'), `${shown.netCharge74 >= 0 ? '+' : ''}${fmt(shown.netCharge74, 2)}`],
+                [t('bio.protExtOx'), `${fmtSci(shown.extOxidized, 4)} M⁻¹ cm⁻¹ (Abs 0.1%: ${fmt(shown.abs01Oxidized, 3)})`],
+                [t('bio.protExtRed'), `${fmtSci(shown.extReduced, 4)} M⁻¹ cm⁻¹ (Abs 0.1%: ${fmt(shown.abs01Reduced, 3)})`],
+                [t('bio.protGravy'), fmt(shown.gravy, 3)],
+                [t('bio.protResidues'), `W ${shown.counts.W} · Y ${shown.counts.Y} · C ${shown.counts.C} · +R/K ${shown.counts.positive} · -D/E ${shown.counts.negative}`],
+              ]}
+            />
+
+            {shown.zeroExtinction && (
+              <Warn>{t('bio.protZeroExtWarn')}</Warn>
+            )}
+
+            {profile.length > 0 && (
+              <figure className="diagram">
+                <svg
+                  ref={protSvgRef}
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  className="diagram-svg"
+                  role="img"
+                  aria-label={t('bio.protHydroTitle')}
+                  preserveAspectRatio="xMidYMid meet"
+                  onMouseMove={handleHydroMove}
+                  onMouseLeave={() => setHydroHover(null)}
+                >
+                  <rect
+                    x={pad.l}
+                    y={pad.t}
+                    width={plotW}
+                    height={Math.max(0, zeroY - pad.t)}
+                    className="diagram-band"
+                  />
+
+                  <g className="diagram-key">
+                    <text x={pad.l + 6} y={pad.t + 12}>
+                      {t('bio.protHydroPhobic')}
+                    </text>
+                    <text x={pad.l + 6} y={pad.t + plotH - 6}>
+                      {t('bio.protHydroPhilic')}
+                    </text>
+                  </g>
+
+                  {yTicks.map((val) => (
+                    <line
+                      key={`gy-${val}`}
+                      data-role={val === 0 ? undefined : 'grid'}
+                      x1={pad.l}
+                      y1={yOf(val)}
+                      x2={pad.l + plotW}
+                      y2={yOf(val)}
+                      stroke={val === 0 ? 'var(--border-strong)' : 'var(--border)'}
+                      strokeWidth={val === 0 ? '1.2' : '1'}
+                      strokeDasharray={val === 0 ? '4 3' : '2 3'}
+                    />
+                  ))}
+
+                  <g className="diagram-axis">
+                    <line x1={pad.l} y1={pad.t + plotH} x2={pad.l + plotW} y2={pad.t + plotH} />
+                    <line x1={pad.l} y1={pad.t} x2={pad.l} y2={pad.t + plotH} />
+                    {xTicks.map((pos) => (
+                      <g key={`xt-${pos}`}>
+                        <line x1={xOf(pos)} y1={pad.t + plotH} x2={xOf(pos)} y2={pad.t + plotH + 4} />
+                        <text x={xOf(pos)} y={pad.t + plotH + 15} textAnchor="middle">
+                          {pos}
+                        </text>
+                      </g>
+                    ))}
+                    {yTicks.map((val) => (
+                      <g key={`yt-${val}`}>
+                        <line x1={pad.l - 4} y1={yOf(val)} x2={pad.l} y2={yOf(val)} />
+                        <text x={pad.l - 7} y={yOf(val) + 3} textAnchor="end">
+                          {val > 0 ? `+${val}` : val}
+                        </text>
+                      </g>
+                    ))}
+                    <text x={pad.l + plotW / 2} y={svgH - 6} textAnchor="middle" className="diagram-axis-label">
+                      {t('bio.protHydroAxisX')}
+                    </text>
+                    <text
+                      x={14}
+                      y={pad.t + plotH / 2}
+                      textAnchor="middle"
+                      className="diagram-axis-label"
+                      transform={`rotate(-90 14 ${pad.t + plotH / 2})`}
+                    >
+                      {t('bio.protHydroAxisY')}
+                    </text>
+                  </g>
+
+                  {profile.length > 1 ? (
+                    <path d={pathD} className="diagram-line" />
+                  ) : (
+                    <circle cx={xOf(profile[0].pos)} cy={yOf(profile[0].score)} r="4" fill="var(--accent)" />
+                  )}
+
+                  {hoverPt && (
+                    <g data-export-ignore="true">
+                      <line
+                        x1={hoverX}
+                        y1={pad.t}
+                        x2={hoverX}
+                        y2={pad.t + plotH}
+                        stroke="var(--text-dim)"
+                        strokeWidth="1"
+                        strokeDasharray="3 3"
+                      />
+                      <line
+                        x1={pad.l}
+                        y1={hoverY}
+                        x2={pad.l + plotW}
+                        y2={hoverY}
+                        stroke="var(--text-dim)"
+                        strokeWidth="1"
+                        strokeDasharray="3 3"
+                      />
+                      <circle
+                        cx={hoverX}
+                        cy={hoverY}
+                        r="4"
+                        fill="var(--accent)"
+                        stroke="var(--surface-2)"
+                        strokeWidth="2"
+                      />
+                      {(() => {
+                        const label = `#${hoverPt.pos} ${hoverPt.residue} · ${hoverPt.score >= 0 ? '+' : ''}${fmt(hoverPt.score, 2)}`;
+                        const boxW = Math.max(92, label.length * 6.5 + 14);
+                        const placeLeft = hoverX > pad.l + plotW * 0.55;
+                        const boxX = placeLeft ? pad.l + 8 : pad.l + plotW - boxW - 8;
+                        const boxY = pad.t + 6;
+                        return (
+                          <>
+                            <rect
+                              x={boxX}
+                              y={boxY}
+                              width={boxW}
+                              height={20}
+                              rx={4}
+                              fill="var(--surface)"
+                              stroke="var(--border-strong)"
+                              strokeWidth="1"
+                            />
+                            <text
+                              x={boxX + boxW / 2}
+                              y={boxY + 13}
+                              textAnchor="middle"
+                              fill="var(--text)"
+                              fontSize="10"
+                              fontFamily="var(--font-num)"
+                            >
+                              {label}
+                            </text>
+                          </>
+                        );
+                      })()}
+                    </g>
+                  )}
+                </svg>
+                <div className="diagram-foot">
+                  <figcaption className="diagram-caption">
+                    {t('bio.protHydroCaption')}
+                  </figcaption>
+                </div>
+                <DiagramToolbar
+                  svgRef={protSvgRef}
+                  filenameBase="protein-hydropathy"
+                  title={t('bio.protHydroTitle')}
+                  theme={theme}
+                />
+              </figure>
+            )}
+          </div>
+        );
+      })()}
+
+      {shown?.mode === 'qpcr' && (() => {
+        const miqeOk = shown.targetMiqeOk && shown.refMiqeOk;
+        const firstRow = shown.results?.[0];
+        const chartRows = [
+          { name: t('bio.qpcrChartBaseline'), fc: 1.0, isControl: true },
+          ...(shown.results ?? []).map((row) => ({
+            name: row.name,
+            fc: row.pfafflFoldChange,
+            isControl: false,
+          })),
+        ];
+        const maxFc = Math.max(1.5, ...chartRows.map((r) => (Number.isFinite(r.fc) ? r.fc : 1)));
+        const xMax = maxFc * 1.15;
+        const svgW = 520;
+        const barH = 22;
+        const rowGap = 10;
+        const pad = { l: 112, r: 62, t: 28, b: 36 };
+        const plotW = svgW - pad.l - pad.r;
+        const plotH = Math.max(70, chartRows.length * (barH + rowGap) - rowGap);
+        const svgH = pad.t + pad.b + plotH;
+        const xOf = (v) => pad.l + (Math.max(0, v) / xMax) * plotW;
+        const xTickVals = Array.from({ length: 5 }, (_, i) => (i / 4) * xMax);
+        const baseLineX = xOf(1.0);
+
+        return (
+          <div>
+            <div className="row" style={{ marginTop: 'var(--s3)', alignItems: 'center' }}>
+              <span className={`inv-badge ${miqeOk ? 'is-ok' : 'is-expiring'}`}>
+                {miqeOk ? <Icons.check /> : <Icons.warning />}
+                <span>
+                  {t(miqeOk ? 'bio.qpcrMiqeOk' : 'bio.qpcrMiqeWarnBadge', {
+                    target: fmt(shown.targetEffPct, 1),
+                    ref: fmt(shown.refEffPct, 1),
+                  })}
+                </span>
+              </span>
+            </div>
+
+            {!miqeOk && (
+              <Warn>
+                {t('bio.qpcrMiqeWarn', {
+                  target: fmt(shown.targetEffPct, 1),
+                  ref: fmt(shown.refEffPct, 1),
+                })}
+              </Warn>
+            )}
+
+            <Result
+              value={firstRow ? fmt(firstRow.pfafflFoldChange, 3) : '—'}
+              unit="×"
+              worked={worked}
+              workedLabel={t('common.worked')}
+              note={t('bio.qpcrNote', {
+                targetEff: fmt(shown.targetEffPct, 1),
+                refEff: fmt(shown.refEffPct, 1),
+                ctrlDeltaCt: fmt(shown.controlDeltaCt, 2),
+              })}
+              rows={[
+                [t('bio.qpcrCtrlDeltaCt'), fmt(shown.controlDeltaCt, 2)],
+                [t('bio.qpcrTargetEffPct'), `${fmt(shown.targetEffPct, 1)}% (${fmt(shown.targetEff, 3)})`],
+                [t('bio.qpcrRefEffPct'), `${fmt(shown.refEffPct, 1)}% (${fmt(shown.refEff, 3)})`],
+                ...(firstRow ? [[
+                  firstRow.name,
+                  `${fmt(firstRow.pfafflFoldChange, 3)}× (${t('bio.qpcrColLivak')} ${fmt(firstRow.livakFoldChange, 3)}×)`,
+                ]] : []),
+              ]}
+            />
+
+            <div className="result" style={{ overflowX: 'auto' }}>
+              <div className="result-note">{t('bio.qpcrTableTitle')}</div>
+              <table className="series-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('bio.qpcrColSample')}</th>
+                    <th scope="col">{`${t('bio.qpcrColTargetCt')} (${t('bio.qpcrColCtMeanSd')})`}</th>
+                    <th scope="col">{`${t('bio.qpcrColRefCt')} (${t('bio.qpcrColCtMeanSd')})`}</th>
+                    <th scope="col">{t('bio.qpcrColDdCt')}</th>
+                    <th scope="col">{t('bio.qpcrColLivak')}</th>
+                    <th scope="col">{t('bio.qpcrColPfaffl')}</th>
+                    <th scope="col">{t('bio.qpcrColLog2Fc')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.results.map((row, idx) => (
+                    <tr key={`${row.name}-${idx}`}>
+                      <th scope="row" style={{ width: 'auto', color: 'var(--text)' }}>{row.name}</th>
+                      <td style={{ fontFamily: 'var(--font-num)', fontVariantNumeric: 'tabular-nums' }}>
+                        {`${fmt(row.targetMean, 2)} ± ${fmt(row.targetSd, 2)}`}
+                      </td>
+                      <td style={{ fontFamily: 'var(--font-num)', fontVariantNumeric: 'tabular-nums' }}>
+                        {`${fmt(row.refMean, 2)} ± ${fmt(row.refSd, 2)}`}
+                      </td>
+                      <td style={{ fontFamily: 'var(--font-num)', fontVariantNumeric: 'tabular-nums' }}>
+                        {`${row.ddCt >= 0 ? '+' : ''}${fmt(row.ddCt, 2)}`}
+                      </td>
+                      <td style={{ fontFamily: 'var(--font-num)', fontVariantNumeric: 'tabular-nums' }}>
+                        {`${fmt(row.livakFoldChange, 3)}×`}
+                      </td>
+                      <td style={{ fontFamily: 'var(--font-num)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                        {`${fmt(row.pfafflFoldChange, 3)}×`}
+                      </td>
+                      <td style={{ fontFamily: 'var(--font-num)', fontVariantNumeric: 'tabular-nums' }}>
+                        {`${row.log2FoldChange >= 0 ? '+' : ''}${fmt(row.log2FoldChange, 2)}`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <figure className="diagram">
+              <svg
+                ref={qpcrSvgRef}
+                viewBox={`0 0 ${svgW} ${svgH}`}
+                className="diagram-svg"
+                role="img"
+                aria-label={t('bio.qpcrChartTitle')}
+                preserveAspectRatio="xMidYMid meet"
+              >
+                {xTickVals.slice(1).map((val, idx) => (
+                  <line
+                    key={`gx-${idx}`}
+                    data-role="grid"
+                    x1={xOf(val)}
+                    y1={pad.t}
+                    x2={xOf(val)}
+                    y2={pad.t + plotH}
+                    stroke="var(--border)"
+                    strokeWidth="1"
+                    strokeDasharray="2 3"
+                  />
+                ))}
+
+                <line
+                  x1={baseLineX}
+                  y1={pad.t - 4}
+                  x2={baseLineX}
+                  y2={pad.t + plotH}
+                  className="diagram-guide"
+                />
+                <text
+                  x={baseLineX}
+                  y={pad.t - 9}
+                  textAnchor="middle"
+                  fill="var(--text-dim)"
+                  fontSize="9"
+                >
+                  {t('bio.qpcrChartBaseline')}
+                </text>
+
+                {chartRows.map((row, idx) => {
+                  const y = pad.t + idx * (barH + rowGap);
+                  const w = Math.max(2, xOf(row.fc) - pad.l);
+                  const shortName = row.name.length > 14 ? `${row.name.slice(0, 13)}…` : row.name;
+                  return (
+                    <g key={`bar-${idx}`}>
+                      <text
+                        x={pad.l - 8}
+                        y={y + barH / 2 + 3}
+                        textAnchor="end"
+                        fill={row.isControl ? 'var(--text-dim)' : 'var(--text)'}
+                        fontSize="10"
+                        fontWeight={row.isControl ? '400' : '600'}
+                      >
+                        {shortName}
+                      </text>
+                      <rect
+                        x={pad.l}
+                        y={y + 2}
+                        width={w}
+                        height={barH - 4}
+                        rx={3}
+                        fill={row.isControl ? 'var(--text-dim)' : 'var(--accent)'}
+                        fillOpacity={row.isControl ? 0.35 : (row.fc >= 1 ? 0.9 : 0.55)}
+                        stroke={row.isControl ? 'var(--border-strong)' : 'none'}
+                        strokeWidth={row.isControl ? '1' : '0'}
+                      />
+                      <text
+                        x={pad.l + w + 6}
+                        y={y + barH / 2 + 3}
+                        textAnchor="start"
+                        fill="var(--text-mid)"
+                        fontSize="10"
+                        fontFamily="var(--font-num)"
+                      >
+                        {`${fmt(row.fc, 2)}×`}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                <g className="diagram-axis">
+                  <line x1={pad.l} y1={pad.t} x2={pad.l} y2={pad.t + plotH} />
+                  <line x1={pad.l} y1={pad.t + plotH} x2={pad.l + plotW} y2={pad.t + plotH} />
+                  {xTickVals.map((val, idx) => (
+                    <g key={`xt-${idx}`}>
+                      <line x1={xOf(val)} y1={pad.t + plotH} x2={xOf(val)} y2={pad.t + plotH + 4} />
+                      <text x={xOf(val)} y={pad.t + plotH + 15} textAnchor="middle">
+                        {fmt(val, 2)}
+                      </text>
+                    </g>
+                  ))}
+                  <text x={pad.l + plotW / 2} y={svgH - 6} textAnchor="middle" className="diagram-axis-label">
+                    {t('bio.qpcrChartAxisX')}
+                  </text>
+                </g>
+              </svg>
+              <div className="diagram-foot">
+                <figcaption className="diagram-caption">
+                  {t('bio.qpcrChartCaption')}
+                </figcaption>
+              </div>
+              <DiagramToolbar
+                svgRef={qpcrSvgRef}
+                filenameBase="qpcr-fold-change"
+                title={t('bio.qpcrChartTitle')}
+                theme={theme}
+              />
+            </figure>
+          </div>
+        );
+      })()}
     </Card>
   );
 }
@@ -1042,4 +1953,12 @@ export function parsePoints(text) {
       return { s: Number(parts[0]), v: Number(parts[1]) };
     })
     .filter((p) => Number.isFinite(p.s) && Number.isFinite(p.v));
+}
+
+function parseCtList(text) {
+  return String(text ?? '')
+    .split(/[,;\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => Number(s));
 }

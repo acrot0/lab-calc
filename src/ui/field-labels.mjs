@@ -335,6 +335,14 @@ const COMMON = {
   product: { zh: '目标产物', en: 'Target product' },
   activePipettes: { zh: '可用移液器组合', en: 'Active pipette rack' },
   worked: { zh: '计算过程', en: 'Worked steps' },
+
+  /* --- v1.8 Protein parameters & qPCR --- */
+  reduced: { zh: '半胱氨酸还原态', en: 'Reduced cysteines' },
+  targetEff: { zh: '目的基因扩增因子 (E)', en: 'Target amplification factor (E)' },
+  refEff: { zh: '内参基因扩增因子 (E)', en: 'Reference amplification factor (E)' },
+  controlTargetCt: { zh: '对照组目的基因 Ct', en: 'Control target Ct' },
+  controlRefCt: { zh: '对照组内参基因 Ct', en: 'Control reference Ct' },
+  samples: { zh: '实验组样本', en: 'Experimental samples' },
 };
 
 

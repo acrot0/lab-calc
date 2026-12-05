@@ -706,3 +706,353 @@ export function primerPairTm({ forward, reverse, oligoConcNm = 250, naMm = 50 } 
     worked,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Protein Parameters (ExPASy ProtParam / Pace 1995 / Bjellqvist 1993-1994 / Kyte-Doolittle 1982)
+// ---------------------------------------------------------------------------
+
+/** ExPASy ProtParam / IUPAC average anhydrous residue masses in Da. */
+const AA_MASS_DA = {
+  A: 71.0788,
+  R: 156.1875,
+  N: 114.1038,
+  D: 115.0886,
+  C: 103.1388,
+  E: 129.1155,
+  Q: 128.1307,
+  G: 57.0519,
+  H: 137.1411,
+  I: 113.1594,
+  L: 113.1594,
+  K: 128.1741,
+  M: 131.1926,
+  F: 147.1766,
+  P: 97.1167,
+  S: 87.0782,
+  T: 101.1051,
+  W: 186.2132,
+  Y: 163.1760,
+  V: 99.1326,
+};
+
+const WATER_MASS_DA = 18.01528;
+
+/** Kyte & Doolittle (1982) hydropathy index. */
+const KYTE_DOOLITTLE = {
+  A: 1.8,
+  R: -4.5,
+  N: -3.5,
+  D: -3.5,
+  C: 2.5,
+  E: -3.5,
+  Q: -3.5,
+  G: -0.4,
+  H: -3.2,
+  I: 4.5,
+  L: 3.8,
+  K: -3.9,
+  M: 1.9,
+  F: 2.8,
+  P: -1.6,
+  S: -0.8,
+  T: -0.7,
+  W: -0.9,
+  Y: -1.3,
+  V: 4.2,
+};
+
+/** Bjellqvist et al. (1993, 1994) N-terminus pKa overrides. */
+const N_TERM_PKA = {
+  A: 7.59,
+  M: 7.00,
+  S: 6.93,
+  T: 6.82,
+  V: 7.44,
+  P: 8.36,
+  E: 7.70,
+};
+
+/** Bjellqvist et al. (1993, 1994) C-terminus pKa overrides. */
+const C_TERM_PKA = {
+  D: 4.55,
+  E: 4.75,
+};
+
+function proteinNetChargeAtPh(counts, nTermPka, cTermPka, ph) {
+  let charge = 1 / (1 + 10 ** (ph - nTermPka)) - 1 / (1 + 10 ** (cTermPka - ph));
+  charge += counts.H / (1 + 10 ** (ph - 5.98));
+  charge += counts.K / (1 + 10 ** (ph - 10.80));
+  charge += counts.R / (1 + 10 ** (ph - 12.00));
+  charge -= counts.D / (1 + 10 ** (4.05 - ph));
+  charge -= counts.E / (1 + 10 ** (4.45 - ph));
+  charge -= counts.C / (1 + 10 ** (9.00 - ph));
+  charge -= counts.Y / (1 + 10 ** (10.00 - ph));
+  return charge;
+}
+
+/**
+ * Compute physicochemical and A280 spectrophotometric parameters for a protein sequence.
+ *
+ * @param {object} [params]
+ * @param {string} params.sequence Amino acid sequence (1-letter codes or FASTA)
+ * @param {number|string|null} [params.a280] Optional A280 absorbance reading
+ * @param {number} [params.pathCm=1] Cuvette path length in cm
+ * @param {number} [params.dilution=1] Sample dilution factor
+ * @param {boolean} [params.reduced=false] Whether cysteines are reduced (no disulfide bonds)
+ * @returns {object}
+ */
+export function proteinParams({ sequence, a280, pathCm = 1, dilution = 1, reduced = false } = {}) {
+  const noHeaders = String(sequence ?? '')
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith('>'))
+    .join('');
+  const clean = noHeaders.replace(/[\s\d-]+/g, '').toUpperCase();
+  if (!clean) fail('statsNoData');
+
+  const counts = {};
+  for (const aa of Object.keys(AA_MASS_DA)) counts[aa] = 0;
+
+  let residueMassSum = 0;
+  let hydropathySum = 0;
+  const hydroScores = new Array(clean.length);
+
+  for (let i = 0; i < clean.length; i++) {
+    const aa = clean[i];
+    if (!(aa in AA_MASS_DA)) {
+      fail('unexpectedChar', {
+        char: aa,
+        formula: clean.length > 32 ? `${clean.slice(0, 32)}...` : clean,
+      });
+    }
+    counts[aa] += 1;
+    residueMassSum += AA_MASS_DA[aa];
+    const kd = KYTE_DOOLITTLE[aa];
+    hydropathySum += kd;
+    hydroScores[i] = kd;
+  }
+
+  const length = clean.length;
+  const mwDa = residueMassSum + WATER_MASS_DA;
+  const mwKda = mwDa / 1000;
+
+  // Pace et al. (1995) molar extinction coefficients at 280 nm
+  const extReduced = counts.W * 5500 + counts.Y * 1490;
+  const extOxidized = extReduced + Math.floor(counts.C / 2) * 125;
+  const abs01Reduced = extReduced / mwDa;
+  const abs01Oxidized = extOxidized / mwDa;
+
+  // Bjellqvist et al. (1993, 1994) theoretical pI and net charge at pH 7.4
+  const nTermPka = N_TERM_PKA[clean[0]] ?? 7.50;
+  const cTermPka = C_TERM_PKA[clean[length - 1]] ?? 3.55;
+  const netCharge74 = proteinNetChargeAtPh(counts, nTermPka, cTermPka, 7.4);
+
+  let lo = 0;
+  let hi = 14;
+  while (hi - lo > 1e-5) {
+    const mid = (lo + hi) / 2;
+    if (proteinNetChargeAtPh(counts, nTermPka, cTermPka, mid) > 0) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  const pI = (lo + hi) / 2;
+
+  // Kyte & Doolittle (1982) GRAVY and centered sliding-window profile
+  const gravy = hydropathySum / length;
+  let window = Math.min(9, length);
+  if (window % 2 === 0) window = Math.max(1, window - 1);
+  const half = (window - 1) / 2;
+  const hydropathyProfile = [];
+  for (let i = half; i <= length - 1 - half; i++) {
+    let winSum = 0;
+    for (let j = i - half; j <= i + half; j++) {
+      winSum += hydroScores[j];
+    }
+    hydropathyProfile.push({
+      pos: i + 1,
+      residue: clean[i],
+      score: winSum / window,
+    });
+  }
+
+  // Optional Beer-Lambert A280 quantification
+  const hasA280 =
+    a280 !== null &&
+    a280 !== undefined &&
+    !(typeof a280 === 'string' && a280.trim() === '');
+  const a280Num = hasA280 ? (typeof a280 === 'string' ? Number(a280) : a280) : null;
+
+  let concMgMl = null;
+  let concUm = null;
+  let zeroExtinction = false;
+
+  if (hasA280) {
+    requireNonNegative(a280Num, 'a280');
+    requirePositive(pathCm, 'path');
+    requirePositive(dilution, 'dilution');
+    const activeExt = reduced ? extReduced : extOxidized;
+    if (activeExt > 0) {
+      const concM = (a280Num * dilution) / (activeExt * pathCm);
+      concUm = concM * 1e6;
+      concMgMl = concM * mwDa;
+    } else {
+      zeroExtinction = true;
+    }
+  }
+
+  return {
+    sequence: clean,
+    length,
+    mwDa,
+    mwKda,
+    pI,
+    netCharge74,
+    extOxidized,
+    extReduced,
+    abs01Oxidized,
+    abs01Reduced,
+    gravy,
+    hydropathyProfile,
+    counts: {
+      W: counts.W,
+      Y: counts.Y,
+      C: counts.C,
+      positive: counts.R + counts.K,
+      negative: counts.D + counts.E,
+      aromatic: counts.W + counts.Y + counts.F,
+    },
+    a280: hasA280 ? a280Num : null,
+    concMgMl,
+    concUm,
+    zeroExtinction,
+    reduced: Boolean(reduced),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// qPCR Amplification Efficiency & Relative Quantification (Livak / Pfaffl)
+// ---------------------------------------------------------------------------
+
+/**
+ * Calculate qPCR amplification efficiency from a standard-curve slope.
+ *
+ * @param {number} slope Standard curve slope (Ct vs log10 copy number; must be < 0)
+ * @returns {{ slope: number, efficiency: number, efficiencyPct: number, miqeOk: boolean }}
+ */
+export function qpcrEfficiency(slope) {
+  requireFinite(slope, 'slope');
+  if (slope >= 0) fail('functionDomain', { fn: 'qpcrEfficiency' });
+
+  const efficiency = 10 ** (-1 / slope);
+  const efficiencyPct = (efficiency - 1) * 100;
+  const miqeOk = efficiencyPct >= 90 && efficiencyPct <= 110;
+
+  return {
+    slope,
+    efficiency,
+    efficiencyPct,
+    miqeOk,
+  };
+}
+
+function summarizeCt(input) {
+  const arr = Array.isArray(input) ? input : [input];
+  if (arr.length === 0) fail('statsNoData');
+
+  let sum = 0;
+  for (const v of arr) {
+    requirePositive(v, 'value');
+    sum += v;
+  }
+  const n = arr.length;
+  const mean = sum / n;
+  if (n === 1) return { mean, sd: 0, n };
+
+  let ss = 0;
+  for (const v of arr) {
+    const d = v - mean;
+    ss += d * d;
+  }
+  return {
+    mean,
+    sd: Math.sqrt(ss / (n - 1)),
+    n,
+  };
+}
+
+/**
+ * Relative qPCR quantification using both Livak (2^-ddCt) and Pfaffl efficiency-corrected models.
+ *
+ * @param {object} [params]
+ * @param {number} [params.targetEff=2.0] Target amplification factor (> 1, e.g. 2.0 for 100%)
+ * @param {number} [params.refEff=2.0] Reference amplification factor (> 1)
+ * @param {number|number[]} params.controlTargetCt Control target Ct value(s)
+ * @param {number|number[]} params.controlRefCt Control reference Ct value(s)
+ * @param {Array<{ name?: string, targetCt: number|number[], refCt: number|number[] }>} [params.samples=[]]
+ * @returns {object}
+ */
+export function qpcrRelative({
+  targetEff = 2.0,
+  refEff = 2.0,
+  controlTargetCt,
+  controlRefCt,
+  samples = [],
+} = {}) {
+  requireFinite(targetEff, 'value');
+  requireFinite(refEff, 'value');
+  if (targetEff <= 1 || refEff <= 1) {
+    fail('functionDomain', { fn: 'qpcrRelative' });
+  }
+  if (!Array.isArray(samples) || samples.length === 0) {
+    fail('statsNoData');
+  }
+
+  const controlTarget = summarizeCt(controlTargetCt);
+  const controlRef = summarizeCt(controlRefCt);
+  const controlDeltaCt = controlTarget.mean - controlRef.mean;
+
+  const results = samples.map((sample, idx) => {
+    if (!sample || typeof sample !== 'object') fail('statsNoData');
+    const sampleTarget = summarizeCt(sample.targetCt);
+    const sampleRef = summarizeCt(sample.refCt);
+
+    const dCtTarget = controlTarget.mean - sampleTarget.mean;
+    const dCtRef = controlRef.mean - sampleRef.mean;
+    const sampleDeltaCt = sampleTarget.mean - sampleRef.mean;
+    const ddCt = sampleDeltaCt - controlDeltaCt;
+    const livakFoldChange = 2 ** (-ddCt);
+    const pfafflFoldChange = (targetEff ** dCtTarget) / (refEff ** dCtRef);
+    const log2FoldChange = Math.log2(pfafflFoldChange);
+
+    return {
+      name: sample.name ?? `Sample ${idx + 1}`,
+      targetMean: sampleTarget.mean,
+      targetSd: sampleTarget.sd,
+      refMean: sampleRef.mean,
+      refSd: sampleRef.sd,
+      dCtTarget,
+      dCtRef,
+      ddCt,
+      livakFoldChange,
+      pfafflFoldChange,
+      log2FoldChange,
+    };
+  });
+
+  const targetEffPct = (targetEff - 1) * 100;
+  const refEffPct = (refEff - 1) * 100;
+
+  return {
+    targetEff,
+    refEff,
+    targetEffPct,
+    refEffPct,
+    targetMiqeOk: targetEffPct >= 90 && targetEffPct <= 110,
+    refMiqeOk: refEffPct >= 90 && refEffPct <= 110,
+    controlTarget,
+    controlRef,
+    controlDeltaCt,
+    results,
+  };
+}

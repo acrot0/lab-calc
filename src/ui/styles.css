@@ -2119,7 +2119,8 @@ select.control {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   height: 40px;
   padding: 0 var(--s3);
@@ -2134,11 +2135,22 @@ select.control {
               background var(--dur-fast) var(--ease);
 }
 
+.field textarea {
+  height: auto;
+  min-height: 96px;
+  padding: var(--s2) var(--s3);
+  font-size: var(--t-sm);
+  line-height: 1.55;
+  resize: vertical;
+}
+
 .field input:hover:not(:focus),
-.field select:hover:not(:focus) { border-color: var(--border-strong); }
+.field select:hover:not(:focus),
+.field textarea:hover:not(:focus) { border-color: var(--border-strong); }
 
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   outline: none;
   background-color: var(--surface);
   border-color: var(--accent);
@@ -2148,7 +2160,8 @@ select.control {
 .field input[aria-invalid="true"] { border-color: var(--err); }
 .field input[aria-invalid="true"]:focus { box-shadow: var(--focus-ring) var(--err-soft); }
 
-.field input::placeholder { color: var(--text-dim); opacity: 0.75; }
+.field input::placeholder,
+.field textarea::placeholder { color: var(--text-dim); opacity: 0.75; }
 
 /*
  * Numeric fields read better with aligned digits.
@@ -2796,6 +2809,40 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
 .series-table tbody tr:last-child td { border-bottom: none; }
 
 .series-table tbody tr:hover { background: var(--surface-3); }
+
+.series-table input {
+  width: 100%;
+  min-width: 96px;
+  height: 34px;
+  padding: 0 var(--s2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-sm);
+  transition: border-color var(--dur-fast) var(--ease),
+              box-shadow var(--dur-fast) var(--ease),
+              background var(--dur-fast) var(--ease);
+}
+
+.series-table input:hover:not(:focus) { border-color: var(--border-strong); }
+
+.series-table input:focus {
+  outline: none;
+  background-color: var(--surface);
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring) var(--accent-soft);
+}
+
+.series-table input::placeholder { color: var(--text-dim); opacity: 0.75; }
+
+.series-table td:last-child:has(> .icon-btn) {
+  width: 40px;
+  padding-left: var(--s1);
+  padding-right: var(--s1);
+  text-align: center;
+}
 
 /* ==========================================================================
    History
@@ -5822,6 +5869,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
+}
+
+.diagram-svg g[role="button"] circle:not([data-export-ignore]) {
+  transition: filter var(--dur-fast) var(--ease);
+}
+
+.diagram-svg g[role="button"]:hover circle:not([data-export-ignore]) {
+  filter: brightness(1.06);
 }
 
 .diagram-caption {
@@ -9093,6 +9148,10 @@ select.shelf-picker {
 
   .primer-tm-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .series-table input {
+    min-width: 84px;
   }
 }
 

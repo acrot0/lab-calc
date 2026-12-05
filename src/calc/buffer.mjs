@@ -1,4 +1,5 @@
-import { fail, requirePositive, requireFinite } from './errors.mjs';
+import { fail, requirePositive, requireNonNegative, requireFinite } from './errors.mjs';
+import { planPipetteTransfer } from './pipette.mjs';
 
 /**
  * Buffer chemistry, dilution series, and unit conversion.
@@ -176,4 +177,226 @@ export function bufferCapacityCurve({ pKa, totalConc, span = 3, points = 61 }) {
     out.push({ ph, total: r.total, buffer: r.buffer, water: r.water });
   }
   return { points: out, pKa, totalConc, maxCapacity: 2.303 * totalConc / 4 };
+}
+
+
+/* ==========================================================================
+   96-well plate serial dilution map
+   --------------------------------------------------------------------------
+   Plans an in-plate serial dilution across a standard 8x12 (A1-H12) plate.
+   Every occupied well finishes at `wellVolumeUl`: step 0 starts with
+   `wellVolumeUl + transferUl` of stock, each subsequent step starts with
+   `wellVolumeUl` of diluent and receives `transferUl` from the preceding
+   well, and `transferUl` is discarded from the final step well.
+   ========================================================================== */
+
+const PLATE_ROWS = 8;
+const PLATE_COLS = 12;
+const ROW_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+function csvEscape(value) {
+  const s = value === null || value === undefined ? '' : String(value);
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+/**
+ * Plan a 96-well plate serial dilution layout, well-by-well volumes,
+ * reagent budgets (with overage), and micropipette recommendations.
+ */
+export function plateDilutionMap({
+  stockConc,
+  factor = 2,
+  steps = 8,
+  wellVolumeUl = 100,
+  replicates = 3,
+  blankWells = 1,
+  direction = 'across',
+  overagePct = 10,
+  activePipettes,
+} = {}) {
+  requirePositive(stockConc, 'stockConc');
+  if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 1) {
+    fail('factorTooSmall', { factor });
+  }
+  if (!Number.isInteger(steps) || steps < 1) {
+    fail('stepsNotPositive', { steps });
+  }
+  requirePositive(wellVolumeUl, 'wellVolumeUl');
+  if (!Number.isInteger(replicates) || replicates < 1) {
+    fail('mustBePositive', { name: 'replicates', value: replicates });
+  }
+  if (!Number.isInteger(blankWells) || blankWells < 0) {
+    fail('mustNotBeNegative', { name: 'blankWells', value: blankWells });
+  }
+  requireNonNegative(overagePct, 'overagePct');
+  if (direction !== 'across' && direction !== 'down') {
+    fail('unknownKind', { kind: direction, allowed: 'across, down' });
+  }
+
+  const maxSteps = direction === 'across' ? PLATE_COLS : PLATE_ROWS;
+  const maxReps = direction === 'across' ? PLATE_ROWS : PLATE_COLS;
+  const fitsPlate = (steps + blankWells <= maxSteps) && (replicates <= maxReps);
+
+  const transferUl = wellVolumeUl / (factor - 1);
+  const firstWellStockUl = wellVolumeUl + transferUl;
+  const diluentPerWellUl = wellVolumeUl;
+
+  // Pre-build empty 96-well grid in row-major A1..H12 order.
+  const wells = [];
+  for (let r = 0; r < PLATE_ROWS; r += 1) {
+    const row = ROW_LABELS[r];
+    for (let c = 0; c < PLATE_COLS; c += 1) {
+      const col = c + 1;
+      wells.push({
+        id: `${row}${col}`,
+        row,
+        col,
+        role: 'empty',
+        stepIndex: null,
+        replicateIndex: null,
+        conc: null,
+        initialStockUl: 0,
+        diluentUl: 0,
+        transferOutUl: 0,
+      });
+    }
+  }
+
+  const placedReps = Math.min(replicates, maxReps);
+  const placedSteps = Math.min(steps, maxSteps);
+  let usedSampleWells = 0;
+  let usedBlankWells = 0;
+
+  const setWell = (rowIdx, colIdx, fields) => {
+    const idx = rowIdx * PLATE_COLS + colIdx;
+    Object.assign(wells[idx], fields);
+  };
+
+  for (let r = 0; r < placedReps; r += 1) {
+    for (let s = 0; s < placedSteps; s += 1) {
+      const rowIdx = direction === 'across' ? r : s;
+      const colIdx = direction === 'across' ? s : r;
+      setWell(rowIdx, colIdx, {
+        role: 'sample',
+        stepIndex: s,
+        replicateIndex: r,
+        conc: stockConc / (factor ** s),
+        initialStockUl: s === 0 ? firstWellStockUl : 0,
+        diluentUl: s === 0 ? 0 : wellVolumeUl,
+        transferOutUl: transferUl,
+      });
+      usedSampleWells += 1;
+    }
+
+    for (let b = 0; b < blankWells && steps + b < maxSteps; b += 1) {
+      const stepPos = steps + b;
+      const rowIdx = direction === 'across' ? r : stepPos;
+      const colIdx = direction === 'across' ? stepPos : r;
+      setWell(rowIdx, colIdx, {
+        role: 'blank',
+        stepIndex: null,
+        replicateIndex: r,
+        conc: 0,
+        initialStockUl: 0,
+        diluentUl: wellVolumeUl,
+        transferOutUl: 0,
+      });
+      usedBlankWells += 1;
+    }
+  }
+
+  const totalUsedWells = usedSampleWells + usedBlankWells;
+  const overageMultiplier = 1 + overagePct / 100;
+  const netStockUl = replicates * firstWellStockUl;
+  const totalStockUl = netStockUl * overageMultiplier;
+  const netDiluentUl = replicates * (Math.max(0, steps - 1) + blankWells) * wellVolumeUl;
+  const totalDiluentUl = netDiluentUl * overageMultiplier;
+
+  const transferPipette = planPipetteTransfer(transferUl, activePipettes);
+  const diluentPipette = planPipetteTransfer(wellVolumeUl, activePipettes);
+
+  return {
+    direction,
+    rows: PLATE_ROWS,
+    cols: PLATE_COLS,
+    fitsPlate,
+    steps,
+    replicates,
+    blankWells,
+    stockConc,
+    factor,
+    wellVolumeUl,
+    overagePct,
+    transferUl,
+    firstWellStockUl,
+    diluentPerWellUl,
+    netStockUl,
+    totalStockUl,
+    netDiluentUl,
+    totalDiluentUl,
+    usedSampleWells,
+    usedBlankWells,
+    totalUsedWells,
+    transferPipette,
+    diluentPipette,
+    wells,
+  };
+}
+
+/**
+ * Format a `plateDilutionMap` result as a UTF-8 CSV containing an 8x12
+ * concentration grid followed by a tidy per-well table of non-empty wells.
+ */
+export function plateMapToCsv(plateResult) {
+  if (!plateResult || !Array.isArray(plateResult.wells)) {
+    fail('componentsEmpty');
+  }
+
+  const byId = new Map();
+  for (const w of plateResult.wells) {
+    if (w && w.id) byId.set(w.id, w);
+  }
+
+  const lines = [];
+  const colHeaders = Array.from({ length: PLATE_COLS }, (_, i) => String(i + 1));
+  lines.push(['Row', ...colHeaders].map(csvEscape).join(','));
+
+  for (const rowLabel of ROW_LABELS) {
+    const cells = [rowLabel];
+    for (let col = 1; col <= PLATE_COLS; col += 1) {
+      const well = byId.get(`${rowLabel}${col}`);
+      if (!well || well.role === 'empty') {
+        cells.push('');
+      } else if (well.role === 'blank') {
+        cells.push('BLANK');
+      } else {
+        cells.push(well.conc === null || well.conc === undefined ? '' : String(well.conc));
+      }
+    }
+    lines.push(cells.map(csvEscape).join(','));
+  }
+
+  lines.push('');
+  lines.push(
+    ['Well', 'Role', 'Step', 'Replicate', 'Conc', 'InitialStock_uL', 'Diluent_uL', 'TransferOut_uL']
+      .map(csvEscape)
+      .join(','),
+  );
+
+  for (const well of plateResult.wells) {
+    if (!well || well.role === 'empty') continue;
+    lines.push([
+      well.id,
+      well.role,
+      well.stepIndex !== null && well.stepIndex !== undefined ? well.stepIndex + 1 : '',
+      well.replicateIndex !== null && well.replicateIndex !== undefined ? well.replicateIndex + 1 : '',
+      well.conc !== null && well.conc !== undefined ? well.conc : '',
+      well.initialStockUl,
+      well.diluentUl,
+      well.transferOutUl,
+    ].map(csvEscape).join(','));
+  }
+
+  return `${lines.join('\n')}\n`;
 }

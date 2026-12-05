@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { stockFromSolid, molarMass, molarMassBreakdown } from '../../calc/solution.mjs';
+import { stockFromSolid, molarMass, molarMassBreakdown, hydrateConvert } from '../../calc/solution.mjs';
 import { TextField, NumField, Result, Err } from '../components/Fields.jsx';
 import { UncertaintyPanel, Contribution } from '../components/UncertaintyPanel.jsx';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
@@ -76,6 +76,15 @@ function weighBudget({ formula, molarity, volumeMl, flaskMl, flaskGrade, tempC, 
   };
 }
 
+const HYDRATE_PRESETS = [
+  { formula: 'MgCl2', waters: 6, label: 'MgCl2·6H2O' },
+  { formula: 'CaCl2', waters: 2, label: 'CaCl2·2H2O' },
+  { formula: 'CuSO4', waters: 5, label: 'CuSO4·5H2O' },
+  { formula: 'Na2HPO4', waters: 12, label: 'Na2HPO4·12H2O' },
+  { formula: 'FeSO4', waters: 7, label: 'FeSO4·7H2O' },
+  { formula: 'CoCl2', waters: 6, label: 'CoCl2·6H2O' },
+];
+
 export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
   const { t } = useI18n();
   const [formula, setFormula] = useState(restored?.formula ?? 'NaCl');
@@ -104,6 +113,11 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
   const [tempC, setTempC] = useState('20');
   const [readabilityG, setReadabilityG] = useState('0.0001');
   const [linearityG, setLinearityG] = useState('0.0002');
+
+  const [showHydrate, setShowHydrate] = useState(false);
+  const [hydFormula, setHydFormula] = useState('MgCl2');
+  const [hydWaters, setHydWaters] = useState('6');
+  const [hydMassG, setHydMassG] = useState('1.000');
 
   // The specific reason is kept, not just "it failed": "subscript cannot be
   // zero" tells the user what to fix, and a bare "unparseable" does not. The
@@ -329,6 +343,37 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
     }
   }
 
+  const hydrateCalc = useMemo(() => {
+    if (!hydFormula.trim() || !String(hydWaters).trim() || !String(hydMassG).trim()) {
+      return { result: null, error: null };
+    }
+    try {
+      const result = hydrateConvert({
+        anhydrousFormula: hydFormula,
+        waters: n(hydWaters),
+        massG: n(hydMassG),
+      });
+      return { result, error: null };
+    } catch (e) {
+      return { result: null, error: errorMessage(e, t) };
+    }
+  }, [hydFormula, hydWaters, hydMassG, t]);
+
+  function handleUseWeighedMass() {
+    if (!(out?.massG > 0)) return;
+    const trimmed = formula.trim();
+    const match = /[·.](\d*(?:\.\d+)?)H2O$/i.exec(trimmed);
+    if (match) {
+      const stripped = trimmed.slice(0, match.index).trim();
+      if (stripped) setHydFormula(stripped);
+      const w = match[1] === '' ? 1 : Number(match[1]);
+      if (Number.isFinite(w) && w >= 0) setHydWaters(String(w));
+    } else if (trimmed) {
+      setHydFormula(trimmed);
+    }
+    setHydMassG(String(Number(out.massG.toPrecision(6))));
+  }
+
   return (
     <Card>
       {shelfItems.length > 0 && (
@@ -440,6 +485,186 @@ export default function WeighTab({ onRecord, restored, theme = 'dark' }) {
           unc={budget?.molarMass.unc} unit="g/mol"
         />
       </UncertaintyPanel>
+
+      <div className="unc-panel">
+        <button
+          type="button"
+          className="link-btn unc-toggle"
+          aria-expanded={showHydrate}
+          onClick={() => setShowHydrate((v) => !v)}
+        >
+          <Icons.caret
+            size={ICON_SIZE.inline}
+            aria-hidden="true"
+            style={{
+              transform: showHydrate ? 'rotate(0deg)' : 'rotate(-90deg)',
+              transition: 'transform var(--dur-fx-m) var(--ease)',
+            }}
+          />
+          <Icons.convert size={ICON_SIZE.inline} aria-hidden="true" />
+          <span>{t('weigh.hydrateTitle')}</span>
+        </button>
+
+        {showHydrate && (
+          <div className="unc-body">
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--s2)' }}>
+              <p className="unc-intro" style={{ flex: '1 1 200px' }}>{t('weigh.hydrateIntro')}</p>
+              <button
+                type="button"
+                className="control"
+                disabled={!(out?.massG > 0)}
+                onClick={handleUseWeighedMass}
+              >
+                <Icons.weigh size={ICON_SIZE.control} aria-hidden="true" />
+                <span>{t('weigh.hydrateUseMain')}</span>
+              </button>
+            </div>
+
+            <div className="chip-row" role="group" aria-label={t('weigh.hydratePresets')}>
+              {HYDRATE_PRESETS.map((preset) => {
+                const active = hydFormula.trim() === preset.formula && Number(hydWaters) === preset.waters;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className={`chip${active ? ' is-active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      setHydFormula(preset.formula);
+                      setHydWaters(String(preset.waters));
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <TextField
+              id="weigh-hydrate-formula"
+              label={t('weigh.hydrateAnhydrousFormula')}
+              value={hydFormula}
+              onChange={setHydFormula}
+              placeholder={t('weigh.hydrateFormulaPlaceholder')}
+            />
+            <div className="row">
+              <NumField
+                id="weigh-hydrate-waters"
+                label={t('weigh.hydrateWaters')}
+                value={hydWaters}
+                onChange={setHydWaters}
+                min="0"
+                step="1"
+              />
+              <NumField
+                id="weigh-hydrate-mass"
+                label={t('weigh.hydrateMassG')}
+                value={hydMassG}
+                onChange={setHydMassG}
+                min="0"
+              />
+            </div>
+
+            {hydrateCalc.error && <Err>{hydrateCalc.error}</Err>}
+
+            {hydrateCalc.result && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: 'var(--s3)',
+                }}
+              >
+                <div
+                  style={{
+                    padding: 'var(--s3) var(--s4)',
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 'var(--r-sm)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 'var(--s1)',
+                  }}
+                >
+                  <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)' }}>
+                    {t('weigh.hydrateWeighLabel')}
+                  </span>
+                  <strong
+                    style={{
+                      fontFamily: 'var(--font-num)',
+                      fontVariantNumeric: 'tabular-nums slashed-zero',
+                      fontSize: 'var(--t-md)',
+                      fontWeight: 600,
+                      color: 'var(--text)',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {`${fmtSci(hydrateCalc.result.hydrateMassG, 4)} ${t('weigh.unit')} ${hydrateCalc.result.hydrateFormula}`}
+                  </strong>
+                  <span
+                    style={{
+                      fontSize: 'var(--t-xs)',
+                      color: 'var(--text-mid)',
+                      fontVariantNumeric: 'tabular-nums',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {`×${fmt(hydrateCalc.result.factor, 4)} · ${t('weigh.hydrateMwRange', {
+                      anh: fmt(hydrateCalc.result.anhydrousMw, 2),
+                      hyd: fmt(hydrateCalc.result.hydrateMw, 2),
+                    })} · ${t('weigh.hydrateWaterPct', {
+                      pct: fmt(hydrateCalc.result.waterMassPct, 1),
+                    })}`}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    padding: 'var(--s3) var(--s4)',
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 'var(--r-sm)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 'var(--s1)',
+                  }}
+                >
+                  <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)' }}>
+                    {t('weigh.hydrateReverseLabel')}
+                  </span>
+                  <strong
+                    style={{
+                      fontFamily: 'var(--font-num)',
+                      fontVariantNumeric: 'tabular-nums slashed-zero',
+                      fontSize: 'var(--t-md)',
+                      fontWeight: 600,
+                      color: 'var(--text)',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {`${fmtSci(hydrateCalc.result.anhydrousMassG, 4)} ${t('weigh.unit')} ${hydrateCalc.result.anhydrousFormula}`}
+                  </strong>
+                  <span
+                    style={{
+                      fontSize: 'var(--t-xs)',
+                      color: 'var(--text-mid)',
+                      fontVariantNumeric: 'tabular-nums',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {t('weigh.hydrateInputSummary', {
+                      mass: fmtSci(hydrateCalc.result.inputMassG, 4),
+                      unit: t('weigh.unit'),
+                      hydrate: hydrateCalc.result.hydrateFormula,
+                    })}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       <BottleLabelModal
         open={labelOpen}
         onClose={() => setLabelOpen(false)}

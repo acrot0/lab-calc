@@ -270,6 +270,92 @@ export function stockFromSolid({ formula, molarity, volumeMl }) {
 }
 
 /**
+ * Convert between an anhydrous salt mass and its hydrated equivalent.
+ *
+ * Accepts either:
+ *   1. `anhydrousFormula` + non-negative `waters` (e.g. `{ anhydrousFormula: 'MgCl2', waters: 6, massG: 0.9521 }`), or
+ *   2. `hydrateFormula` (e.g. `{ hydrateFormula: 'CuSO4·5H2O', massG: 1.5961 }`), optionally paired with `anhydrousFormula`.
+ */
+export function hydrateConvert({ anhydrousFormula, hydrateFormula, waters, massG } = {}) {
+  const waterMw = molarMass('H2O');
+  const hasAnhydrous = typeof anhydrousFormula === 'string'
+    ? anhydrousFormula.trim().length > 0
+    : anhydrousFormula != null;
+  const hasHydrate = typeof hydrateFormula === 'string'
+    ? hydrateFormula.trim().length > 0
+    : hydrateFormula != null;
+
+  let resolvedAnhydrousFormula;
+  let resolvedHydrateFormula;
+  let resolvedWaters;
+  let anhydrousMw;
+  let hydrateMw;
+
+  if (hasAnhydrous && hasHydrate) {
+    resolvedAnhydrousFormula = typeof anhydrousFormula === 'string'
+      ? anhydrousFormula.trim()
+      : anhydrousFormula;
+    resolvedHydrateFormula = typeof hydrateFormula === 'string'
+      ? hydrateFormula.trim()
+      : hydrateFormula;
+    anhydrousMw = molarMass(resolvedAnhydrousFormula);
+    hydrateMw = molarMass(resolvedHydrateFormula);
+    resolvedWaters = Math.max(0, (hydrateMw - anhydrousMw) / waterMw);
+  } else if (hasAnhydrous) {
+    resolvedAnhydrousFormula = typeof anhydrousFormula === 'string'
+      ? anhydrousFormula.trim()
+      : anhydrousFormula;
+    anhydrousMw = molarMass(resolvedAnhydrousFormula);
+    requireNonNegative(waters, 'waters');
+    resolvedWaters = waters;
+    hydrateMw = anhydrousMw + resolvedWaters * waterMw;
+    resolvedHydrateFormula = resolvedWaters === 0
+      ? resolvedAnhydrousFormula
+      : `${resolvedAnhydrousFormula}·${resolvedWaters === 1 ? '' : resolvedWaters}H2O`;
+  } else if (hasHydrate) {
+    if (typeof hydrateFormula !== 'string' || hydrateFormula.trim().length === 0) {
+      fail('formulaEmpty');
+    }
+    const trimmed = hydrateFormula.trim();
+    const match = /[·.](\d*(?:\.\d+)?)H2O$/i.exec(trimmed);
+    if (match) {
+      resolvedAnhydrousFormula = trimmed.slice(0, match.index).trim();
+      resolvedWaters = match[1] === '' ? 1 : Number(match[1]);
+    } else {
+      resolvedAnhydrousFormula = trimmed;
+      resolvedWaters = 0;
+    }
+    anhydrousMw = molarMass(resolvedAnhydrousFormula);
+    hydrateMw = anhydrousMw + resolvedWaters * waterMw;
+    resolvedHydrateFormula = trimmed;
+  } else {
+    fail('formulaEmpty');
+  }
+
+  requirePositive(massG, 'massG');
+
+  const factor = hydrateMw / anhydrousMw;
+  const hydrateMassG = massG * factor;
+  const anhydrousMassG = massG / factor;
+  const waterMassPct = hydrateMw > 0 ? ((hydrateMw - anhydrousMw) / hydrateMw) * 100 : 0;
+  const waterMassG = hydrateMassG - massG;
+
+  return {
+    anhydrousFormula: resolvedAnhydrousFormula,
+    hydrateFormula: resolvedHydrateFormula,
+    waters: resolvedWaters,
+    anhydrousMw,
+    hydrateMw,
+    factor,
+    inputMassG: massG,
+    hydrateMassG,
+    anhydrousMassG,
+    waterMassPct,
+    waterMassG,
+  };
+}
+
+/**
  * Serialize a calculation for the history log.
  *
  * The record is copied, never mutated — the caller's object may still be bound

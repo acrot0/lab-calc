@@ -156,7 +156,61 @@ Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm
 
 ---
 
-## 9. 所有模块共同的未建模边界
+## 9. 蛋白质理化参数、Pace 1995 $A_{280}$ 定量与 Kyte–Doolittle 疏水性曲线（`src/calc/bio.mjs`）
+
+`proteinParams` 解析 FASTA 或单字母标准 20 种氨基酸序列，输出结构参数、紫外消光系数及疏水性剖面：
+
+- **平均分子量（ExPASy ProtParam / IUPAC）**：累加各无水氨基酸残基平均质量并补加末端水分子质量（$M_{\mathrm{H_2O}} = 18.01528\text{ Da}$）：
+  $$M_w = \sum_{i=1}^{N} M_{\text{res}}(a_i) + M_{\mathrm{H_2O}}$$
+- **280 nm 摩尔消光系数与 $A_{280}$ 定量（Pace et al. 1995）**：分别给出还原态（自由半胱氨酸）与氧化态（每对半胱氨酸形成二硫键计 $+125\ \text{M}^{-1}\text{cm}^{-1}$）消光系数：
+  $$\varepsilon_{\text{red}} = 5500\,n_{\text{W}} + 1490\,n_{\text{Y}},\qquad \varepsilon_{\text{ox}} = \varepsilon_{\text{red}} + 125\left\lfloor\frac{n_{\text{C}}}{2}\right\rfloor$$
+  并按 $\text{Abs } 0.1\% = \varepsilon / M_w$ 给出 $1\text{ g/L}$ 吸光度；当输入实测 $A_{280}$、光程 $l$（$\text{cm}$）与稀释倍数 $D$ 时，依据 Beer–Lambert 定律折算浓度 $c = \dfrac{A_{280}\cdot D}{\varepsilon_{\text{active}}\cdot l}$。
+- **理论等电点 $\mathrm{pI}$ 与净电荷（Bjellqvist et al. 1993, 1994）**：采用端基残基特异性 $\mathrm{p}K_a$（N 端：A 7.59、M 7.00、S 6.93、T 6.82、V 7.44、P 8.36、E 7.70，其余 7.50；C 端：D 4.55、E 4.75，其余 3.55）与可电离侧链 $\mathrm{p}K_a$（H 5.98、K 10.80、R 12.00、D 4.05、E 4.45、C 9.00、Y 10.00），在 $[0, 14]$ 区间二分法求解净电荷为零的 $\mathrm{pI}$（精度 $<10^{-5}$），并输出 pH 7.4 净电荷。
+- **GRAVY 与 Kyte–Doolittle 疏水性剖面（Kyte & Doolittle 1982）**：GRAVY 为全序列疏水指数平均值；滑动窗口剖面默认取 $w = 9$ 残基居中均值（序列短于 9 残基时自动取不超过长度的最大奇数窗口）。
+
+**参考文献与边界**：Pace C. N. et al. (1995), *Protein Science* 4(11):2411–2423；Bjellqvist B. et al. (1993), *Electrophoresis* 14:1023–1031 & (1994) *Electrophoresis* 15:529–539；Kyte J. & Doolittle R. F. (1982), *J. Mol. Biol.* 157(1):105–132。模型未计入非标准氨基酸（如 Sec/Pyl）、翻译后修饰及强变性剂/缓冲液对 $\mathrm{p}K_a$ 或消光系数的微扰。
+
+---
+
+## 10. qPCR 扩增效率与相对定量（Pfaffl 2001 / Livak / MIQE，`src/calc/bio.mjs`）
+
+`qpcrEfficiency` 与 `qpcrRelative` 实现标准曲线效率评估及多样本相对基因表达计算：
+
+- **标准曲线扩增效率与 MIQE 校核**：由 $C_t$ 对 $\log_{10}(\text{copy})$ 线性回归斜率（$\text{slope} < 0$）计算每循环扩增因子 $E$ 与百分比效率 $E_{\%}$：
+  $$E = 10^{-1/\text{slope}},\qquad E_{\%} = (E - 1)\times 100\%$$
+  依据 MIQE 指南，效率落在 **$90\%\text{–}110\%$** 区间判定为合格。
+- **Livak $2^{-\Delta\Delta C_t}$ 与 Pfaffl (2001) 效率校正模型**：对对照组和各待测样本的技术重复 $C_t$ 分别求算术均值 $\bar{C}_t$ 与样本标准差 $s$，令 $\Delta C_{t,\text{target}} = \bar{C}_{t,\text{ctrl,target}} - \bar{C}_{t,\text{sample,target}}$、$\Delta C_{t,\text{ref}} = \bar{C}_{t,\text{ctrl,ref}} - \bar{C}_{t,\text{sample,ref}}$，则：
+  $$\text{Fold}_{\text{Livak}} = 2^{-\Delta\Delta C_t},\qquad \text{Fold}_{\text{Pfaffl}} = \frac{(E_{\text{target}})^{\Delta C_{t,\text{target}}}}{(E_{\text{ref}})^{\Delta C_{t,\text{ref}}}}$$
+  其中 $\Delta\Delta C_t = (\bar{C}_{t,\text{sample,target}} - \bar{C}_{t,\text{sample,ref}}) - (\bar{C}_{t,\text{ctrl,target}} - \bar{C}_{t,\text{ctrl,ref}})$，并输出 $\log_2(\text{Fold}_{\text{Pfaffl}})$。
+
+**参考文献与边界**：Pfaffl M. W. (2001), *Nucleic Acids Res.* 29(9):e45；Livak K. J. & Schmittgen T. D. (2001), *Methods* 25(4):402–408；Bustin S. A. et al. (2009), *Clin. Chem.* 55(4):611–622 (MIQE)。Livak 法假定靶基因与内参基因扩增效率均为 $100\%$（$E = 2$）；当两者效率偏离 $2$ 时应优先采信 Pfaffl 校正结果。
+
+---
+
+## 11. 96 孔板板内梯度稀释体积守恒与富余量缩放（`src/calc/buffer.mjs`）
+
+`plateDilutionMap` 与 `plateMapToCsv` 面向标准 $8\times 12$（`A1`–`H12`）微孔板规划横向（`across`）或纵向（`down`）等比梯度稀释方案，保证每个工作孔最终反应体积恒定为 $V_{\text{well}}$：
+
+- **孔间转移体积守恒**：设稀释倍数 $f > 1$，相邻梯度孔转移体积为：
+  $$V_{\text{transfer}} = \frac{V_{\text{well}}}{f - 1}$$
+  第 1 梯度孔加母液 $V_{\text{well}} + V_{\text{transfer}}$；后续各梯度孔预加稀释液 $V_{\text{well}}$，并从前一级孔吸取 $V_{\text{transfer}}$ 混匀转移，末级梯度孔吸出弃去 $V_{\text{transfer}}$ 后所有样品孔均精确剩余 $V_{\text{well}}$。
+- **试剂总预算与富余量（Overage）缩放**：对重复组数 $R$、梯度步数 $S$ 与空白对照孔数 $B$，净需用量与含富余比例 $p_{\text{over}}$ 的总配液量分别为：
+  $$V_{\text{stock,total}} = R\,(V_{\text{well}} + V_{\text{transfer}})\left(1 + \frac{p_{\text{over}}}{100}\right),\qquad V_{\text{diluent,total}} = R\,(S - 1 + B)\,V_{\text{well}}\left(1 + \frac{p_{\text{over}}}{100}\right)$$
+  同步按可定制 ISO 8655-2 枪架规划转移量与稀释液加样量对应的移液器分度方案。
+
+---
+
+## 12. 水合物与无水盐质量换算（`src/calc/solution.mjs`）
+
+`hydrateConvert` 支持「无水分子式 + 结晶水数 $n$」及直接解析含结晶水分子式（如 `CuSO4·5H2O`）两种模式，利用 IUPAC 原子量计算无水物摩尔质量 $M_{\text{anh}}$ 与水合物摩尔质量 $M_{\text{hyd}} = M_{\text{anh}} + n\,M_{\mathrm{H_2O}}$：
+
+$$m_{\text{hyd}} = m_{\text{anh}}\cdot\frac{M_{\text{hyd}}}{M_{\text{anh}}},\qquad m_{\text{anh}} = m_{\text{hyd}}\cdot\frac{M_{\text{anh}}}{M_{\text{hyd}}},\qquad w_{\mathrm{H_2O}} = \frac{M_{\text{hyd}} - M_{\text{anh}}}{M_{\text{hyd}}}\times 100\%$$
+
+模型假设水合物结晶水化学计量数准确且无额外吸附游离水；潮解或风化失水试剂应预先标定或烘干后称量。
+
+---
+
+## 13. 所有模块共同的未建模边界
 
 - **CO₂ 溶解**：敞口放置的碱液会吸收空气中 $\mathrm{CO_2}$ 导致 pH 缓慢漂移，未纳入静态计算。
 - **溶剂混合体积收缩**：乙醇/水等非理想混合体系的偏摩尔体积收缩未纳入体积加和。

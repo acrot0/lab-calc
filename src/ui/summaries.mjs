@@ -238,6 +238,33 @@ const bio = byMode({
     viability: fmt(o.viabilityPct, 1),
   }),
   primerTm: (i, o, t) => primerTm(i, o, t),
+  protein: (i, o, t) => (typeof o.concMgMl === 'number' && Number.isFinite(o.concMgMl)
+    ? t('summaries.bioProteinConc', {
+      conc: fmt(o.concMgMl, 3),
+      um: fmt(o.concUm, 2),
+      mw: fmt(o.mwKda, 2),
+      pi: fmt(o.pI, 2),
+    })
+    : t('summaries.bioProtein', {
+      len: fmt(o.length, 0),
+      mw: fmt(o.mwKda, 2),
+      pi: fmt(o.pI, 2),
+    })),
+  qpcr: (i, o, t) => {
+    const results = Array.isArray(o.results) ? o.results : [];
+    const samples = Array.isArray(i.samples) ? i.samples : [];
+    const first = results[0];
+    const count = results.length || samples.length;
+    const targetPct = Number.isFinite(o.targetEffPct)
+      ? o.targetEffPct
+      : (Number.isFinite(i.targetEff) ? (i.targetEff - 1) * 100 : null);
+    return t('summaries.bioQpcr', {
+      n: count,
+      name: first?.name || '—',
+      fc: first && Number.isFinite(first.pfafflFoldChange) ? fmt(first.pfafflFoldChange, 2) : '?',
+      eff: fmt(targetPct, 1),
+    });
+  },
 }, 'nucleic');
 
 /**

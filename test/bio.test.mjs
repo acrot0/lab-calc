@@ -4,6 +4,7 @@ import {
   seedingVolume, doublingTime, centrifuge, kFactor,
   michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer,
   reverseComplement, oligoTm, primerPairTm,
+  proteinParams, qpcrEfficiency, qpcrRelative,
 } from '../src/calc/bio.mjs';
 import { CalcError } from '../src/calc/errors.mjs';
 
@@ -578,5 +579,279 @@ describe('primerPairTm', () => {
     expect(r.mismatchWarning).toBe(false);
     expect(r.taTaqC).toBeCloseTo(r.forward.tmC - 3, 9);
     expect(r.taHighFidelityC).toBeCloseTo(r.forward.tmC + 1, 9);
+  });
+});
+
+describe('proteinParams', () => {
+  it('should compute exact MW, extinction coefficients, Abs 0.1%, counts, and GRAVY', () => {
+    // Sequence: MAWCYKRDE (9 aa: M, A, W, C, Y, K, R, D, E)
+    // Residue masses sum:
+    // 131.1926 + 71.0788 + 186.2132 + 103.1388 + 163.1760 + 128.1741 + 156.1875 + 115.0886 + 129.1155
+    // = 1183.3651; + H2O (18.01528) = 1201.38038 Da
+    const r = proteinParams({ sequence: 'MAWCYKRDE' });
+    expect(r.sequence).toBe('MAWCYKRDE');
+    expect(r.length).toBe(9);
+    expect(r.mwDa).toBeCloseTo(1201.38038, 5);
+    expect(r.mwKda).toBeCloseTo(1.20138038, 6);
+
+    // 1 W, 1 Y, 1 C -> Math.floor(1/2) = 0 disulfides -> extReduced = extOxidized = 5500 + 1490 = 6990
+    expect(r.extReduced).toBe(6990);
+    expect(r.extOxidized).toBe(6990);
+    expect(r.abs01Reduced).toBeCloseTo(6990 / 1201.38038, 6);
+    expect(r.abs01Oxidized).toBeCloseTo(6990 / 1201.38038, 6);
+
+    expect(r.counts).toEqual({
+      W: 1,
+      Y: 1,
+      C: 1,
+      positive: 2, // K + R
+      negative: 2, // D + E
+      aromatic: 2, // W + Y + F
+    });
+
+    // KD sum = 1.9 + 1.8 - 0.9 + 2.5 - 1.3 - 3.9 - 4.5 - 3.5 - 3.5 = -11.4; / 9 = -1.266666...
+    expect(r.gravy).toBeCloseTo(-11.4 / 9, 6);
+    expect(r.a280).toBeNull();
+    expect(r.concMgMl).toBeNull();
+    expect(r.concUm).toBeNull();
+    expect(r.zeroExtinction).toBe(false);
+    expect(r.reduced).toBe(false);
+  });
+
+  it('should strip FASTA headers, whitespace, digits, dashes, and uppercase', () => {
+    const r = proteinParams({
+      sequence: '>sp|P00000|TEST Example protein\n  1 m a w - c c\n>ignored second header\n  10 y 2 ',
+    });
+    expect(r.sequence).toBe('MAWCCY');
+    expect(r.length).toBe(6);
+    // 1 W (5500) + 1 Y (1490) = 6990; + 1 disulfide (2 C -> 125) = 7115
+    expect(r.extReduced).toBe(6990);
+    expect(r.extOxidized).toBe(7115);
+  });
+
+  it('should compute Bjellqvist pI with N-term and C-term overrides and net charge at pH 7.4', () => {
+    // AAA: N-term A (7.59), C-term default (3.55) -> exact midpoint pI = (7.59 + 3.55) / 2 = 5.57
+    const rAla = proteinParams({ sequence: 'AAA' });
+    expect(rAla.pI).toBeCloseTo(5.57, 4);
+    const expectedQ74 = 1 / (1 + 10 ** (7.4 - 7.59)) - 1 / (1 + 10 ** (3.55 - 7.4));
+    expect(rAla.netCharge74).toBeCloseTo(expectedQ74, 6);
+
+    // PGGD: N-term P (8.36) + C-term D (4.55) + D side chain (4.05)
+    // Acidic peptide has lower pI and negative net charge at pH 7.4; basic peptide KKK has high pI and positive charge
+    const rAcid = proteinParams({ sequence: 'PGGD' });
+    const rBasic = proteinParams({ sequence: 'KKKK' });
+    expect(rAcid.pI).toBeLessThan(5);
+    expect(rAcid.netCharge74).toBeLessThan(-0.8);
+    expect(rBasic.pI).toBeGreaterThan(10);
+    expect(rBasic.netCharge74).toBeGreaterThan(3.5);
+
+    // C-term E override (4.75) gives higher pI than G (3.55) when comparing G vs E? No, E adds a negative side chain;
+    // compare N-term T (6.82) vs P (8.36) on identical residue composition except first residue (no charged side chains):
+    // TGGG vs PGGG: pI = (nTerm + 3.55) / 2
+    expect(proteinParams({ sequence: 'TGGG' }).pI).toBeCloseTo((6.82 + 3.55) / 2, 4);
+    expect(proteinParams({ sequence: 'PGGG' }).pI).toBeCloseTo((8.36 + 3.55) / 2, 4);
+    expect(proteinParams({ sequence: 'MGGG' }).pI).toBeCloseTo((7.00 + 3.55) / 2, 4);
+    expect(proteinParams({ sequence: 'SGGG' }).pI).toBeCloseTo((6.93 + 3.55) / 2, 4);
+    expect(proteinParams({ sequence: 'VGGG' }).pI).toBeCloseTo((7.44 + 3.55) / 2, 4);
+  });
+
+  it('should compute centered odd-window Kyte-Doolittle hydropathy profiles', () => {
+    // 11 aa -> window = 9, half = 4, positions i = 4..6 (pos 5..7)
+    const seq11 = 'IIIIIAAAAAV';
+    const r11 = proteinParams({ sequence: seq11 });
+    expect(r11.hydropathyProfile).toHaveLength(3);
+    expect(r11.hydropathyProfile[0].pos).toBe(5);
+    expect(r11.hydropathyProfile[0].residue).toBe('I');
+    // Window [0..8]: 5 I (4.5) + 4 A (1.8) = (22.5 + 7.2) / 9 = 3.3
+    expect(r11.hydropathyProfile[0].score).toBeCloseTo(3.3, 6);
+
+    // 4 aa (even < 9) -> window = 3, half = 1, positions i = 1..2 (pos 2..3)
+    const r4 = proteinParams({ sequence: 'IARG' });
+    expect(r4.hydropathyProfile).toHaveLength(2);
+    expect(r4.hydropathyProfile[0]).toEqual({
+      pos: 2,
+      residue: 'A',
+      score: (4.5 + 1.8 - 4.5) / 3,
+    });
+
+    // 2 aa -> window = 1 -> 2 entries
+    const r2 = proteinParams({ sequence: 'IV' });
+    expect(r2.hydropathyProfile).toEqual([
+      { pos: 1, residue: 'I', score: 4.5 },
+      { pos: 2, residue: 'V', score: 4.2 },
+    ]);
+  });
+
+  it('should compute Beer-Lambert A280 concentrations for oxidized, reduced, and zero-extinction proteins', () => {
+    // Sequence with 2 C and 1 W -> extReduced = 5500, extOxidized = 5625
+    const seq = 'WCC';
+    const ox = proteinParams({ sequence: seq, a280: 1.125, pathCm: 0.5, dilution: 2, reduced: false });
+    // concM = (1.125 * 2) / (5625 * 0.5) = 2.25 / 2812.5 = 0.0008 M = 800 uM
+    expect(ox.a280).toBe(1.125);
+    expect(ox.zeroExtinction).toBe(false);
+    expect(ox.concUm).toBeCloseTo(800, 6);
+    expect(ox.concMgMl).toBeCloseTo(0.0008 * ox.mwDa, 6);
+
+    const red = proteinParams({ sequence: seq, a280: 1.1, pathCm: 1, dilution: 1, reduced: true });
+    // concM = 1.1 / 5500 = 0.0002 M = 200 uM
+    expect(red.reduced).toBe(true);
+    expect(red.concUm).toBeCloseTo(200, 6);
+    expect(red.concMgMl).toBeCloseTo(0.0002 * red.mwDa, 6);
+
+    // Zero extinction (no W, no Y, <2 C)
+    const zero = proteinParams({ sequence: 'ACDE', a280: 0.5 });
+    expect(zero.extOxidized).toBe(0);
+    expect(zero.concUm).toBeNull();
+    expect(zero.concMgMl).toBeNull();
+    expect(zero.zeroExtinction).toBe(true);
+  });
+
+  it('should reject empty sequences, invalid amino acids, and invalid A280 parameters with CalcError', () => {
+    expect(() => proteinParams({ sequence: '' })).toThrow(CalcError);
+    expect(() => proteinParams({ sequence: '>only_header\n  123 --- ' })).toThrow(CalcError);
+    expect(() => proteinParams({ sequence: 'ACDX' })).toThrow(CalcError);
+    expect(() => proteinParams({ sequence: 'ACD*' })).toThrow(CalcError);
+    expect(() => proteinParams({ sequence: 'MAW', a280: -0.1 })).toThrow(CalcError);
+    expect(() => proteinParams({ sequence: 'MAW', a280: 'bad' })).toThrow(CalcError);
+    expect(() => proteinParams({ sequence: 'MAW', a280: 0.5, pathCm: 0 })).toThrow(CalcError);
+    expect(() => proteinParams({ sequence: 'MAW', a280: 0.5, dilution: -1 })).toThrow(CalcError);
+  });
+});
+
+describe('qpcrEfficiency', () => {
+  it('should calculate 100% efficiency and MIQE pass at ideal -3.3219 slope', () => {
+    const idealSlope = -1 / Math.log10(2);
+    const r = qpcrEfficiency(idealSlope);
+    expect(r.slope).toBeCloseTo(idealSlope, 9);
+    expect(r.efficiency).toBeCloseTo(2.0, 9);
+    expect(r.efficiencyPct).toBeCloseTo(100, 7);
+    expect(r.miqeOk).toBe(true);
+  });
+
+  it('should flag MIQE bounds (90% to 110%) accurately', () => {
+    const lowOk = qpcrEfficiency(-3.58);
+    expect(lowOk.efficiencyPct).toBeGreaterThanOrEqual(90);
+    expect(lowOk.miqeOk).toBe(true);
+
+    const highOk = qpcrEfficiency(-3.15);
+    expect(highOk.efficiencyPct).toBeLessThanOrEqual(110);
+    expect(highOk.miqeOk).toBe(true);
+
+    const tooLow = qpcrEfficiency(-3.7);
+    expect(tooLow.efficiencyPct).toBeLessThan(90);
+    expect(tooLow.miqeOk).toBe(false);
+
+    const tooHigh = qpcrEfficiency(-3.1);
+    expect(tooHigh.efficiencyPct).toBeGreaterThan(110);
+    expect(tooHigh.miqeOk).toBe(false);
+  });
+
+  it('should reject non-negative or non-finite slopes with CalcError', () => {
+    expect(() => qpcrEfficiency(0)).toThrow(CalcError);
+    expect(() => qpcrEfficiency(3.32)).toThrow(CalcError);
+    expect(() => qpcrEfficiency(NaN)).toThrow(CalcError);
+    expect(() => qpcrEfficiency(-Infinity)).toThrow(CalcError);
+    expect(() => qpcrEfficiency('-3.32')).toThrow(CalcError);
+  });
+});
+
+describe('qpcrRelative', () => {
+  it('should match Livak 2^-ddCt and Pfaffl when both efficiencies are 2.0', () => {
+    const r = qpcrRelative({
+      targetEff: 2.0,
+      refEff: 2.0,
+      controlTargetCt: 20,
+      controlRefCt: 18,
+      samples: [
+        { name: 'Up4x', targetCt: 18, refCt: 18 },
+        { name: 'Down2x', targetCt: 21, refCt: 18 },
+      ],
+    });
+
+    expect(r.controlDeltaCt).toBe(2);
+    expect(r.targetEffPct).toBeCloseTo(100, 9);
+    expect(r.refEffPct).toBeCloseTo(100, 9);
+    expect(r.targetMiqeOk).toBe(true);
+    expect(r.refMiqeOk).toBe(true);
+    expect(r.controlTarget).toEqual({ mean: 20, sd: 0, n: 1 });
+    expect(r.controlRef).toEqual({ mean: 18, sd: 0, n: 1 });
+
+    expect(r.results[0].name).toBe('Up4x');
+    expect(r.results[0].dCtTarget).toBe(2);
+    expect(r.results[0].dCtRef).toBe(0);
+    expect(r.results[0].ddCt).toBe(-2);
+    expect(r.results[0].livakFoldChange).toBeCloseTo(4, 9);
+    expect(r.results[0].pfafflFoldChange).toBeCloseTo(4, 9);
+    expect(r.results[0].log2FoldChange).toBeCloseTo(2, 9);
+
+    expect(r.results[1].ddCt).toBe(1);
+    expect(r.results[1].livakFoldChange).toBeCloseTo(0.5, 9);
+    expect(r.results[1].pfafflFoldChange).toBeCloseTo(0.5, 9);
+    expect(r.results[1].log2FoldChange).toBeCloseTo(-1, 9);
+  });
+
+  it('should compute Pfaffl efficiency-corrected fold change and replicate statistics', () => {
+    const r = qpcrRelative({
+      targetEff: 1.85, // 85% -> outside MIQE
+      refEff: 2.05,   // 105% -> inside MIQE
+      controlTargetCt: [20.0, 20.4, 20.2], // mean = 20.2, sd = 0.2
+      controlRefCt: [18.0, 18.2],          // mean = 18.1, sd = sqrt(0.02)
+      samples: [
+        { name: 'Treated', targetCt: [18.0, 18.4], refCt: [18.5, 18.7] }, // targetMean = 18.2, refMean = 18.6
+      ],
+    });
+
+    expect(r.targetMiqeOk).toBe(false);
+    expect(r.refMiqeOk).toBe(true);
+    expect(r.controlTarget.n).toBe(3);
+    expect(r.controlTarget.mean).toBeCloseTo(20.2, 9);
+    expect(r.controlTarget.sd).toBeCloseTo(0.2, 9);
+    expect(r.controlRef.mean).toBeCloseTo(18.1, 9);
+    expect(r.controlRef.sd).toBeCloseTo(Math.SQRT2 * 0.1, 9);
+
+    const s = r.results[0];
+    expect(s.targetMean).toBeCloseTo(18.2, 9);
+    expect(s.targetSd).toBeCloseTo(Math.SQRT2 * 0.2, 9);
+    expect(s.refMean).toBeCloseTo(18.6, 9);
+    expect(s.dCtTarget).toBeCloseTo(2.0, 9);
+    expect(s.dCtRef).toBeCloseTo(-0.5, 9);
+
+    const expectedPfaffl = (1.85 ** 2.0) / (2.05 ** -0.5);
+    expect(s.pfafflFoldChange).toBeCloseTo(expectedPfaffl, 9);
+    expect(s.log2FoldChange).toBeCloseTo(Math.log2(expectedPfaffl), 9);
+  });
+
+  it('should reject invalid efficiencies, empty samples, and invalid Ct values with CalcError', () => {
+    expect(() => qpcrRelative({
+      targetEff: 1,
+      controlTargetCt: 20,
+      controlRefCt: 18,
+      samples: [{ name: 'A', targetCt: 19, refCt: 18 }],
+    })).toThrow(CalcError);
+
+    expect(() => qpcrRelative({
+      refEff: 0.9,
+      controlTargetCt: 20,
+      controlRefCt: 18,
+      samples: [{ name: 'A', targetCt: 19, refCt: 18 }],
+    })).toThrow(CalcError);
+
+    expect(() => qpcrRelative({
+      controlTargetCt: 20,
+      controlRefCt: 18,
+      samples: [],
+    })).toThrow(CalcError);
+
+    expect(() => qpcrRelative({
+      controlTargetCt: [],
+      controlRefCt: 18,
+      samples: [{ name: 'A', targetCt: 19, refCt: 18 }],
+    })).toThrow(CalcError);
+
+    expect(() => qpcrRelative({
+      controlTargetCt: 20,
+      controlRefCt: 18,
+      samples: [{ name: 'A', targetCt: [19, -1], refCt: 18 }],
+    })).toThrow(CalcError);
   });
 });

@@ -5,6 +5,7 @@ import {
   massForMolarity,
   dilution,
   stockFromSolid,
+  hydrateConvert,
   serializeRecord,
   summarizeRecord,
   ATOMIC_WEIGHTS,
@@ -385,5 +386,123 @@ describe('summarizeRecord', () => {
 
   it('should not throw on an unknown record kind', () => {
     expect(() => summarizeRecord({ kind: 'mystery', inputs: {}, outputs: {} })).not.toThrow();
+  });
+});
+
+describe('hydrateConvert', () => {
+  it('should convert CuSO4·5H2O using hydrateFormula auto-parsing', () => {
+    // CuSO4 = 159.602 g/mol, 5 H2O = 5 × 18.015 = 90.075 g/mol, hydrate = 249.677 g/mol
+    const r = hydrateConvert({ hydrateFormula: 'CuSO4·5H2O', massG: 1.5961 });
+    expect(r.anhydrousFormula).toBe('CuSO4');
+    expect(r.hydrateFormula).toBe('CuSO4·5H2O');
+    expect(r.waters).toBe(5);
+    expect(r.anhydrousMw).toBeCloseTo(159.602, 2);
+    expect(r.hydrateMw).toBeCloseTo(249.677, 2);
+    expect(r.factor).toBeCloseTo(249.677 / 159.602, 4);
+    expect(r.inputMassG).toBe(1.5961);
+    expect(r.hydrateMassG).toBeCloseTo(1.5961 * (r.hydrateMw / r.anhydrousMw), 6);
+    expect(r.anhydrousMassG).toBeCloseTo(1.5961 / (r.hydrateMw / r.anhydrousMw), 6);
+    expect(r.waterMassPct).toBeCloseTo(((r.hydrateMw - r.anhydrousMw) / r.hydrateMw) * 100, 4);
+    expect(r.waterMassG).toBeCloseTo(r.hydrateMassG - 1.5961, 6);
+  });
+
+  it('should support ASCII dot notation in hydrateFormula', () => {
+    const r = hydrateConvert({ hydrateFormula: 'CuSO4.5H2O', massG: 1.5961 });
+    expect(r.anhydrousFormula).toBe('CuSO4');
+    expect(r.hydrateFormula).toBe('CuSO4.5H2O');
+    expect(r.waters).toBe(5);
+    expect(r.hydrateMw).toBeCloseTo(molarMass('CuSO4·5H2O'), 6);
+  });
+
+  it('should convert MgCl2·6H2O using anhydrousFormula and waters', () => {
+    // MgCl2 = 24.305 + 2 × 35.45 = 95.205 g/mol; 6 H2O = 108.09 g/mol; total = 203.295 g/mol
+    const r = hydrateConvert({ anhydrousFormula: 'MgCl2', waters: 6, massG: 0.9521 });
+    expect(r.anhydrousFormula).toBe('MgCl2');
+    expect(r.hydrateFormula).toBe('MgCl2·6H2O');
+    expect(r.waters).toBe(6);
+    expect(r.anhydrousMw).toBeCloseTo(95.205, 2);
+    expect(r.hydrateMw).toBeCloseTo(203.295, 2);
+    expect(r.hydrateMassG).toBeCloseTo(2.03306, 3);
+    expect(r.waterMassG).toBeCloseTo(r.hydrateMassG - 0.9521, 6);
+  });
+
+  it('should convert CaCl2·2H2O when both formulas are provided', () => {
+    const r = hydrateConvert({
+      anhydrousFormula: 'CaCl2',
+      hydrateFormula: 'CaCl2·2H2O',
+      massG: 1.1098,
+    });
+    expect(r.anhydrousFormula).toBe('CaCl2');
+    expect(r.hydrateFormula).toBe('CaCl2·2H2O');
+    expect(r.waters).toBeCloseTo(2, 6);
+    expect(r.anhydrousMw).toBeCloseTo(molarMass('CaCl2'), 6);
+    expect(r.hydrateMw).toBeCloseTo(molarMass('CaCl2·2H2O'), 6);
+    expect(r.hydrateMassG).toBeCloseTo(1.4701, 3);
+  });
+
+  it('should support fractional hydrates such as hemihydrate CaSO4·0.5H2O', () => {
+    const byWaters = hydrateConvert({ anhydrousFormula: 'CaSO4', waters: 0.5, massG: 10 });
+    expect(byWaters.hydrateFormula).toBe('CaSO4·0.5H2O');
+    expect(byWaters.waters).toBe(0.5);
+    expect(byWaters.hydrateMw).toBeCloseTo(molarMass('CaSO4') + 0.5 * molarMass('H2O'), 6);
+
+    const byFormula = hydrateConvert({ hydrateFormula: 'CaSO4·0.5H2O', massG: 10 });
+    expect(byFormula.anhydrousFormula).toBe('CaSO4');
+    expect(byFormula.waters).toBe(0.5);
+    expect(byFormula.hydrateMw).toBeCloseTo(byWaters.hydrateMw, 6);
+  });
+
+  it('should format monohydrate without coefficient 1 and parse it back', () => {
+    const byWaters = hydrateConvert({ anhydrousFormula: 'MgSO4', waters: 1, massG: 1 });
+    expect(byWaters.hydrateFormula).toBe('MgSO4·H2O');
+    expect(byWaters.waters).toBe(1);
+
+    const byFormula = hydrateConvert({ hydrateFormula: 'MgSO4·H2O', massG: 1 });
+    expect(byFormula.anhydrousFormula).toBe('MgSO4');
+    expect(byFormula.waters).toBe(1);
+    expect(byFormula.hydrateMw).toBeCloseTo(byWaters.hydrateMw, 6);
+  });
+
+  it('should treat waters=0 and anhydrous hydrateFormula as a no-op with factor 1', () => {
+    const r = hydrateConvert({ anhydrousFormula: 'NaCl', waters: 0, massG: 5 });
+    expect(r.anhydrousFormula).toBe('NaCl');
+    expect(r.hydrateFormula).toBe('NaCl');
+    expect(r.waters).toBe(0);
+    expect(r.factor).toBe(1);
+    expect(r.hydrateMassG).toBe(5);
+    expect(r.anhydrousMassG).toBe(5);
+    expect(r.waterMassPct).toBe(0);
+    expect(r.waterMassG).toBe(0);
+
+    const noWater = hydrateConvert({ hydrateFormula: 'NaCl', massG: 5 });
+    expect(noWater.anhydrousFormula).toBe('NaCl');
+    expect(noWater.waters).toBe(0);
+    expect(noWater.factor).toBe(1);
+  });
+
+  it('should reject invalid formulas, waters, and massG', () => {
+    expect(() => hydrateConvert()).toThrow(expect.objectContaining({ code: 'formulaEmpty' }));
+    expect(() => hydrateConvert({ massG: 1 })).toThrow(expect.objectContaining({ code: 'formulaEmpty' }));
+    expect(() => hydrateConvert({ anhydrousFormula: 'Xx2O', waters: 2, massG: 1 })).toThrow(
+      expect.objectContaining({ code: 'unknownElement' }),
+    );
+    expect(() => hydrateConvert({ hydrateFormula: '·5H2O', massG: 1 })).toThrow(
+      expect.objectContaining({ code: 'formulaEmpty' }),
+    );
+    expect(() => hydrateConvert({ anhydrousFormula: 'MgCl2', waters: -1, massG: 1 })).toThrow(
+      expect.objectContaining({ code: 'mustNotBeNegative' }),
+    );
+    expect(() => hydrateConvert({ anhydrousFormula: 'MgCl2', waters: Number.NaN, massG: 1 })).toThrow(
+      expect.objectContaining({ code: 'mustBeFinite' }),
+    );
+    expect(() => hydrateConvert({ anhydrousFormula: 'MgCl2', waters: 6, massG: 0 })).toThrow(
+      expect.objectContaining({ code: 'mustBePositive' }),
+    );
+    expect(() => hydrateConvert({ anhydrousFormula: 'MgCl2', waters: 6, massG: -2 })).toThrow(
+      expect.objectContaining({ code: 'mustBePositive' }),
+    );
+    expect(() => hydrateConvert({ hydrateFormula: 'CuSO4·5H2O', massG: Number.POSITIVE_INFINITY })).toThrow(
+      expect.objectContaining({ code: 'mustBeFinite' }),
+    );
   });
 });

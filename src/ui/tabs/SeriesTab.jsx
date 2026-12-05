@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { dilutionSeries } from '../../calc/buffer.mjs';
+import { dilutionSeries, plateDilutionMap, plateMapToCsv } from '../../calc/buffer.mjs';
 import { NumField, Err, Worked } from '../components/Fields.jsx';
 import DilutionDiagram from '../components/diagrams/DilutionDiagram.jsx';
+import PlateMap from '../components/PlateMap.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
+import { saveFile } from '../save-file.mjs';
 import Card from '../components/Card.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import TabEmpty from '../components/TabEmpty.jsx';
@@ -26,6 +28,12 @@ export default function SeriesTab({ onRecord, restored, theme = 'dark' }) {
   const didMountRef = useRef(false);
   const lastSavedStampRef = useRef('');
   const [showDiagram, setShowDiagram] = useState(false);
+  const [showPlate, setShowPlate] = useState(false);
+  const [replicates, setReplicates] = useState('3');
+  const [blankWells, setBlankWells] = useState('1');
+  const [wellVolUl, setWellVolUl] = useState('100');
+  const [overagePct, setOveragePct] = useState('10');
+  const [direction, setDirection] = useState('across');
 
   const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
     if (!String(stock).trim() || !String(factor).trim() || !String(steps).trim() || !String(vol).trim()) return null;
@@ -35,6 +43,45 @@ export default function SeriesTab({ onRecord, restored, theme = 'dark' }) {
 
   const out = liveResult?.outputs ?? null;
   const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+
+  const plateState = useMemo(() => {
+    if (!showPlate || !out) return { plate: null, error: null };
+    try {
+      const plate = plateDilutionMap({
+        stockConc: n(stock),
+        factor: n(factor),
+        steps: n(steps),
+        wellVolumeUl: n(wellVolUl),
+        replicates: n(replicates),
+        blankWells: n(blankWells),
+        direction,
+        overagePct: n(overagePct),
+        activePipettes,
+      });
+      return { plate, error: null };
+    } catch (e) {
+      return { plate: null, error: errorMessage(e, t) };
+    }
+  }, [
+    showPlate,
+    out,
+    stock,
+    factor,
+    steps,
+    wellVolUl,
+    replicates,
+    blankWells,
+    direction,
+    overagePct,
+    activePipettes,
+    t,
+  ]);
+
+  function handleExportPlateCsv() {
+    if (!plateState.plate) return;
+    const blob = new Blob([plateMapToCsv(plateState.plate)], { type: 'text/csv;charset=utf-8' });
+    saveFile(blob, 'plate-map-96.csv', 'text/csv;charset=utf-8');
+  }
 
   /*
    * The series, shown as the recurrence it is.
@@ -151,6 +198,14 @@ export default function SeriesTab({ onRecord, restored, theme = 'dark' }) {
         <button className="link-btn" onClick={() => setShowDiagram((v) => !v)}>
           {showDiagram ? t('diagram.hide') : t('diagram.show')}
         </button>
+        <button
+          type="button"
+          className="link-btn"
+          aria-expanded={showPlate}
+          onClick={() => setShowPlate((v) => !v)}
+        >
+          {showPlate ? t('series.hidePlate') : t('series.showPlate')}
+        </button>
         {/* The bench steps, drawn. Separate from the recurrence diagram above:
             that one says why each tube is a tenth of the last, this one says
             what to pipette, in what order. */}
@@ -223,6 +278,106 @@ export default function SeriesTab({ onRecord, restored, theme = 'dark' }) {
               })}
             </tbody>
           </table>
+
+          {showPlate && (
+            <section
+              aria-label={t('series.plateTitle')}
+              style={{
+                marginTop: 'var(--s5)',
+                paddingTop: 'var(--s4)',
+                borderTop: '1px solid var(--border)',
+              }}
+            >
+              <h3
+                style={{
+                  margin: '0 0 var(--s3)',
+                  fontSize: 'var(--t-sm)',
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                }}
+              >
+                {t('series.plateTitle')}
+              </h3>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))',
+                  gap: '0 var(--s3)',
+                }}
+              >
+                <NumField
+                  id="series-plate-replicates"
+                  label={t('series.plateReplicates')}
+                  value={replicates}
+                  onChange={setReplicates}
+                  min="1"
+                  step="1"
+                />
+                <NumField
+                  id="series-plate-blanks"
+                  label={t('series.plateBlankWells')}
+                  value={blankWells}
+                  onChange={setBlankWells}
+                  min="0"
+                  step="1"
+                />
+                <NumField
+                  id="series-plate-well-vol"
+                  label={t('series.plateWellVolume')}
+                  value={wellVolUl}
+                  onChange={setWellVolUl}
+                  min="0"
+                />
+                <NumField
+                  id="series-plate-overage"
+                  label={t('series.plateOverage')}
+                  value={overagePct}
+                  onChange={setOveragePct}
+                  min="0"
+                />
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 'var(--s2)',
+                  marginBottom: 'var(--s2)',
+                }}
+              >
+                <span className="field-label" style={{ marginRight: 'var(--s1)' }}>
+                  {t('series.plateDirection')}
+                </span>
+                <div className="chip-row" role="group" aria-label={t('series.plateDirection')}>
+                  <button
+                    type="button"
+                    className={`chip${direction === 'across' ? ' is-on' : ''}`}
+                    aria-pressed={direction === 'across'}
+                    onClick={() => setDirection('across')}
+                  >
+                    {t('series.plateAcross')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip${direction === 'down' ? ' is-on' : ''}`}
+                    aria-pressed={direction === 'down'}
+                    onClick={() => setDirection('down')}
+                  >
+                    {t('series.plateDown')}
+                  </button>
+                </div>
+              </div>
+              {plateState.error && <Err>{plateState.error}</Err>}
+              {plateState.plate && (
+                <PlateMap
+                  plate={plateState.plate}
+                  theme={theme}
+                  onExportCsv={handleExportPlateCsv}
+                />
+              )}
+            </section>
+          )}
+
           <Worked steps={worked} label={t('common.worked')} />
         </div>
       )}

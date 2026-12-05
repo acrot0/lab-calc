@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/github/v/release/acrot0/lab-calc?style=flat-square&color=0f766e" alt="Release" />
     <img src="https://img.shields.io/github/actions/workflow/status/acrot0/lab-calc/ci.yml?style=flat-square" alt="CI" />
-    <img src="https://img.shields.io/badge/tests-2845%20passing-0f766e?style=flat-square" alt="Tests" />
+    <img src="https://img.shields.io/badge/tests-2872%20passing-0f766e?style=flat-square" alt="Tests" />
     <img src="https://img.shields.io/github/license/acrot0/lab-calc?style=flat-square" alt="MIT" />
     <img src="https://img.shields.io/badge/offline--first-PWA%20%7C%20Tauri%20%7C%20Android-334155?style=flat-square" alt="Platforms" />
   </p>
@@ -43,8 +43,8 @@
 
 1. **计算即台账（Calculation-as-Record）**：纯前端对齐 **ALCOA+** 原则——自动时间戳、不可变参数快照、`deletedAt` 墓碑回收站与撤销条、自由备注与 `#tag` 过滤、按倍数批量缩放配方，并支持派生双语摘要的 Excel / CSV / Markdown / PDF / JSON 导出。
 2. **仪器驱动的不确定度预算与贡献条**：无需预知每一项 `±`，只需选定容量瓶等级（A/B）、移液管与天平参数，依据 **ISO 1042 / ISO 648 / ASTM E288 / ASTM E969 / Eurachem QUAM:2012 §8.1.4** 按保守矩形分布自动推导合成不确定度，并以堆叠贡献条标出主误差源。
-3. **精确平衡求解与期刊矢量 SVG 导出**：滴定采用全质子化态电荷平衡；溶解度与络合平衡采用 `pX = −log₁₀[X]` 对数空间 Newton–Raphson 联立求解；酶动力学采用 Levenberg–Marquardt 非线性拟合；新增 **USP <621> HPLC→UHPLC 方法转移**与原/新梯度对比矢量图、**SantaLucia (1998) + Owczarzy (2004) 引物 $T_m$** 与 **有机合成当量表（一键放大 + 原子经济性）**。科学图表配备悬停十字准星与 `DiagramToolbar`，一键导出 **Nature (89/183 mm)**、**ACS (84/178 mm)**、**RSC (83 mm)**、**Cell (85 mm)** 独立矢量 SVG（支持深色下切换「论文白底模式」）。
-4. **`⌘K` 即时快算、可定制枪架与防错读排版**：`⌘K / Ctrl+K` 全局中枢可直接求值 `NaCl 0.15M 500mL`、`MW H2SO4`、`250 uL to mL` 并跳转预填；12 个核心配液与换算标签页接入防抖实时推演；内置 ISO 8655-2 可定制移液器枪架（覆盖 `P2`–`P5000`，含 `P100`/`P5000`）；主读数采用 Geist Tabular 数字与反错读遮罩揭示，无下界物理量强制 `fmtSci` 科学记数防止微小量显示为 `0`。
+3. **精确平衡求解与期刊矢量 SVG 导出**：滴定采用全质子化态电荷平衡；溶解度与络合平衡采用 `pX = −log₁₀[X]` 对数空间 Newton–Raphson 联立求解；酶动力学采用 Levenberg–Marquardt 非线性拟合；内置 **USP <621> HPLC→UHPLC 方法转移**与梯度对比图、**SantaLucia (1998) + Owczarzy (2004) 引物 $T_m$**、**ExPASy ProtParam + Pace 1995 $A_{280}$ 蛋白参数与 Kyte–Doolittle 疏水性剖面**、**Pfaffl (2001) / Livak qPCR 相对定量（含 MIQE 效率校核）** 与 **有机合成当量表**。科学图表配备悬停十字准星与 `DiagramToolbar`，一键导出 **Nature (89/183 mm)**、**ACS (84/178 mm)**、**RSC (83 mm)**、**Cell (85 mm)** 独立矢量 SVG（支持深色下切换「论文白底模式」）。
+4. **`⌘K` 即时快算、96 孔板设计器、可定制枪架与防错读排版**：`⌘K / Ctrl+K` 全局中枢可直接求值 `NaCl 0.15M 500mL`、`MW H2SO4`、`250 uL to mL` 并跳转预填；12 个核心配液与换算标签页接入防抖实时推演；梯度稀释内置 **96 孔板稀释设计器**（含富余量预算与 UTF-8 CSV 导出）；称量配制支持 **无水盐 ↔ 水合物双向换算**；内置 ISO 8655-2 可定制移液器枪架（覆盖 `P2`–`P5000`，含 `P100`/`P5000`）；主读数采用 Geist Tabular 数字与反错读遮罩揭示，无下界物理量强制 `fmtSci` 科学记数防止微小量显示为 `0`。
 5. **118 元素周期表与分子结构渲染**：支持 **0–6000 K** 物态温度滑块实时演示固/液/气相变、最多 4 元素雷达对比、对数色标热图、键盘方向键导航与内联 SMILES 2D 分子结构绘制。
 6. **零账户四端离线工作台与 GLP 台面闭环**：内置 **11 套主题**（默认「实验纸本 Lab Paper」浅色与暗室深色，含 Catppuccin、Rosé Pine、Gruvbox、Solarized）、中英双语、2×2 实验台驾驶舱、试剂柜效期提醒与称量/稀释/缓冲液一键生成 **70×38 mm 热敏矢量瓶签**、可打印审计报告自动附带试剂批号与库位溯源、Web Audio 多路计时器与纯矢量分享卡片。
 
@@ -55,10 +55,10 @@
 
 | 标签页 | 算什么 | 分组 |
 |---|---|---|
-| **称量配制** | 按目标浓度与体积计算固体称量质量、实时计算与仪器不确定度 | 配制 |
+| **称量配制** | 按目标浓度与体积计算固体称量质量、水合物↔无水盐换算、实时计算与仪器不确定度 | 配制 |
 | **稀释** | 由母液配制目标浓度，计算取液量、补加溶剂体积与稀释倍数 | 配制 |
 | **缓冲液** | Henderson–Hasselbalch 酸碱配比、van 't Hoff 温度与活度校正 | 配制 |
-| **梯度稀释** | 逐级等比/倍比稀释系列，给出每管取液与稀释方案 | 配制 |
+| **梯度稀释** | 逐级等比/倍比稀释系列与 96 孔板稀释设计器（含富余量预算与 CSV 导出） | 配制 |
 | **百分比配制** | w/v、w/w、v/v 百分比与摩尔浓度互转，超溶解度预警 | 配制 |
 | **浓试剂** | 从市售浓试剂（如 37% HCl）换算摩尔/当量/质量摩尔浓度与离子强度 | 配制 |
 | **pH 计算** | 弱酸/弱碱 pH，理想值与 Davies 活度校正值并排对照及形态分布图 | 平衡与分析 |
@@ -73,7 +73,7 @@
 | **物理化学** | 5 项子计算：反应动力学、Arrhenius 活化能、电导率、热力学与二元相图 | 物化与图表 |
 | **元素周期表** | 118 元素数据、0–6000 K 物态滑块、雷达对比、对数热图与 SMILES 2D 结构 | 物化与图表 |
 | **单位换算** | 质量、体积、浓度与温度单位换算，显式拒绝跨维度无效换算 | 物化与图表 |
-| **生物** | 11 项子计算：核酸定量、260/280 纯度、Oligo、双引物最近邻 Tm 与退火、细胞接种、倍增时间、RPM↔RCF、连接摩尔比、细胞计数与酶动力学 | 生物与药学 |
+| **生物** | 13 项子计算：核酸定量、260/280 纯度、Oligo、双引物 Tm、蛋白参数/A280 与疏水曲线、qPCR 相对定量（Pfaffl/Livak）、细胞接种、倍增时间、RPM↔RCF、连接摩尔比、细胞计数与酶动力学 | 生物与药学 |
 | **酶动力学** | Michaelis–Menten 非线性拟合（kcat / kcat/Km）与孔板批量初速度扣空白 | 生物与药学 |
 | **总览** | 2×2 实验台驾驶舱：最近续算、临期试剂预警、环形计时器与台账统计 | 台面工具 |
 | **实验台计算** | 摩尔↔质量↔体积、菌落计数 CFU/mL、核酸拷贝数与 Master Mix 配液 | 台面工具 |
@@ -121,13 +121,13 @@ SHA-1    B8:2E:6B:A6:7F:FB:8D:34:31:37:FE:50:C3:AD:26:F3:69:C0:DB:D1
 npm install
 npm run dev      # 启动开发服务器
 npm run build    # 构建纯静态产物到 dist/
-npm test         # 运行 2845 个测试（143 个测试文件）
+npm test         # 运行 2872 个测试（143 个测试文件）
 npm run verify   # 导入完整性 + 死导出 + 图标测量 + 许可 + 设计审计 + 文档数字核对 + 冒烟检查
 ```
 
 | 指标 | 状态 |
 |---|---|
-| **代码与测试** | 测试 2845 通过 / 143 文件 · 纯函数计算层（`src/calc/`）零 DOM/i18n 副作用 |
+| **代码与测试** | 测试 2872 通过 / 143 文件 · 纯函数计算层（`src/calc/`）零 DOM/i18n 副作用 |
 | **多端与导出** | Web (PWA) · Windows (Tauri / Electron) · Android · Excel / CSV / Markdown / PDF / JSON / 期刊 SVG |
 | **字体与图标** | [Geist](https://vercel.com/font) & [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL-1.1) · [Phosphor Icons](https://phosphoricons.com) (MIT) |
 

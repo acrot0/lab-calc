@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-05
+
+### Added
+
+- **Protein physicochemical parameters, Pace 1995 A280 & Kyte–Doolittle hydropathy plot (`src/calc/bio.mjs`, `BioTab`).** Added `proteinParams` parsing FASTA or 1-letter amino acid sequences to compute ExPASy ProtParam average anhydrous residue mass (`MW` in Da/kDa), Bjellqvist et al. (1993/1994) theoretical `pI` and net charge at pH 7.4, Pace et al. (1995) oxidized/reduced 280 nm molar extinction coefficients and `Abs 0.1%`, optional Beer–Lambert A280 quantification (`mg/mL` and `µM`), and Kyte & Doolittle (1982) GRAVY score plus a centered sliding-window hydropathy SVG plot exported via `DiagramToolbar`.
+- **qPCR amplification efficiency (MIQE) & Pfaffl / Livak relative quantification (`src/calc/bio.mjs`, `BioTab`).** Added `qpcrEfficiency` (converting standard-curve slope to amplification factor `E` and `%` efficiency with MIQE 90%–110% validation) and `qpcrRelative` supporting replicate Ct summaries, side-by-side Livak `2^-ΔΔCt` and efficiency-corrected Pfaffl (2001) fold changes (`log2FoldChange`), and a multi-sample relative expression SVG chart.
+- **96-well in-plate serial dilution designer & CSV export (`src/calc/buffer.mjs`, `SeriesTab`).** Added `plateDilutionMap` and `plateMapToCsv` planning across/down 8×12 (`A1–H12`) layouts with conserved well volumes (`V_transfer = V_well / (f - 1)`), replicate and blank columns/rows, overage-scaled stock/diluent budgets, ISO 8655-2 pipette pairing, an interactive 96-well heatmap preview, and UTF-8 CSV layout export.
+- **Hydrate ↔ anhydrous salt mass converter (`src/calc/solution.mjs`, `WeighTab`).** Added `hydrateConvert` converting between anhydrous and hydrated salt masses by molar-mass ratio (`m_hyd = m_anh · M_hyd / M_anh`) from either `anhydrousFormula + waters` or parsed hydrate formulas (e.g., `CuSO4·5H2O`), reporting water mass and `%` water with one-click fill back into the weighing form.
+
 ## [1.7.0] — 2026-12-05
 
 ### Added
