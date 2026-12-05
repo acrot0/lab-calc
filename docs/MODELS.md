@@ -210,7 +210,48 @@ $$m_{\text{hyd}} = m_{\text{anh}}\cdot\frac{M_{\text{hyd}}}{M_{\text{anh}}},\qqu
 
 ---
 
-## 13. 所有模块共同的未建模边界
+## 13. ELISA / 剂量–反应四参数 Logistic（4PL）回归与 $\mathrm{EC}_{50}/\mathrm{IC}_{50}$ 反推（`src/calc/reagent.mjs`：`fitFourPL`, `interpolateFourPL`）
+
+`fitFourPL` 与 `interpolateFourPL` 面向 ELISA 标准曲线及激动/抑制剂量–反应曲线，采用对数浓度自变量 $\log_{10} x$ 构建四参数 Logistic 模型：
+
+$$Y = \text{Bottom} + \frac{\text{Top} - \text{Bottom}}{1 + 10^{(\log_{10}\mathrm{EC}_{50} - \log_{10} x)\cdot \text{HillSlope}}}$$
+
+模型始终规范化 $\text{Top} > \text{Bottom}$ 作为上下渐近线，曲线递增（激活 / ELISA）或递减（$\mathrm{IC}_{50}$ 抑制）由 $\text{HillSlope}$ 的正负号表征。
+
+- **多起点解析 Jacobian Levenberg–Marquardt 求解**：利用实测点极值与半高插值构造至多 5 组初始参数（覆盖正负 Hill 斜率与几何中点），采用解析 Jacobian 矩阵构建正规方程 $J^\top W J\,\Delta\theta = J^\top W r$ 与阻尼步长（$\lambda_0 = 10^{-3}$，指数项 $u$ 限幅 $[-30, 30]$，最多 200 步迭代），取加权残差平方和最小的收敛解。
+- **权重与非正值护栏**：支持无加权（`none`，$w_i = 1$）、`1/y`（$w_i = 1/y_i$）与 `1/y2`（`1/y²`，$w_i = 1/y_i^2$）。所有模式要求 $x_i > 0$ 且至少 4 个不同浓度水平；在 `1/y` 或 `1/y²` 加权模式下严格拦截 $y_i \le 0$ 的点，防止方差权重发散或除零。
+- **参数协方差标准误与 FDA/EMA 质控回算**：当 $n > 4$ 时，由 $\mathrm{SE}(\theta_k) = \sqrt{\hat{s}^2 [(J^\top W J)^{-1}]_{kk}}$（$\hat{s}^2 = \mathrm{SSE}_w / (n - 4)$）给出各参数标准误；同时对全部标准品逐点反算相对误差 $\% \mathrm{RE} = 100\,(x_{\text{calc}} - x)/x$，按 FDA/EMA 生物分析方法学验证的 **$\pm 15\%$** 标准判定 `pass15`。
+- **未知样本反推与越界护栏（`interpolateFourPL`）**：在渐近线开区间 $(\text{Bottom}, \text{Top})$ 内求解 $\log_{10} x = \log_{10}\mathrm{EC}_{50} - \frac{1}{\text{HillSlope}}\log_{10}\!\left(\frac{\text{Top} - y}{y - \text{Bottom}}\right)$；当实测响应 $y \le \text{Bottom}$ 或 $y \ge \text{Top}$ 时返回 `outOfAsymptote: true` 与 `value: null`，当反推浓度落在标准曲线 $[x_{\min}, x_{\max}]$ 之外时标记 `outOfRange: true`。
+
+---
+
+## 14. Gibson Assembly / NEBuilder HiFi 多片段 DNA 组装（`src/calc/bio.mjs`：`gibsonAssembly`）
+
+`gibsonAssembly` 规划 1 条线性化载体与 1–5 条插入片段（共 2–6 片段）的无痕组装体系：
+
+- **双链 DNA 质量–摩尔换算**：采用平均碱基对分子量 $650\ \text{Da/bp}$：
+  $$\text{mass (ng)} = \frac{\text{pmol}\cdot L_{\text{bp}}\cdot 650}{1000},\qquad V\ (\mu\text{L}) = \frac{\text{mass (ng)}}{C\ (\text{ng/}\mu\text{L})}$$
+- **NEB 试剂盒推荐窗与温育条件**：
+  - **NEBuilder HiFi（NEB E2621）**：2–3 片段总 DNA 推荐 **$0.03\text{–}0.2\ \text{pmol}$**（$50\ ^\circ\text{C}$ 温育 **$15\ \text{min}$**）；4–6 片段推荐 **$0.2\text{–}0.5\ \text{pmol}$**（$50\ ^\circ\text{C}$ 温育 **$60\ \text{min}$**）。
+  - **Gibson Assembly（NEB E5510）**：2–3 片段推荐 **$0.02\text{–}0.5\ \text{pmol}$**（$50\ ^\circ\text{C}$ 温育 **$15\ \text{min}$**）；4–6 片段推荐 **$0.2\text{–}1.0\ \text{pmol}$**（$50\ ^\circ\text{C}$ 温育 **$60\ \text{min}$**）。
+- **自动摩尔比默认值**：当插入片段未指定 `ratio` 时，2–3 片段组装默认采用 **$2\times$** 摩尔过量（长度 $< 200\ \text{bp}$ 的短片段自动提升至 **$5\times$** 以弥补退火效率）；4–6 片段多片段组装默认采用 **$1:1$** 等摩尔比。
+- **体积守恒与微量移液预警**：按 $V_{\text{mix}} = V_{\text{total}} / 2$ 预留 `2× Master Mix`，计算补水体积 $V_{\text{water}} = V_{\text{total}} - V_{\text{mix}} - \sum V_{\text{DNA}}$。若 $V_{\text{water}} < 0$ 则触发体积溢出标志（`volumeOverflow`），若任一片段吸取量 $< 0.5\ \mu\text{L}$ 则给出微量移液误差预警（`lowVolumeWarning`），并经 `planPipetteTransfer` 为每个组分匹配 ISO 8655-2 移液器。
+
+---
+
+## 15. Laemmli 不连续 SDS-PAGE 凝胶配制（`src/calc/lab.mjs`：`sdsPageGel`, `SDS_PAGE_RANGES`）
+
+`sdsPageGel` 依据 Laemmli (1970) 与 Bio-Rad Mini-PROTEAN 标准不连续 Tris–甘氨酸缓冲体系计算分离胶（$5\%\text{–}20\%\text{T}$）与浓缩胶（$3\%\text{–}6\%\text{T}$）配液表（支持 1–20 块胶批量缩放及 `30%` / `40%` 丙烯酰胺/双丙烯酰胺母液切换）：
+
+- **分离胶与浓缩胶固定终浓度配比**：设目标层总体积为 $V_{\text{layer}} = V_{\text{single}}\cdot N_{\text{gel}}$，丙烯酰胺母液用量为 $V_{\text{gel}} = V_{\text{layer}}\cdot (\%\text{T} / \%\text{Stock})$；`10% SDS` 与现配 `10% APS` 均按总体积的 $1\%$ 投加（终浓度各 `0.1%`）：
+  - **分离胶**：`1.5 M` Tris-HCl（pH 8.8）按总体积 $1/4$ 投加（终浓度 **`0.375 M`**），`TEMED` 按 **`0.04% v/v`** 投加。
+  - **浓缩胶**：`0.5 M` Tris-HCl（pH 6.8）按总体积 $1/4$ 投加（终浓度 **`0.125 M`**），`TEMED` 按 **`0.1% v/v`** 投加。
+  - 余量由超纯水补齐 $V_{\text{water}} = V_{\text{layer}} - V_{\text{Acrylamide}} - V_{\text{Tris}} - V_{\text{SDS}} - V_{\text{APS}} - V_{\text{TEMED}}$（若 $V_{\text{water}} < 0$ 则阻断并报错）。
+- **Bio-Rad 线性分离区间（`SDS_PAGE_RANGES`）与安全操作顺序**：内置 `6%`（50–200 kDa）、`7.5%`（36–95 kDa）、`8%`（25–150 kDa）、`10%`（15–70 kDa）、`12%`（12–43 kDa）与 `15%`（4–45 kDa）经验区间（其余 `%T` 按相邻节点线性插值）。配方表强制标示**先加水、丙烯酰胺、Tris-HCl 与 SDS 混匀，灌胶前最后加入引发剂 `APS` 与催化加速剂 `TEMED`**；未聚合丙烯酰胺单体具强神经毒性，配胶须在通风橱内佩戴丁腈手套操作。
+
+---
+
+## 16. 所有模块共同的未建模边界
 
 - **CO₂ 溶解**：敞口放置的碱液会吸收空气中 $\mathrm{CO_2}$ 导致 pH 缓慢漂移，未纳入静态计算。
 - **溶剂混合体积收缩**：乙醇/水等非理想混合体系的偏摩尔体积收缩未纳入体积加和。

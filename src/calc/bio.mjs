@@ -24,6 +24,7 @@
  * Pure functions, no I/O, no i18n — errors are codes (see errors.mjs).
  */
 import { fail, requirePositive, requireNonNegative, requireFinite } from './errors.mjs';
+import { planPipetteTransfer } from './pipette.mjs';
 
 /**
  * A260 extinction coefficients, in µg/mL per absorbance unit at 260 nm.
@@ -1054,5 +1055,146 @@ export function qpcrRelative({
     controlRef,
     controlDeltaCt,
     results,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Gibson Assembly / NEBuilder HiFi Multi-Fragment DNA Assembly
+// ---------------------------------------------------------------------------
+
+const DSDNA_DA_PER_BP = 650;
+
+const GIBSON_GUIDELINES = {
+  nebuilder: {
+    few: { pmolRange: [0.03, 0.2], incubationMin: 15, incubationTempC: 50 },
+    many: { pmolRange: [0.2, 0.5], incubationMin: 60, incubationTempC: 50 },
+  },
+  gibson: {
+    few: { pmolRange: [0.02, 0.5], incubationMin: 15, incubationTempC: 50 },
+    many: { pmolRange: [0.2, 1.0], incubationMin: 60, incubationTempC: 50 },
+  },
+};
+
+function computeFragmentQuant({ lengthBp, concNgUl, pmol, pipetteRack }) {
+  const massNg = (pmol * lengthBp * DSDNA_DA_PER_BP) / 1000;
+  const volumeUl = massNg / concNgUl;
+  return {
+    lengthBp,
+    concNgUl,
+    pmol,
+    massNg,
+    volumeUl,
+    pipette: planPipetteTransfer(volumeUl, pipetteRack),
+  };
+}
+
+/**
+ * Multi-fragment Gibson Assembly / NEBuilder HiFi reaction planner.
+ *
+ * Implements NEB E2621 (NEBuilder HiFi) and NEB E5510 (Gibson Assembly) molar
+ * stoichiometry (650 Da/bp dsDNA), 2x Master Mix reaction budgeting, and
+ * per-fragment pipette selection.
+ *
+ * @param {object} [params]
+ * @param {number} params.vectorLengthBp    Vector length in bp
+ * @param {number} params.vectorConcNgUl    Vector stock concentration in ng/µL
+ * @param {number} [params.vectorPmol=0.05] Target vector amount in pmol
+ * @param {Array<{ name?: string, lengthBp: number, concNgUl: number, ratio?: number|null }>} params.inserts
+ * @param {number} [params.totalVolumeUl=20] Total reaction volume in µL
+ * @param {'nebuilder'|'gibson'} [params.kit='nebuilder'] Assembly kit
+ * @param {string[]} [params.pipetteRack] Active pipette IDs passed to planPipetteTransfer
+ * @returns {object}
+ */
+export function gibsonAssembly({
+  vectorLengthBp,
+  vectorConcNgUl,
+  vectorPmol = 0.05,
+  inserts,
+  totalVolumeUl = 20,
+  kit = 'nebuilder',
+  pipetteRack,
+} = {}) {
+  requirePositive(vectorLengthBp, 'vectorLengthBp');
+  requirePositive(vectorConcNgUl, 'vectorConcNgUl');
+  requirePositive(vectorPmol, 'vectorPmol');
+  requirePositive(totalVolumeUl, 'totalVolumeUl');
+
+  if (kit !== 'nebuilder' && kit !== 'gibson') {
+    fail('gibsonInvalidKit', { kit });
+  }
+
+  const insertCount = Array.isArray(inserts) ? inserts.length : 0;
+  if (!Array.isArray(inserts) || insertCount < 1 || insertCount > 5) {
+    fail('gibsonInvalidInsertCount', { count: insertCount });
+  }
+
+  const totalFragments = 1 + insertCount;
+  const vector = computeFragmentQuant({
+    lengthBp: vectorLengthBp,
+    concNgUl: vectorConcNgUl,
+    pmol: vectorPmol,
+    pipetteRack,
+  });
+
+  const insertRows = inserts.map((ins, idx) => {
+    const { name, lengthBp, concNgUl, ratio } = ins ?? {};
+    requirePositive(lengthBp, 'insertLengthBp');
+    requirePositive(concNgUl, 'insertConcNgUl');
+
+    const recommendedRatio = totalFragments <= 3 ? (lengthBp < 200 ? 5 : 2) : 1;
+    let usedRatio;
+    if (ratio === null || ratio === undefined) {
+      usedRatio = recommendedRatio;
+    } else {
+      requirePositive(ratio, 'molarRatio');
+      usedRatio = ratio;
+    }
+
+    const pmol = vectorPmol * usedRatio;
+    return {
+      name: name ?? `Insert ${idx + 1}`,
+      usedRatio,
+      recommendedRatio,
+      ...computeFragmentQuant({ lengthBp, concNgUl, pmol, pipetteRack }),
+    };
+  });
+
+  const assembledLengthBp =
+    vectorLengthBp + insertRows.reduce((sum, r) => sum + r.lengthBp, 0);
+  const totalPmol =
+    vector.pmol + insertRows.reduce((sum, r) => sum + r.pmol, 0);
+  const masterMixUl = totalVolumeUl / 2;
+  const dnaVolumeUl =
+    vector.volumeUl + insertRows.reduce((sum, r) => sum + r.volumeUl, 0);
+  const waterUl = totalVolumeUl - masterMixUl - dnaVolumeUl;
+  const volumeOverflow = waterUl < -1e-9;
+  const lowVolumeWarning = [vector, ...insertRows].some((r) => r.volumeUl < 0.5);
+
+  const guideline = GIBSON_GUIDELINES[kit][totalFragments <= 3 ? 'few' : 'many'];
+  const { pmolRange, incubationMin, incubationTempC } = guideline;
+  let pmolStatus = 'optimal';
+  if (totalPmol < pmolRange[0] - 1e-12) pmolStatus = 'low';
+  else if (totalPmol > pmolRange[1] + 1e-12) pmolStatus = 'high';
+
+  return {
+    kit,
+    totalFragments,
+    assembledLengthBp,
+    totalVolumeUl,
+    masterMixUl,
+    dnaVolumeUl,
+    waterUl: Math.max(0, waterUl),
+    rawWaterUl: waterUl,
+    volumeOverflow,
+    lowVolumeWarning,
+    totalPmol,
+    pmolRange,
+    pmolStatus,
+    incubationMin,
+    incubationTempC,
+    vector,
+    inserts: insertRows,
+    masterMixPipette: planPipetteTransfer(masterMixUl, pipetteRack),
+    waterPipette: waterUl > 0 ? planPipetteTransfer(waterUl, pipetteRack) : null,
   };
 }

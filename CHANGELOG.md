@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-05
+
+### Added
+
+- **ELISA / Dose-Response 4PL nonlinear regression & EC50/IC50 interpolation (`src/calc/reagent.mjs`, `SpectroTab`).** Added `fitFourPL` and `interpolateFourPL` using a multi-start analytical-Jacobian Levenberg–Marquardt solver (`none`, `1/y`, `1/y2` weighting with non-positive `y` guards), parameter covariance standard errors, FDA/EMA ±15% `%RE` back-calculation checks, asymptote/range interpolation guards, and an interactive semi-log SVG curve exported via `DiagramToolbar`.
+- **Gibson Assembly / NEBuilder HiFi multi-fragment planner & circular plasmid map (`src/calc/bio.mjs`, `BioTab`).** Added `gibsonAssembly` implementing `650 Da/bp` dsDNA stoichiometry, NEB E2621 (`0.03–0.2` / `0.2–0.5 pmol`) and NEB E5510 (`0.02–0.5` / `0.2–1.0 pmol`) kit guidelines with `50 °C` timing (`15 min` vs `60 min`), automatic `2×` / `5×` (`<200 bp`) / `1:1` molar excess defaults, volume overflow & `<0.5 µL` trace warnings, ISO 8655-2 pipette pairing, and a circular plasmid SVG assembly diagram.
+- **Laemmli discontinuous SDS-PAGE gel casting & Bench Mode checklist (`src/calc/lab.mjs`, `LabTab`).** Added `sdsPageGel` and `SDS_PAGE_RANGES` for resolving (`0.375 M` Tris-HCl pH 8.8, `0.04% v/v` TEMED) and stacking (`0.125 M` Tris-HCl pH 6.8, `0.1% v/v` TEMED) formulations across `30%`/`40%` stocks and 1–20 gels, a logarithmic kDa separation-ruler SVG, and fullscreen Wake Lock `BenchMode` step-by-step guidance for both SDS-PAGE gel casting and PCR Master Mix prep.
+- **Expanded `QuickJump` sub-mode search aliases (`src/ui/quick-jump.mjs`, `App.jsx`).** Indexed bilingual search aliases across newly added and existing modern sub-modes (`4PL`, `ELISA`, `IC50`, `EC50`, `Gibson`, `NEBuilder`, `SDS-PAGE`, `qPCR`, `HPLC`, `96-well`) for direct command-palette navigation.
+
 ## [1.8.0] - 2026-12-05
 
 ### Added

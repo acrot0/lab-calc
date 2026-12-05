@@ -343,6 +343,20 @@ const COMMON = {
   controlTargetCt: { zh: '对照组目的基因 Ct', en: 'Control target Ct' },
   controlRefCt: { zh: '对照组内参基因 Ct', en: 'Control reference Ct' },
   samples: { zh: '实验组样本', en: 'Experimental samples' },
+
+  /* --- v1.9 Gibson assembly & SDS-PAGE gel casting --- */
+  kit: { zh: '组装试剂盒', en: 'Assembly kit' },
+  totalVolumeUl: { zh: '反应总体积 (µL)', en: 'Total reaction volume (µL)' },
+  vectorLengthBp: { zh: '载体长度 (bp)', en: 'Vector length (bp)' },
+  vectorConcNgUl: { zh: '载体浓度 (ng/µL)', en: 'Vector concentration (ng/µL)' },
+  vectorPmol: { zh: '目标载体用量 (pmol)', en: 'Target vector amount (pmol)' },
+  inserts: { zh: '插入片段', en: 'Insert fragments' },
+  resolvingPct: { zh: '分离胶浓度 (%T)', en: 'Resolving gel (%T)' },
+  resolvingVolumeMl: { zh: '分离胶体积 (mL)', en: 'Resolving volume (mL)' },
+  stackingPct: { zh: '浓缩胶浓度 (%T)', en: 'Stacking gel (%T)' },
+  stackingVolumeMl: { zh: '浓缩胶体积 (mL)', en: 'Stacking volume (mL)' },
+  gelCount: { zh: '配胶数量 (块)', en: 'Number of gels' },
+  acrylamideStockPct: { zh: '丙烯酰胺母液浓度 (%)', en: 'Acrylamide/Bis stock (%)' },
 };
 
 

@@ -9,6 +9,8 @@ import {
   nucleicAcid,
   masterMix,
   inVivoFormulation,
+  SDS_PAGE_RANGES,
+  sdsPageGel,
 } from '../src/calc/lab.mjs';
 
 /**
@@ -298,5 +300,119 @@ describe('inVivoFormulation', () => {
       animalCount: 5,
       overagePct: -1,
     })).toThrow();
+  });
+});
+
+describe('sdsPageGel', () => {
+  it('should calculate standard 10% resolving (10 mL) and 4% stacking (4 mL) recipe with 30% stock', () => {
+    const r = sdsPageGel({
+      resolvingPct: 10,
+      resolvingVolumeMl: 10,
+      stackingPct: 4,
+      stackingVolumeMl: 4,
+      gelCount: 1,
+      acrylamideStockPct: 30,
+    });
+
+    expect(r.totalResolvingMl).toBe(10);
+    expect(r.totalStackingMl).toBe(4);
+
+    // Resolving: 3.333 mL acrylamide, 2.5 mL Tris, 100 uL SDS, 100 uL APS, 4 uL TEMED, remainder water
+    expect(r.resolving.acrylamideMl).toBeCloseTo(10 / 3, 6);
+    expect(r.resolving.trisMl).toBeCloseTo(2.5, 6);
+    expect(r.resolving.sdsMl).toBeCloseTo(0.1, 6);
+    expect(r.resolving.apsMl).toBeCloseTo(0.1, 6);
+    expect(r.resolving.temedMl).toBeCloseTo(0.004, 6);
+    const resolvingSum = r.resolving.waterMl
+      + r.resolving.acrylamideMl
+      + r.resolving.trisMl
+      + r.resolving.sdsMl
+      + r.resolving.apsMl
+      + r.resolving.temedMl;
+    expect(resolvingSum).toBeCloseTo(10, 9);
+
+    // Stacking: 4/30 * 4 = 0.5333 mL acrylamide, 1.0 mL Tris, 40 uL SDS, 40 uL APS, 4 uL TEMED
+    expect(r.stacking.acrylamideMl).toBeCloseTo(4 * (4 / 30), 6);
+    expect(r.stacking.trisMl).toBeCloseTo(1.0, 6);
+    expect(r.stacking.sdsMl).toBeCloseTo(0.04, 6);
+    expect(r.stacking.apsMl).toBeCloseTo(0.04, 6);
+    expect(r.stacking.temedMl).toBeCloseTo(0.004, 6);
+    const stackingSum = r.stacking.waterMl
+      + r.stacking.acrylamideMl
+      + r.stacking.trisMl
+      + r.stacking.sdsMl
+      + r.stacking.apsMl
+      + r.stacking.temedMl;
+    expect(stackingSum).toBeCloseTo(4, 9);
+
+    // Addition order and addLast flags
+    expect(r.resolving.reagents.map((item) => item.key)).toEqual([
+      'water',
+      'acrylamide',
+      'tris',
+      'sds',
+      'aps',
+      'temed',
+    ]);
+    expect(r.resolving.reagents.filter((item) => item.addLast).map((item) => item.key)).toEqual(['aps', 'temed']);
+    expect(r.resolving.reagents[5].volumeUl).toBeCloseTo(4, 6);
+    expect(r.resolving.reagents[5].pipette?.pipette?.id).toBe('P10');
+  });
+
+  it('should scale acrylamide down and water up when using 40% acrylamide stock', () => {
+    const r30 = sdsPageGel({ resolvingPct: 12, acrylamideStockPct: 30 });
+    const r40 = sdsPageGel({ resolvingPct: 12, acrylamideStockPct: 40 });
+
+    expect(r40.resolving.acrylamideMl).toBeCloseTo(3.0, 6);
+    expect(r30.resolving.acrylamideMl).toBeCloseTo(4.0, 6);
+    expect(r40.resolving.waterMl - r30.resolving.waterMl).toBeCloseTo(1.0, 6);
+    expect(r40.stacking.acrylamideMl).toBeCloseTo(0.4, 6);
+  });
+
+  it('should scale all reagent volumes linearly with gelCount', () => {
+    const single = sdsPageGel({ gelCount: 1 });
+    const quad = sdsPageGel({ gelCount: 4 });
+
+    expect(quad.totalResolvingMl).toBe(40);
+    expect(quad.totalStackingMl).toBe(16);
+    expect(quad.resolving.waterMl).toBeCloseTo(single.resolving.waterMl * 4, 6);
+    expect(quad.resolving.acrylamideMl).toBeCloseTo(single.resolving.acrylamideMl * 4, 6);
+    expect(quad.resolving.temedMl).toBeCloseTo(single.resolving.temedMl * 4, 6);
+    expect(quad.stacking.trisMl).toBeCloseTo(single.stacking.trisMl * 4, 6);
+    expect(quad.stacking.temedMl).toBeCloseTo(single.stacking.temedMl * 4, 6);
+  });
+
+  it('should match Bio-Rad separation ranges and interpolate intermediate percentages', () => {
+    expect(SDS_PAGE_RANGES).toHaveLength(6);
+    expect(sdsPageGel({ resolvingPct: 10 }).separationRange).toEqual({ pct: 10, minKda: 15, maxKda: 70 });
+    expect(sdsPageGel({ resolvingPct: 12 }).separationRange).toEqual({ pct: 12, minKda: 12, maxKda: 43 });
+    // 9% interpolates halfway between 8% (25-150 kDa) and 10% (15-70 kDa) -> 20-110 kDa
+    expect(sdsPageGel({ resolvingPct: 9 }).separationRange).toEqual({ pct: 9, minKda: 20, maxKda: 110 });
+    // 14% interpolates 2/3 from 12% (12-43 kDa) to 15% (4-45 kDa) -> round(6.67)=7, round(44.33)=44
+    expect(sdsPageGel({ resolvingPct: 14 }).separationRange).toEqual({ pct: 14, minKda: 7, maxKda: 44 });
+    // Out-of-table boundary (5% -> nearest 6% entry; 20% -> nearest 15% entry)
+    expect(sdsPageGel({ resolvingPct: 5 }).separationRange).toEqual({ pct: 6, minKda: 50, maxKda: 200 });
+    expect(sdsPageGel({ resolvingPct: 20 }).separationRange).toEqual({ pct: 15, minKda: 4, maxKda: 45 });
+  });
+
+  it('should respect custom pipetteRack when planning reagent transfers', () => {
+    const r = sdsPageGel({ pipetteRack: ['P2', 'P20', 'P100', 'P5000'] });
+    const temed = r.resolving.reagents.find((item) => item.key === 'temed');
+    const water = r.resolving.reagents.find((item) => item.key === 'water');
+    expect(temed.pipette?.pipette?.id).toBe('P20');
+    expect(water.pipette?.pipette?.id).toBe('P5000');
+  });
+
+  it('should reject invalid stock percentages, %T bounds, gel counts, and non-positive volumes', () => {
+    expect(() => sdsPageGel({ acrylamideStockPct: 25 })).toThrowError(/gelInvalidStockPct/);
+    expect(() => sdsPageGel({ resolvingPct: 4 })).toThrowError(/gelPctOutOfRange/);
+    expect(() => sdsPageGel({ resolvingPct: 21 })).toThrowError(/gelPctOutOfRange/);
+    expect(() => sdsPageGel({ stackingPct: 2.5 })).toThrowError(/gelPctOutOfRange/);
+    expect(() => sdsPageGel({ stackingPct: 7 })).toThrowError(/gelPctOutOfRange/);
+    expect(() => sdsPageGel({ gelCount: 0.5 })).toThrowError(/gelCountOutOfRange/);
+    expect(() => sdsPageGel({ gelCount: 21 })).toThrowError(/gelCountOutOfRange/);
+    expect(() => sdsPageGel({ gelCount: 0 })).toThrow();
+    expect(() => sdsPageGel({ resolvingVolumeMl: 0 })).toThrow();
+    expect(() => sdsPageGel({ stackingVolumeMl: -1 })).toThrow();
   });
 });

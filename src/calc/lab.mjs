@@ -16,6 +16,7 @@
  */
 import { molarMass } from './solution.mjs';
 import { fail, requirePositive, requireNonNegative, requireFinite } from './errors.mjs';
+import { planPipetteTransfer } from './pipette.mjs';
 
 /** Avogadro constant, mol⁻¹ (CODATA 2018 exact value). */
 export const AVOGADRO = 6.02214076e23;
@@ -248,5 +249,156 @@ export function inVivoFormulation({
     dmsoStockConcMgMl,
     orderOfAddition,
     warnings,
+  };
+}
+
+/** Bio-Rad / Laemmli standard SDS-PAGE separation ranges (%T ascending). */
+export const SDS_PAGE_RANGES = [
+  { pct: 6, minKda: 50, maxKda: 200 },
+  { pct: 7.5, minKda: 36, maxKda: 95 },
+  { pct: 8, minKda: 25, maxKda: 150 },
+  { pct: 10, minKda: 15, maxKda: 70 },
+  { pct: 12, minKda: 12, maxKda: 43 },
+  { pct: 15, minKda: 4, maxKda: 45 },
+];
+
+const SDS_REAGENT_ORDER = [
+  ['water', 'waterMl'],
+  ['acrylamide', 'acrylamideMl'],
+  ['tris', 'trisMl'],
+  ['sds', 'sdsMl'],
+  ['aps', 'apsMl'],
+  ['temed', 'temedMl'],
+];
+
+function buildGelLayer({ totalMl, pct, acrylamideStockPct, temedFraction, pipetteRack, pctKey }) {
+  const acrylamideMl = totalMl * (pct / acrylamideStockPct);
+  const trisMl = totalMl * 0.25;
+  const sdsMl = totalMl * 0.01;
+  const apsMl = totalMl * 0.01;
+  const temedMl = totalMl * temedFraction;
+  const waterMl = totalMl - acrylamideMl - trisMl - sdsMl - apsMl - temedMl;
+
+  if (waterMl < 0) {
+    fail('gelWaterNegative', { [pctKey]: pct, acrylamideStockPct });
+  }
+
+  const volumes = { waterMl, acrylamideMl, trisMl, sdsMl, apsMl, temedMl };
+  const reagents = SDS_REAGENT_ORDER.map(([key, prop]) => {
+    const volumeMl = volumes[prop];
+    const volumeUl = volumeMl * 1000;
+    return {
+      key,
+      volumeMl,
+      volumeUl,
+      addLast: key === 'aps' || key === 'temed',
+      pipette: planPipetteTransfer(volumeUl, pipetteRack),
+    };
+  });
+
+  return {
+    totalMl,
+    waterMl,
+    acrylamideMl,
+    trisMl,
+    sdsMl,
+    apsMl,
+    temedMl,
+    reagents,
+  };
+}
+
+function matchSeparationRange(resolvingPct) {
+  const exact = SDS_PAGE_RANGES.find((entry) => entry.pct === resolvingPct);
+  if (exact) return { ...exact };
+
+  if (resolvingPct < SDS_PAGE_RANGES[0].pct) {
+    return { ...SDS_PAGE_RANGES[0] };
+  }
+  const last = SDS_PAGE_RANGES[SDS_PAGE_RANGES.length - 1];
+  if (resolvingPct > last.pct) {
+    return { ...last };
+  }
+
+  for (let i = 0; i < SDS_PAGE_RANGES.length - 1; i += 1) {
+    const low = SDS_PAGE_RANGES[i];
+    const high = SDS_PAGE_RANGES[i + 1];
+    if (resolvingPct > low.pct && resolvingPct < high.pct) {
+      const t = (resolvingPct - low.pct) / (high.pct - low.pct);
+      return {
+        pct: resolvingPct,
+        minKda: Math.round(low.minKda + t * (high.minKda - low.minKda)),
+        maxKda: Math.round(low.maxKda + t * (high.maxKda - low.maxKda)),
+      };
+    }
+  }
+  return { ...last };
+}
+
+/**
+ * Laemmli (1970) / Bio-Rad Mini-PROTEAN discontinuous Tris-Glycine SDS-PAGE gel casting recipe.
+ *
+ * Resolving gel uses 1.5 M Tris-HCl pH 8.8 (0.375 M final), 0.1% SDS, 0.1% APS,
+ * and 0.04% v/v TEMED; stacking gel uses 0.5 M Tris-HCl pH 6.8 (0.125 M final),
+ * 0.1% SDS, 0.1% APS, and 0.1% v/v TEMED.
+ */
+export function sdsPageGel({
+  resolvingPct = 10,
+  resolvingVolumeMl = 10,
+  stackingPct = 4,
+  stackingVolumeMl = 4,
+  gelCount = 1,
+  acrylamideStockPct = 30,
+  pipetteRack,
+} = {}) {
+  requirePositive(resolvingPct, 'resolvingPct');
+  requirePositive(resolvingVolumeMl, 'resolvingVolumeMl');
+  requirePositive(stackingPct, 'stackingPct');
+  requirePositive(stackingVolumeMl, 'stackingVolumeMl');
+  requirePositive(gelCount, 'gelCount');
+
+  if (gelCount < 1 || gelCount > 20) {
+    fail('gelCountOutOfRange', { gelCount });
+  }
+  if (acrylamideStockPct !== 30 && acrylamideStockPct !== 40) {
+    fail('gelInvalidStockPct', { acrylamideStockPct });
+  }
+  if (resolvingPct < 5 || resolvingPct > 20 || stackingPct < 3 || stackingPct > 6) {
+    fail('gelPctOutOfRange', { resolvingPct, stackingPct });
+  }
+
+  const totalResolvingMl = resolvingVolumeMl * gelCount;
+  const totalStackingMl = stackingVolumeMl * gelCount;
+
+  const resolving = buildGelLayer({
+    totalMl: totalResolvingMl,
+    pct: resolvingPct,
+    acrylamideStockPct,
+    temedFraction: 0.0004,
+    pipetteRack,
+    pctKey: 'resolvingPct',
+  });
+
+  const stacking = buildGelLayer({
+    totalMl: totalStackingMl,
+    pct: stackingPct,
+    acrylamideStockPct,
+    temedFraction: 0.001,
+    pipetteRack,
+    pctKey: 'stackingPct',
+  });
+
+  return {
+    resolvingPct,
+    stackingPct,
+    resolvingVolumeMl,
+    stackingVolumeMl,
+    gelCount,
+    acrylamideStockPct,
+    totalResolvingMl,
+    totalStackingMl,
+    resolving,
+    stacking,
+    separationRange: matchSeparationRange(resolvingPct),
   };
 }

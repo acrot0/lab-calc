@@ -12,6 +12,8 @@ import {
   beerLambert,
   standardCurve,
   predictFromCurve,
+  fitFourPL,
+  interpolateFourPL,
 } from '../src/calc/reagent.mjs';
 
 /**
@@ -381,5 +383,184 @@ describe('withinDaviesRange', () => {
     const past = activityCoefficient({ ionicStrength: 2, charge: 1 });
     expect(past).toBeGreaterThan(1);
     expect(withinDaviesRange(2)).toBe(false);
+  });
+});
+
+describe('fitFourPL', () => {
+  const fourPlY = (x, bottom, top, ec50, hillSlope) => (
+    bottom + (top - bottom) / (1 + 10 ** ((Math.log10(ec50) - Math.log10(x)) * hillSlope))
+  );
+
+  it('should recover an exact increasing ELISA 4PL curve within 0.5%', () => {
+    const truth = { bottom: 0.05, top: 2.45, ec50: 12.5, hillSlope: 1.2 };
+    const xs = [0.1, 0.3, 1, 3, 10, 30, 100, 300];
+    const pts = xs.map((x) => ({ x, y: fourPlY(x, truth.bottom, truth.top, truth.ec50, truth.hillSlope) }));
+
+    const fit = fitFourPL(pts);
+    expect(fit.converged).toBe(true);
+    expect(fit.direction).toBe('increasing');
+    expect(fit.weight).toBe('none');
+    expect(fit.n).toBe(8);
+    expect(Math.abs(fit.bottom - truth.bottom) / truth.bottom).toBeLessThan(0.005);
+    expect(Math.abs(fit.top - truth.top) / truth.top).toBeLessThan(0.005);
+    expect(Math.abs(fit.ec50 - truth.ec50) / truth.ec50).toBeLessThan(0.005);
+    expect(Math.abs(fit.hillSlope - truth.hillSlope) / truth.hillSlope).toBeLessThan(0.005);
+    expect(fit.logEc50).toBeCloseTo(Math.log10(fit.ec50), 9);
+    expect(fit.r2).toBeCloseTo(1, 6);
+    expect(fit.rmse).toBeLessThan(1e-6);
+    expect(fit.curvePoints).toHaveLength(80);
+    expect(fit.curvePoints[0].x).toBeCloseTo(0.1 / 2, 9);
+    expect(fit.curvePoints[79].x).toBeCloseTo(300 * 2, 9);
+  });
+
+  it('should recover an exact decreasing IC50 inhibition curve within 0.5%', () => {
+    const truth = { bottom: 5, top: 100, ic50: 0.45, hillSlope: -1.35 };
+    const xs = [0.005, 0.02, 0.08, 0.3, 1, 4, 15, 60];
+    const pts = xs.map((x) => ({ x, y: fourPlY(x, truth.bottom, truth.top, truth.ic50, truth.hillSlope) }));
+
+    const fit = fitFourPL(pts);
+    expect(fit.converged).toBe(true);
+    expect(fit.direction).toBe('decreasing');
+    expect(fit.top).toBeGreaterThan(fit.bottom);
+    expect(Math.abs(fit.bottom - truth.bottom) / truth.bottom).toBeLessThan(0.005);
+    expect(Math.abs(fit.top - truth.top) / truth.top).toBeLessThan(0.005);
+    expect(Math.abs(fit.ec50 - truth.ic50) / truth.ic50).toBeLessThan(0.005);
+    expect(Math.abs(fit.hillSlope - truth.hillSlope) / Math.abs(truth.hillSlope)).toBeLessThan(0.005);
+    expect(fit.r2).toBeCloseTo(1, 6);
+  });
+
+  it('should fit noisy realistic ELISA data across none, 1/y, and 1/y2 weights', () => {
+    const elisaPts = [
+      { x: 0.5, y: 0.098 },
+      { x: 1.5, y: 0.165 },
+      { x: 5, y: 0.445 },
+      { x: 15, y: 1.08 },
+      { x: 45, y: 1.84 },
+      { x: 135, y: 2.26 },
+      { x: 405, y: 2.41 },
+      { x: 1215, y: 2.46 },
+    ];
+
+    for (const weight of ['none', '1/y', '1/y2']) {
+      const fit = fitFourPL(elisaPts, { weight });
+      expect(fit.converged).toBe(true);
+      expect(fit.weight).toBe(weight);
+      expect(fit.r2).toBeGreaterThan(0.99);
+      expect(fit.residuals).toHaveLength(elisaPts.length);
+      expect(fit.backCalc).toHaveLength(elisaPts.length);
+      for (const row of fit.backCalc) {
+        if (row.xCalc !== null) {
+          expect(row.xCalc).toBeGreaterThan(0);
+          expect(Number.isFinite(row.rePct)).toBe(true);
+          expect(row.pass15).toBe(Math.abs(row.rePct) <= 15);
+        } else {
+          expect(row.rePct).toBeNull();
+          expect(row.pass15).toBe(false);
+        }
+      }
+      for (const midRow of fit.backCalc.slice(1, -1)) {
+        expect(midRow.xCalc).toBeGreaterThan(0);
+        expect(midRow.pass15).toBe(true);
+      }
+      expect(fit.se.bottom).toBeGreaterThan(0);
+      expect(fit.se.top).toBeGreaterThan(0);
+      expect(fit.se.logEc50).toBeGreaterThan(0);
+      expect(fit.se.hillSlope).toBeGreaterThan(0);
+    }
+
+    const fitNone = fitFourPL(elisaPts, { weight: 'none' });
+    const fitWeighted = fitFourPL(elisaPts, { weight: '1/y2' });
+    expect(Math.abs(fitWeighted.backCalc[1].rePct)).toBeLessThan(Math.abs(fitNone.backCalc[1].rePct) + 5);
+  });
+
+  it('should set parameter SEs to null when n === 4', () => {
+    const xs = [1, 5, 25, 125];
+    const pts = xs.map((x) => ({ x, y: fourPlY(x, 0.1, 2.0, 10, 1.1) }));
+    const fit = fitFourPL(pts);
+    expect(fit.converged).toBe(true);
+    expect(fit.se).toEqual({ bottom: null, top: null, logEc50: null, hillSlope: null });
+  });
+
+  it('should reject invalid inputs with the proper CalcError codes', () => {
+    const valid = [
+      { x: 1, y: 0.1 },
+      { x: 5, y: 0.5 },
+      { x: 25, y: 1.5 },
+      { x: 125, y: 2.3 },
+    ];
+    expect(() => fitFourPL(valid.slice(0, 3)))
+      .toThrow(expect.objectContaining({ code: 'fourPlTooFewPoints' }));
+    expect(() => fitFourPL([{ x: 0, y: 0.1 }, ...valid.slice(1)]))
+      .toThrow(expect.objectContaining({ code: 'fourPlNonPositiveX' }));
+    expect(() => fitFourPL([{ x: -2, y: 0.1 }, ...valid.slice(1)]))
+      .toThrow(expect.objectContaining({ code: 'fourPlNonPositiveX' }));
+    expect(() => fitFourPL([{ x: 1, y: 0 }, ...valid.slice(1)], { weight: '1/y' }))
+      .toThrow(expect.objectContaining({ code: 'fourPlWeightedNonPositiveY' }));
+    expect(() => fitFourPL([{ x: 1, y: -0.05 }, ...valid.slice(1)], { weight: '1/y2' }))
+      .toThrow(expect.objectContaining({ code: 'fourPlWeightedNonPositiveY' }));
+    expect(() => fitFourPL(valid, { weight: '1/x' }))
+      .toThrow(expect.objectContaining({ code: 'fourPlInvalidWeight' }));
+    expect(() => fitFourPL([
+      { x: 1, y: 0.5 }, { x: 1, y: 0.6 }, { x: 1, y: 0.7 }, { x: 1, y: 0.8 },
+    ])).toThrow(expect.objectContaining({ code: 'fourPlDegenerate' }));
+    expect(() => fitFourPL([
+      { x: 1, y: 0.5 }, { x: 2, y: 0.5 }, { x: 4, y: 0.5 }, { x: 8, y: 0.5 },
+    ])).toThrow(expect.objectContaining({ code: 'fourPlDegenerate' }));
+  });
+});
+
+describe('interpolateFourPL', () => {
+  const fourPlY = (x, bottom, top, ec50, hillSlope) => (
+    bottom + (top - bottom) / (1 + 10 ** ((Math.log10(ec50) - Math.log10(x)) * hillSlope))
+  );
+
+  it('should round-trip concentrations accurately for increasing and decreasing fits', () => {
+    const incXs = [0.1, 1, 10, 100, 1000];
+    const incFit = fitFourPL(incXs.map((x) => ({ x, y: fourPlY(x, 0.05, 2.45, 12.5, 1.2) })));
+    const yTest = fourPlY(18.7, 0.05, 2.45, 12.5, 1.2);
+    const res = interpolateFourPL(incFit, yTest);
+    expect(res.outOfAsymptote).toBe(false);
+    expect(res.outOfRange).toBe(false);
+    expect(res.value).toBeCloseTo(18.7, 4);
+    expect(res.logValue).toBeCloseTo(Math.log10(18.7), 6);
+    expect(res.range).toEqual([0.1, 1000]);
+
+    const decXs = [0.01, 0.1, 1, 10, 100];
+    const decFit = fitFourPL(decXs.map((x) => ({ x, y: fourPlY(x, 5, 100, 0.45, -1.35) })));
+    const yDec = fourPlY(1.25, 5, 100, 0.45, -1.35);
+    const decRes = interpolateFourPL(decFit, yDec);
+    expect(decRes.outOfAsymptote).toBe(false);
+    expect(decRes.outOfRange).toBe(false);
+    expect(decRes.value).toBeCloseTo(1.25, 4);
+  });
+
+  it('should flag outOfRange when value sits outside [xMin, xMax]', () => {
+    const xs = [1, 5, 25, 125, 625];
+    const fit = fitFourPL(xs.map((x) => ({ x, y: fourPlY(x, 0.05, 2.45, 20, 1.1) })));
+    const yHigh = fourPlY(2000, 0.05, 2.45, 20, 1.1);
+    const res = interpolateFourPL(fit, yHigh);
+    expect(res.outOfAsymptote).toBe(false);
+    expect(res.outOfRange).toBe(true);
+    expect(res.value).toBeCloseTo(2000, 1);
+  });
+
+  it('should handle readings at or beyond asymptotes without crashing', () => {
+    const xs = [0.1, 1, 10, 100, 1000];
+    const fit = fitFourPL(xs.map((x) => ({ x, y: fourPlY(x, 0.05, 2.45, 12.5, 1.2) })));
+
+    for (const yOut of [fit.bottom, fit.bottom - 0.1, fit.top, fit.top + 0.5]) {
+      const res = interpolateFourPL(fit, yOut);
+      expect(res.value).toBeNull();
+      expect(res.outOfAsymptote).toBe(true);
+      expect(res.outOfRange).toBe(true);
+      expect(res.range).toEqual([0.1, 1000]);
+    }
+  });
+
+  it('should reject invalid fit objects or non-finite measurements', () => {
+    expect(() => interpolateFourPL(null, 1.0))
+      .toThrow(expect.objectContaining({ code: 'curveInvalid' }));
+    expect(() => interpolateFourPL({ bottom: 0, top: 2, ec50: 10, hillSlope: 1, xMin: 1, xMax: 100 }, NaN))
+      .toThrow(expect.objectContaining({ code: 'mustBeFinite' }));
   });
 });

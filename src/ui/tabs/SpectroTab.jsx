@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useChartDraw, sizeCanvas } from '../chart-animate.mjs';
-import { beerLambert, standardCurve, predictFromCurve, LINEAR_ABSORBANCE_MAX } from '../../calc/reagent.mjs';
+import {
+  beerLambert, standardCurve, predictFromCurve, fitFourPL, interpolateFourPL, LINEAR_ABSORBANCE_MAX,
+} from '../../calc/reagent.mjs';
 import { NumField, Result, Warn, Err, Worked } from '../components/Fields.jsx';
 import { UncertaintyPanel, Contribution } from '../components/UncertaintyPanel.jsx';
+import DiagramToolbar from '../components/DiagramToolbar.jsx';
 import { fmt, fmtSci, fmtMeasured, n, shownFor } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import Card from '../components/Card.jsx';
-import { Icons } from '../icons.jsx';
+import { Icons, ICON_SIZE } from '../icons.jsx';
 import { chartColors } from '../chart-colors.mjs';
 import { productUncertainty } from '../../calc/uncertainty.mjs';
 import {
@@ -174,16 +177,482 @@ const WEIGHT_KEY_SUFFIX = {
   '1/x2': '1x2',
 };
 
+const FOURPL_WEIGHT_KEY_SUFFIX = {
+  none: 'none',
+  '1/y': '1y',
+  '1/y2': '1y2',
+};
+
+const FOURPL_PRESETS = [
+  {
+    id: 'elisa',
+    labelKey: 'spectro.fourPlPresetElisa',
+    ptsText: '0.5, 0.08\n1.5, 0.16\n5, 0.45\n15, 1.18\n50, 2.02\n150, 2.38\n500, 2.48',
+    reading: '1.10',
+  },
+  {
+    id: 'inhibition',
+    labelKey: 'spectro.fourPlPresetInhib',
+    ptsText: '0.001, 98.5\n0.01, 96.2\n0.1, 83.4\n0.5, 48.2\n2, 17.6\n10, 6.8\n100, 4.9',
+    reading: '50',
+  },
+];
+
+const SUP_DIGITS = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+
+function formatLogDecade(k) {
+  if (k >= -2 && k <= 3) {
+    return Number((10 ** k).toFixed(Math.max(0, -k))).toString();
+  }
+  const sup = String(k).split('').map((ch) => SUP_DIGITS[ch] ?? ch).join('');
+  return `10${sup}`;
+}
+
+/**
+ * Publication-ready semi-log 4PL sigmoidal dose-response curve with EC50/IC50
+ * crosshair, optional unknown sample interpolation projection, and hover readout.
+ */
+function FourPlCurvePlot({ points, fit, pred, readingVal, theme = 'dark', t }) {
+  const svgRef = useRef(null);
+  const [hoverLogX, setHoverLogX] = useState(null);
+  const c = useMemo(() => chartColors(theme), [theme]);
+
+  useEffect(() => {
+    setHoverLogX(null);
+  }, [fit]);
+
+  if (!fit?.curvePoints?.length) return null;
+
+  const svgW = 540;
+  const svgH = 270;
+  const pad = { l: 58, r: 20, t: 22, b: 40 };
+  const plotW = svgW - pad.l - pad.r;
+  const plotH = svgH - pad.t - pad.b;
+
+  const logXMin = Math.log10(fit.xMin / 2);
+  const logXMax = Math.log10(fit.xMax * 2);
+  const logSpan = Math.max(logXMax - logXMin, 1e-6);
+
+  const hasValidPred = pred && !pred.outOfAsymptote && Number.isFinite(pred.logValue) && Number.isFinite(readingVal);
+  const yMinRaw = Math.min(fit.bottom, fit.yMin, hasValidPred ? readingVal : Infinity);
+  const yMaxRaw = Math.max(fit.top, fit.yMax, hasValidPred ? readingVal : -Infinity);
+  const ySpanRaw = Math.max(yMaxRaw - yMinRaw, 1e-9);
+  const yAxisMin = yMinRaw - ySpanRaw * 0.08;
+  const yAxisMax = yMaxRaw + ySpanRaw * 0.08;
+  const ySpan = Math.max(yAxisMax - yAxisMin, 1e-9);
+
+  const xOfLog = (lx) => pad.l + ((lx - logXMin) / logSpan) * plotW;
+  const yOf = (y) => pad.t + plotH - ((y - yAxisMin) / ySpan) * plotH;
+
+  // Decade ticks along the semi-log X axis, thinned automatically for wide spans.
+  const kStart = Math.ceil(logXMin);
+  const kEnd = Math.floor(logXMax);
+  const allDecades = [];
+  for (let k = kStart; k <= kEnd; k += 1) allDecades.push(k);
+
+  const xTicks = [];
+  if (allDecades.length >= 2) {
+    const step = allDecades.length > 7 ? Math.ceil(allDecades.length / 6) : 1;
+    for (let i = 0; i < allDecades.length; i += step) {
+      const k = allDecades[i];
+      xTicks.push({ lx: k, label: formatLogDecade(k) });
+    }
+  } else {
+    const count = 4;
+    for (let i = 0; i <= count; i += 1) {
+      const lx = logXMin + (i / count) * logSpan;
+      xTicks.push({ lx, label: fmtSci(10 ** lx, 2) });
+    }
+  }
+
+  const yTicks = [];
+  for (let i = 0; i <= 4; i += 1) {
+    yTicks.push(yAxisMin + (i / 4) * ySpan);
+  }
+
+  const curveD = fit.curvePoints
+    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${xOfLog(Math.log10(pt.x)).toFixed(2)} ${yOf(pt.y).toFixed(2)}`)
+    .join(' ');
+
+  const isDecreasing = fit.direction === 'decreasing';
+  const halfLabel = isDecreasing ? t('spectro.fourPlIc50') : t('spectro.fourPlEc50');
+  const ecX = xOfLog(fit.logEc50);
+  const yMid = (fit.bottom + fit.top) / 2;
+  const ecY = yOf(yMid);
+  const ecInView = fit.logEc50 >= logXMin && fit.logEc50 <= logXMax;
+
+  const ecText = `${halfLabel} = ${fmtSci(fit.ec50, 4)}`;
+  const ecPillW = Math.max(88, ecText.length * 6.2 + 14);
+  const ecPillH = 20;
+  const preferRight = ecX + 10 + ecPillW <= pad.l + plotW - 4;
+  const rawPillX = preferRight ? ecX + 10 : ecX - ecPillW - 10;
+  const preferAbove = isDecreasing ? preferRight : !preferRight;
+  const rawPillY = preferAbove ? ecY - ecPillH - 8 : ecY + 8;
+  const ecPillX = Math.max(pad.l + 4, Math.min(pad.l + plotW - ecPillW - 4, rawPillX));
+  const ecPillY = Math.max(pad.t + 4, Math.min(pad.t + plotH - ecPillH - 4, rawPillY));
+
+  const predInPlot = hasValidPred && pred.logValue >= logXMin && pred.logValue <= logXMax;
+  const predX = predInPlot ? xOfLog(pred.logValue) : null;
+  const predY = hasValidPred ? yOf(readingVal) : null;
+  const sampleText = hasValidPred ? `${t('spectro.fourPlSampleShort')}: ${fmtSci(pred.value, 4)}` : '';
+  const samplePillW = Math.max(82, sampleText.length * 6.0 + 14);
+  const samplePillH = 19;
+  let samplePillX = 0;
+  let samplePillY = 0;
+  if (predInPlot) {
+    const sRight = predX + 10 + samplePillW <= pad.l + plotW - 4;
+    samplePillX = Math.max(pad.l + 4, Math.min(pad.l + plotW - samplePillW - 4, sRight ? predX + 10 : predX - samplePillW - 10));
+    samplePillY = Math.max(pad.t + 4, Math.min(pad.t + plotH - samplePillH - 4, predY > pad.t + plotH * 0.4 ? predY - samplePillH - 8 : predY + 8));
+  }
+
+  let hoverInfo = null;
+  if (hoverLogX != null) {
+    const hx = xOfLog(hoverLogX);
+    const hyVal = fit.bottom + (fit.top - fit.bottom) / (1 + Math.pow(10, (fit.logEc50 - hoverLogX) * fit.hillSlope));
+    const hy = yOf(hyVal);
+    const hxVal = Math.pow(10, hoverLogX);
+    const label = `x: ${fmtSci(hxVal, 3)} · y: ${fmtSci(hyVal, 3)}`;
+    const boxW = Math.max(118, label.length * 6.2 + 16);
+    const placeLeft = hx > pad.l + plotW * 0.52;
+    const boxX = placeLeft ? pad.l + 6 : pad.l + plotW - boxW - 6;
+    const boxY = pad.t + 6;
+    hoverInfo = { hx, hy, label, boxW, boxX, boxY };
+  }
+
+  function handlePointerMove(e) {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return;
+    const sx = ((e.clientX - rect.left) / rect.width) * svgW;
+    const sy = ((e.clientY - rect.top) / rect.height) * svgH;
+    if (sx < pad.l || sx > pad.l + plotW || sy < pad.t || sy > pad.t + plotH) {
+      setHoverLogX(null);
+      return;
+    }
+    setHoverLogX(logXMin + ((sx - pad.l) / plotW) * logSpan);
+  }
+
+  return (
+    <figure className="diagram">
+      <svg
+        ref={svgRef}
+        className="diagram-svg"
+        viewBox={`0 0 ${svgW} ${svgH}`}
+        role="img"
+        aria-label={t('spectro.fourPlChartAria', { label: halfLabel })}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={() => setHoverLogX(null)}
+        style={{ touchAction: 'none' }}
+      >
+        {/* Horizontal Y gridlines */}
+        {yTicks.map((yv, idx) => (
+          <line
+            key={`gy-${idx}`}
+            data-role="grid"
+            x1={pad.l}
+            y1={yOf(yv)}
+            x2={pad.l + plotW}
+            y2={yOf(yv)}
+            stroke={c.grid}
+            strokeWidth="1"
+            strokeDasharray="2 3"
+          />
+        ))}
+
+        {/* Vertical decade gridlines */}
+        {xTicks.map((xt, idx) => (
+          <line
+            key={`gx-${idx}`}
+            data-role="grid"
+            x1={xOfLog(xt.lx)}
+            y1={pad.t}
+            x2={xOfLog(xt.lx)}
+            y2={pad.t + plotH}
+            stroke={c.grid}
+            strokeWidth="1"
+            strokeOpacity="0.6"
+          />
+        ))}
+
+        {/* Axes & ticks */}
+        <g className="diagram-axis">
+          <line x1={pad.l} y1={pad.t + plotH} x2={pad.l + plotW} y2={pad.t + plotH} stroke={c.axis} strokeWidth="1" />
+          <line x1={pad.l} y1={pad.t} x2={pad.l} y2={pad.t + plotH} stroke={c.axis} strokeWidth="1" />
+          {xTicks.map((xt, idx) => {
+            const x = xOfLog(xt.lx);
+            return (
+              <g key={`xt-${idx}`}>
+                <line x1={x} y1={pad.t + plotH} x2={x} y2={pad.t + plotH + 4} stroke={c.axis} strokeWidth="1" />
+                <text
+                  x={x}
+                  y={pad.t + plotH + 15}
+                  textAnchor="middle"
+                  fill={c.label}
+                  fontSize="9"
+                  fontFamily="var(--font-num)"
+                >
+                  {xt.label}
+                </text>
+              </g>
+            );
+          })}
+          {yTicks.map((yv, idx) => {
+            const y = yOf(yv);
+            return (
+              <g key={`yt-${idx}`}>
+                <line x1={pad.l - 4} y1={y} x2={pad.l} y2={y} stroke={c.axis} strokeWidth="1" />
+                <text
+                  x={pad.l - 7}
+                  y={y + 3}
+                  textAnchor="end"
+                  fill={c.label}
+                  fontSize="9"
+                  fontFamily="var(--font-num)"
+                >
+                  {fmtSci(yv, 3)}
+                </text>
+              </g>
+            );
+          })}
+          <text x={pad.l + plotW / 2} y={svgH - 7} textAnchor="middle" className="diagram-axis-label">
+            {t('spectro.fourPlAxisX')}
+          </text>
+          <text
+            x={14}
+            y={pad.t + plotH / 2}
+            textAnchor="middle"
+            className="diagram-axis-label"
+            transform={`rotate(-90 14 ${pad.t + plotH / 2})`}
+          >
+            {t('spectro.fourPlAxisY')}
+          </text>
+        </g>
+
+        {/* Fitted 4PL sigmoidal curve */}
+        <path
+          d={curveD}
+          fill="none"
+          stroke={c.curve}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* EC50 / IC50 dashed crosshair and callout */}
+        {ecInView && (
+          <g>
+            <line
+              x1={pad.l}
+              y1={ecY}
+              x2={ecX}
+              y2={ecY}
+              stroke={c.eq}
+              strokeWidth="1.2"
+              strokeDasharray="4 3"
+            />
+            <line
+              x1={ecX}
+              y1={ecY}
+              x2={ecX}
+              y2={pad.t + plotH}
+              stroke={c.eq}
+              strokeWidth="1.2"
+              strokeDasharray="4 3"
+            />
+            <circle cx={ecX} cy={ecY} r="4" fill="var(--surface-2)" stroke={c.curve} strokeWidth="2" />
+            <rect
+              x={ecPillX}
+              y={ecPillY}
+              width={ecPillW}
+              height={ecPillH}
+              rx={4}
+              fill="var(--surface-2)"
+              stroke={c.eq}
+              strokeWidth="1"
+            />
+            <text
+              x={ecPillX + ecPillW / 2}
+              y={ecPillY + 13}
+              textAnchor="middle"
+              fill="var(--text)"
+              fontSize="9.5"
+              fontWeight="600"
+              fontFamily="var(--font-num)"
+            >
+              {ecText}
+            </text>
+          </g>
+        )}
+
+        {/* Experimental data points */}
+        {points.map((pt, idx) => (
+          <circle
+            key={`pt-${idx}`}
+            cx={xOfLog(Math.log10(pt.x))}
+            cy={yOf(pt.y)}
+            r="3.5"
+            fill={c.point}
+            stroke="var(--surface-2)"
+            strokeWidth="1.4"
+          />
+        ))}
+
+        {/* Unknown sample interpolation projection */}
+        {hasValidPred && (
+          <g>
+            {predInPlot ? (
+              <>
+                <line
+                  x1={pad.l}
+                  y1={predY}
+                  x2={predX}
+                  y2={predY}
+                  stroke={c.fit}
+                  strokeWidth="1.3"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1={predX}
+                  y1={predY}
+                  x2={predX}
+                  y2={pad.t + plotH}
+                  stroke={c.fit}
+                  strokeWidth="1.3"
+                  strokeDasharray="3 3"
+                />
+                <circle cx={predX} cy={predY} r="5" fill={c.fit} stroke="var(--surface-2)" strokeWidth="1.8" />
+                <rect
+                  x={samplePillX}
+                  y={samplePillY}
+                  width={samplePillW}
+                  height={samplePillH}
+                  rx={4}
+                  fill="var(--surface-2)"
+                  stroke={c.fit}
+                  strokeWidth="1"
+                />
+                <text
+                  x={samplePillX + samplePillW / 2}
+                  y={samplePillY + 12.5}
+                  textAnchor="middle"
+                  fill={c.fit}
+                  fontSize="9"
+                  fontWeight="600"
+                  fontFamily="var(--font-num)"
+                >
+                  {sampleText}
+                </text>
+              </>
+            ) : (
+              <line
+                x1={pad.l}
+                y1={predY}
+                x2={pad.l + plotW}
+                y2={predY}
+                stroke={c.fit}
+                strokeWidth="1.2"
+                strokeDasharray="3 3"
+              />
+            )}
+          </g>
+        )}
+
+        {/* Interactive hover crosshair & live coordinate HUD */}
+        {hoverInfo && (
+          <g data-export-ignore="true" pointerEvents="none">
+            <line
+              x1={hoverInfo.hx}
+              y1={pad.t}
+              x2={hoverInfo.hx}
+              y2={pad.t + plotH}
+              stroke="var(--text-dim)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <line
+              x1={pad.l}
+              y1={hoverInfo.hy}
+              x2={pad.l + plotW}
+              y2={hoverInfo.hy}
+              stroke="var(--text-dim)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <circle
+              cx={hoverInfo.hx}
+              cy={hoverInfo.hy}
+              r="3.8"
+              fill={c.curve}
+              stroke="var(--surface-2)"
+              strokeWidth="1.6"
+            />
+            <rect
+              x={hoverInfo.boxX}
+              y={hoverInfo.boxY}
+              width={hoverInfo.boxW}
+              height={20}
+              rx={4}
+              fill="var(--surface)"
+              stroke="var(--border-strong)"
+              strokeWidth="1"
+            />
+            <text
+              x={hoverInfo.boxX + hoverInfo.boxW / 2}
+              y={hoverInfo.boxY + 13}
+              textAnchor="middle"
+              fill="var(--text)"
+              fontSize="9.5"
+              fontFamily="var(--font-num)"
+            >
+              {hoverInfo.label}
+            </text>
+          </g>
+        )}
+      </svg>
+      <div className="diagram-foot">
+        <figcaption className="diagram-caption">
+          {t('spectro.fourPlChartCaption', { label: halfLabel })}
+        </figcaption>
+      </div>
+      <DiagramToolbar
+        svgRef={svgRef}
+        filenameBase="fourpl-dose-response"
+        title={t('spectro.fourPlChartTitle')}
+        theme={theme}
+      />
+    </figure>
+  );
+}
+
 export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
   const { t } = useI18n();
+  const isFourPlRestored = restored?.mode === 'fourpl';
   const [mode, setMode] = useState(restored?.mode ?? 'absorbance');
   const [epsilon, setEpsilon] = useState(restored?.epsilon != null ? String(restored.epsilon) : '15000');
   const [conc, setConc] = useState(restored?.conc != null ? String(restored.conc) : '0.00005');
   const [path, setPath] = useState(restored?.pathCm != null ? String(restored.pathCm) : '1');
   const [absorbance, setAbsorbance] = useState(restored?.absorbance != null ? String(restored.absorbance) : '0.75');
-  const [ptsText, setPtsText] = useState(restored?.ptsText ?? '0, 0.02\n0.2, 0.11\n0.4, 0.21\n0.6, 0.31\n0.8, 0.41');
-  const [reading, setReading] = useState(restored?.reading != null ? String(restored.reading) : '0.25');
-  const [weight, setWeight] = useState(restored?.weight ?? 'none');
+  const [ptsText, setPtsText] = useState(
+    !isFourPlRestored && restored?.ptsText != null
+      ? restored.ptsText
+      : '0, 0.02\n0.2, 0.11\n0.4, 0.21\n0.6, 0.31\n0.8, 0.41',
+  );
+  const [reading, setReading] = useState(
+    !isFourPlRestored && restored?.reading != null ? String(restored.reading) : '0.25',
+  );
+  const [weight, setWeight] = useState(!isFourPlRestored && restored?.weight != null ? restored.weight : 'none');
+  const [fourPlPtsText, setFourPlPtsText] = useState(
+    isFourPlRestored && restored?.ptsText != null ? restored.ptsText : FOURPL_PRESETS[0].ptsText,
+  );
+  const [fourPlReading, setFourPlReading] = useState(
+    isFourPlRestored
+      ? (restored?.reading != null ? String(restored.reading) : '')
+      : FOURPL_PRESETS[0].reading,
+  );
+  const [fourPlWeight, setFourPlWeight] = useState(
+    isFourPlRestored && restored?.weight != null ? restored.weight : 'none',
+  );
   const [out, setOut] = useState(null);
   const [err, setErr] = useState(null);
 
@@ -219,7 +688,7 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
    */
   const budget = useMemo(() => {
     const shownOut = shownFor(out, 'mode', mode);
-    if (!shownOut || mode === 'curve') return null;
+    if (!shownOut || mode === 'curve' || mode === 'fourpl') return null;
     /*
      * The path length is taken from the field the calculation already used, not
      * asked for a second time in cm-to-mm disguise. Two inputs for one physical
@@ -291,12 +760,15 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
     }
   }, [out, mode, path, pathTolMm, accuracyA, absorbance]);
 
-  useEffect(() => { setOut(null); setErr(null); }, [mode, epsilon, conc, path, absorbance, ptsText, reading, weight]);
+  useEffect(() => {
+    setOut(null);
+    setErr(null);
+  }, [mode, epsilon, conc, path, absorbance, ptsText, reading, weight, fourPlPtsText, fourPlReading, fourPlWeight]);
 
   function parsePoints(text) {
     const pts = [];
     for (const line of String(text).split('\n')) {
-      const parts = line.split(/[,，\t]+/).map((s) => s.trim()).filter(Boolean);
+      const parts = line.trim().split(/[\s,，\t;]+/).filter(Boolean);
       if (parts.length < 2) continue;
       const x = Number(parts[0]);
       const y = Number(parts[1]);
@@ -315,6 +787,19 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
       } else if (mode === 'concentration') {
         inputs = { mode, epsilon: n(epsilon), absorbance: n(absorbance), pathCm: n(path) };
         r = beerLambert(inputs);
+      } else if (mode === 'fourpl') {
+        const pts = parsePoints(fourPlPtsText);
+        const fit = fitFourPL(pts, { weight: fourPlWeight });
+        const hasReading = String(fourPlReading).trim() !== '';
+        const readingVal = hasReading ? n(fourPlReading) : null;
+        const pred = hasReading ? interpolateFourPL(fit, readingVal) : null;
+        inputs = {
+          mode: 'fourpl',
+          ptsText: fourPlPtsText,
+          weight: fourPlWeight,
+          reading: readingVal,
+        };
+        r = { fit, pred, points: pts, reading: readingVal };
       } else {
         const pts = parsePoints(ptsText);
         const fit = standardCurve(pts, { weight });
@@ -377,6 +862,57 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
         },
       ];
     }
+    if (mode === 'fourpl') {
+      const fit = shown.fit;
+      if (!fit) return null;
+      const halfLabel = fit.direction === 'decreasing' ? t('spectro.fourPlIc50') : t('spectro.fourPlEc50');
+      const steps = [
+        {
+          term: t('spectro.fourPlWorkedModel'),
+          value: `y = Bottom + (Top - Bottom) / (1 + 10^((log10(${halfLabel}) - log10(x)) * HillSlope))`,
+        },
+        ...(fit.weight && fit.weight !== 'none' ? [{
+          term: t('spectro.weightMethod'),
+          value: t(`spectro.fourPlWeight_${FOURPL_WEIGHT_KEY_SUFFIX[fit.weight]}`),
+        }] : []),
+        {
+          term: halfLabel,
+          value: t('spectro.fourPlWorkedParams', {
+            ec50: fmtSci(fit.ec50, 4),
+            logEc50: fmt(fit.logEc50, 4),
+            hillSlope: fmt(fit.hillSlope, 4),
+            bottom: fmtSci(fit.bottom, 4),
+            top: fmtSci(fit.top, 4),
+          }),
+        },
+        {
+          term: t('spectro.fourPlWorkedFit'),
+          value: t('spectro.fourPlWorkedFitVal', {
+            r2: fmt(fit.r2, 5),
+            rmse: fmtSci(fit.rmse, 4),
+            n: fit.n,
+            iter: fit.iterations,
+          }),
+        },
+      ];
+      if (shown.pred) {
+        steps.push({
+          term: t('spectro.fourPlWorkedSample'),
+          value: shown.pred.outOfAsymptote
+            ? t('spectro.fourPlWorkedOutOfAsymptote', {
+              reading: fmtSci(shown.reading, 4),
+              bottom: fmtSci(fit.bottom, 4),
+              top: fmtSci(fit.top, 4),
+            })
+            : t('spectro.fourPlWorkedInterp', {
+              reading: fmtSci(shown.reading, 4),
+              value: fmtSci(shown.pred.value, 4),
+              logValue: fmt(shown.pred.logValue, 4),
+            }),
+        });
+      }
+      return steps;
+    }
     return [
       { term: t('common.worked_CurveFit'), value: '' },
       ...(shown.fit?.weight && shown.fit.weight !== 'none' ? [{
@@ -402,6 +938,8 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
     ];
   }, [shown, mode, epsilon, conc, path, absorbance, reading, t]);
 
+  const isBeerMode = mode === 'absorbance' || mode === 'concentration';
+
   return (
     <Card>
       <div className="field">
@@ -410,10 +948,11 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
           <option value="absorbance">{t('spectro.mode_absorbance')}</option>
           <option value="concentration">{t('spectro.mode_concentration')}</option>
           <option value="curve">{t('spectro.mode_curve')}</option>
+          <option value="fourpl">{t('spectro.mode_fourpl')}</option>
         </select>
       </div>
 
-      {mode !== 'curve' && (
+      {isBeerMode && (
         <>
           <NumField label={t('spectro.epsilon')} value={epsilon} onChange={setEpsilon} min="0"
             hint={t('spectro.epsilonHint')} />
@@ -456,6 +995,73 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
               ))}
             </div>
             <div className="hint">{t('spectro.weightHint')}</div>
+          </div>
+        </>
+      )}
+
+      {mode === 'fourpl' && (
+        <>
+          <div className="field">
+            <span className="field-label">{t('spectro.fourPlPresets')}</span>
+            <div className="chip-row" role="group" aria-label={t('spectro.fourPlPresets')}>
+              {FOURPL_PRESETS.map((preset) => {
+                const active = fourPlPtsText.trim() === preset.ptsText && fourPlReading.trim() === preset.reading;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`chip${active ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setFourPlPtsText(preset.ptsText);
+                      setFourPlReading(preset.reading);
+                    }}
+                  >
+                    {t(preset.labelKey)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="fourpl-points">{t('spectro.fourPlPoints')}</label>
+            <textarea
+              id="fourpl-points"
+              className="points-input"
+              rows={6}
+              value={fourPlPtsText}
+              onChange={(e) => setFourPlPtsText(e.target.value)}
+              spellCheck={false}
+            />
+            <div className="hint">{t('spectro.fourPlPointsHint')}</div>
+          </div>
+          <NumField
+            id="fourpl-reading"
+            label={t('spectro.fourPlReading')}
+            value={fourPlReading}
+            onChange={setFourPlReading}
+            hint={t('spectro.fourPlReadingHint')}
+          />
+          <div className="field">
+            <span className="field-label" id="fourpl-weight-label">{t('spectro.weightLabel')}</span>
+            <div className="seg" role="radiogroup" aria-labelledby="fourpl-weight-label">
+              {[
+                ['none', t('spectro.weight_none')],
+                ['1/y', t('spectro.fourPlWeight_1y')],
+                ['1/y2', t('spectro.fourPlWeight_1y2')],
+              ].map(([w, label]) => (
+                <button
+                  key={w}
+                  type="button"
+                  role="radio"
+                  aria-checked={fourPlWeight === w}
+                  className={`seg-btn${fourPlWeight === w ? ' is-on' : ''}`}
+                  onClick={() => setFourPlWeight(w)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="hint">{t('spectro.fourPlWeightHint')}</div>
           </div>
         </>
       )}
@@ -574,15 +1180,186 @@ export default function SpectroTab({ onRecord, restored, theme = 'dark' }) {
         </>
       )}
 
-      {mode !== 'curve' && <Warn>{t('spectro.warning', { max: LINEAR_ABSORBANCE_MAX })}</Warn>}
+      {shown?.mode === 'fourpl' && (() => {
+        const fit = shown.fit;
+        const pred = shown.pred;
+        const isDecreasing = fit.direction === 'decreasing';
+        const halfLabel = isDecreasing ? t('spectro.fourPlIc50') : t('spectro.fourPlEc50');
+        const logLabel = isDecreasing ? t('spectro.fourPlLogIc50') : t('spectro.fourPlLogEc50');
+        const weightSuffix = FOURPL_WEIGHT_KEY_SUFFIX[fit.weight ?? 'none'] ?? 'none';
+        const weightText = weightSuffix === 'none'
+          ? t('spectro.weight_none')
+          : t(`spectro.fourPlWeight_${weightSuffix}`);
+
+        return (
+          <>
+            <Result
+              title={halfLabel}
+              value={fmtSci(fit.ec50, 4)}
+              unit={halfLabel}
+              note={t('spectro.fourPlNote', { n: fit.n, weight: weightText })}
+              rows={[
+                [
+                  logLabel,
+                  fit.se?.logEc50 != null
+                    ? `${fmt(fit.logEc50, 3)} ± ${fmt(fit.se.logEc50, 3)}`
+                    : fmt(fit.logEc50, 3),
+                ],
+                [
+                  t('spectro.fourPlHillSlope'),
+                  fit.se?.hillSlope != null
+                    ? `${fmt(fit.hillSlope, 3)} ± ${fmt(fit.se.hillSlope, 3)}`
+                    : fmt(fit.hillSlope, 3),
+                ],
+                [
+                  t('spectro.fourPlBottom'),
+                  fit.se?.bottom != null
+                    ? `${fmtSci(fit.bottom, 3)} ± ${fmtSci(fit.se.bottom, 3)}`
+                    : fmtSci(fit.bottom, 3),
+                ],
+                [
+                  t('spectro.fourPlTop'),
+                  fit.se?.top != null
+                    ? `${fmtSci(fit.top, 3)} ± ${fmtSci(fit.se.top, 3)}`
+                    : fmtSci(fit.top, 3),
+                ],
+                [t('spectro.r2'), fmt(fit.r2, 5)],
+                [t('spectro.fourPlRmse'), fmtSci(fit.rmse, 3)],
+              ]}
+              worked={worked}
+              workedLabel={t('common.worked')}
+            />
+
+            {pred && pred.outOfAsymptote && (
+              <Warn>
+                {t('spectro.fourPlOutOfAsymptote', {
+                  reading: fmtSci(shown.reading, 4),
+                  bottom: fmtSci(fit.bottom, 3),
+                  top: fmtSci(fit.top, 3),
+                })}
+              </Warn>
+            )}
+
+            {pred && !pred.outOfAsymptote && (
+              <>
+                <div className="result" role="status" aria-live="polite">
+                  <div className="result-body">
+                    <div className="result-note" style={{ marginTop: 0, marginBottom: 'var(--s1)' }}>
+                      {t('spectro.fourPlInterpTitle')}
+                    </div>
+                    <div className="result-main">
+                      <span>{fmtSci(pred.value, 4)}</span>
+                      <span className="unit">{t('spectro.fourPlInterpUnit')}</span>
+                    </div>
+                    <div className="result-note">
+                      {t('spectro.fourPlInterpNote', {
+                        reading: fmtSci(shown.reading, 4),
+                        logValue: fmt(pred.logValue, 3),
+                      })}
+                    </div>
+                  </div>
+                </div>
+                {pred.outOfRange && (
+                  <Warn>
+                    {t('spectro.fourPlOutOfRange', {
+                      min: fmtSci(pred.range[0], 4),
+                      max: fmtSci(pred.range[1], 4),
+                    })}
+                  </Warn>
+                )}
+              </>
+            )}
+
+            <FourPlCurvePlot
+              points={shown.points}
+              fit={fit}
+              pred={pred}
+              readingVal={shown.reading}
+              theme={theme}
+              t={t}
+            />
+
+            {fit.backCalc?.length > 0 && (
+              <div className="result">
+                <div className="result-body">
+                  <div className="hint" style={{ marginTop: 0, marginBottom: 'var(--s2)' }}>
+                    {t('spectro.backCalcTitle')}
+                  </div>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table className="series-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">{t('spectro.backCalcNominal')}</th>
+                          <th scope="col">{t('spectro.backCalcMeasured')}</th>
+                          <th scope="col">{t('spectro.fourPlBackCalcFitted')}</th>
+                          <th scope="col">{t('spectro.backCalcConc')}</th>
+                          <th scope="col">{t('spectro.backCalcRe')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {fit.backCalc.map((row, idx) => {
+                          const hasRe = row.rePct != null;
+                          const highRe = hasRe && !row.pass15;
+                          return (
+                            <tr
+                              key={idx}
+                              style={highRe ? { background: 'var(--warn-soft)', color: 'var(--warn-ink)' } : undefined}
+                            >
+                              <td style={{ fontFamily: 'var(--font-num)' }}>{fmtSci(row.x, 4)}</td>
+                              <td style={{ fontFamily: 'var(--font-num)' }}>{fmtSci(row.y, 4)}</td>
+                              <td style={{ fontFamily: 'var(--font-num)' }}>{fmtSci(row.yHat, 4)}</td>
+                              <td style={{ fontFamily: 'var(--font-num)' }}>
+                                {row.xCalc != null ? fmtSci(row.xCalc, 4) : '—'}
+                              </td>
+                              <td style={{ fontFamily: 'var(--font-num)' }}>
+                                {hasRe ? (
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                    <span>{`${row.rePct >= 0 ? '+' : ''}${fmt(row.rePct, 1)}%`}</span>
+                                    <span
+                                      className={`fourpl-re-badge ${row.pass15 ? 'is-pass' : 'is-fail'}`}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '3px',
+                                        padding: '1px 6px',
+                                        borderRadius: 'var(--r-full)',
+                                        fontSize: 'var(--t-xs)',
+                                        fontWeight: 500,
+                                        background: row.pass15 ? 'var(--ok-soft)' : 'var(--warn-soft)',
+                                        color: row.pass15 ? 'var(--ok)' : 'var(--warn-ink)',
+                                        border: `1px solid ${row.pass15 ? 'var(--ok)' : 'var(--warn-line)'}`,
+                                      }}
+                                    >
+                                      {row.pass15
+                                        ? <Icons.check size={ICON_SIZE.inline} aria-hidden="true" />
+                                        : <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />}
+                                      {row.pass15 ? t('spectro.fourPlRePass') : t('spectro.fourPlReFail')}
+                                    </span>
+                                  </span>
+                                ) : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      })()}
+
+      {isBeerMode && <Warn>{t('spectro.warning', { max: LINEAR_ABSORBANCE_MAX })}</Warn>}
 
       {/*
-        Not shown in curve mode: a standard curve is a regression on measured
-        points, and the budget for it is the slope's standard error — which the
-        result block already reports. Attaching a photometer budget there would
-        be two answers to one question.
+        Not shown in curve or 4PL mode: a standard curve is a regression on measured
+        points, and the budget for it is the standard error — which the result
+        block already reports. Attaching a photometer budget there would be two
+        answers to one question.
       */}
-      {mode !== 'curve' && (
+      {isBeerMode && (
         <UncertaintyPanel
           open={uncOpen}
           onToggle={() => setUncOpen((v) => !v)}

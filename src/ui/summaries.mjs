@@ -131,6 +131,16 @@ const spectro = byMode({
   curve: (i, o, t) => t('summaries.spectroCurve', {
     n: o.fit?.n ?? 0, r2: fmt(o.fit?.r2, 4), conc: fmt(o.pred?.value, 6),
   }),
+  fourpl: (i, o, t) => {
+    const f = o?.fit && typeof o.fit === 'object' ? o.fit : null;
+    const label = f?.direction === 'decreasing' ? t('spectro.fourPlIc50') : t('spectro.fourPlEc50');
+    return t('summaries.spectroFourpl', {
+      label,
+      ec50: Number.isFinite(f?.ec50) ? fmtSci(f.ec50, 3) : '?',
+      hill: Number.isFinite(f?.hillSlope) ? fmt(f.hillSlope, 2) : '?',
+      r2: Number.isFinite(f?.r2) ? fmt(f.r2, 4) : '?',
+    });
+  },
   concentration: (i, o, t) => t('summaries.spectroConc', {
     absorbance: fmt(o.absorbance, 4), conc: fmt(o.conc, 8),
   }),
@@ -162,6 +172,18 @@ const lab = byMode({
     mass: fmt(o.totalCompoundMg, 4),
     volume: fmt(o.totalVolumeMl, 3),
   }),
+  gel: (i, o, t) => {
+    const sr = o?.separationRange && typeof o.separationRange === 'object' ? o.separationRange : null;
+    const range = sr && Number.isFinite(sr.minKda) && Number.isFinite(sr.maxKda)
+      ? `${sr.minKda}–${sr.maxKda}`
+      : '?';
+    return t('summaries.labGel', {
+      resPct: fmt(o?.resolvingPct ?? i?.resolvingPct, 1),
+      stackPct: fmt(o?.stackingPct ?? i?.stackingPct, 1),
+      count: fmt(o?.gelCount ?? i?.gelCount, 0),
+      range,
+    });
+  },
 }, 'moles');
 
 const colligative = byMode({
@@ -264,6 +286,14 @@ const bio = byMode({
       fc: first && Number.isFinite(first.pfafflFoldChange) ? fmt(first.pfafflFoldChange, 2) : '?',
       eff: fmt(targetPct, 1),
     });
+  },
+  gibson: (i, o, t) => {
+    const frags = Number.isFinite(o?.totalFragments)
+      ? o.totalFragments
+      : (Array.isArray(i?.inserts) ? i.inserts.length + 1 : '?');
+    const kb = Number.isFinite(o?.assembledLengthBp) ? fmt(o.assembledLengthBp / 1000, 2) : '?';
+    const pmol = Number.isFinite(o?.totalPmol) ? fmt(o.totalPmol, 3) : '?';
+    return t('summaries.bioGibson', { fragments: frags, kb, pmol });
   },
 }, 'nucleic');
 

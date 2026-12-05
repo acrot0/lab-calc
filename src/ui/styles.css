@@ -9155,6 +9155,130 @@ select.shelf-picker {
   }
 }
 
+/* --- v1.9: 4PL dose-response, Gibson/NEBuilder assembly, SDS-PAGE gel casting --- */
+
+.fourpl-re-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-mid);
+  font-family: var(--font-num);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.fourpl-re-badge.is-pass {
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.fourpl-re-badge.is-fail {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.gibson-inserts-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.gibson-inserts-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.gibson-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+
+.gibson-recipe-card {
+  min-width: 0;
+  margin-top: var(--s4);
+  overflow-x: auto;
+}
+
+.gibson-recipe-card .result-note {
+  margin-top: 0;
+}
+
+.gibson-recipe-card .series-table {
+  margin-top: var(--s3);
+}
+
+.gibson-total-row th,
+.gibson-total-row td {
+  border-top: 1px solid var(--border-strong);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.gel-presets {
+  margin-bottom: var(--s3);
+}
+
+.gel-presets .chip-row {
+  gap: var(--s2);
+}
+
+.gel-layer-card {
+  min-width: 0;
+  margin-top: var(--s4);
+  overflow-x: auto;
+}
+
+.gel-layer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-bottom: var(--s2);
+  border-bottom: 1px solid var(--border);
+}
+
+.gel-layer-head strong {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.gel-table {
+  margin-top: var(--s3);
+}
+
+.gel-add-last-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--s2);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-full);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 /* Explicit in-app motion-off override */
 [data-motion="off"] *,
 [data-motion="off"] *::before,

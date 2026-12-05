@@ -4,7 +4,7 @@ import {
   seedingVolume, doublingTime, centrifuge, kFactor,
   michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer,
   reverseComplement, oligoTm, primerPairTm,
-  proteinParams, qpcrEfficiency, qpcrRelative,
+  proteinParams, qpcrEfficiency, qpcrRelative, gibsonAssembly,
 } from '../src/calc/bio.mjs';
 import { CalcError } from '../src/calc/errors.mjs';
 
@@ -852,6 +852,218 @@ describe('qpcrRelative', () => {
       controlTargetCt: 20,
       controlRefCt: 18,
       samples: [{ name: 'A', targetCt: [19, -1], refCt: 18 }],
+    })).toThrow(CalcError);
+  });
+});
+
+describe('gibsonAssembly', () => {
+  it('should compute exact stoichiometry and volumes for a 2-fragment NEBuilder reaction', () => {
+    /*
+     * Hand-worked:
+     *   Vector: 5000 bp, 0.05 pmol => 0.05 * 5000 * 650 / 1000 = 162.5 ng
+     *           at 50 ng/µL => 162.5 / 50 = 3.25 µL
+     *   Insert: 1000 bp, 2:1 default => 0.10 pmol => 0.10 * 1000 * 650 / 1000 = 65 ng
+     *           at 30 ng/µL => 65 / 30 = 2.166666... µL
+     *   Total pmol = 0.15 (within [0.03, 0.2] optimal for nebuilder 2-3 fragments)
+     *   Master mix = 10 µL, DNA = 3.25 + 65/30 = 5.416666... µL
+     *   Water = 20 - 10 - 5.416666... = 4.583333... µL
+     */
+    const r = gibsonAssembly({
+      vectorLengthBp: 5000,
+      vectorConcNgUl: 50,
+      vectorPmol: 0.05,
+      inserts: [{ name: 'GFP', lengthBp: 1000, concNgUl: 30 }],
+    });
+
+    expect(r.kit).toBe('nebuilder');
+    expect(r.totalFragments).toBe(2);
+    expect(r.assembledLengthBp).toBe(6000);
+    expect(r.totalVolumeUl).toBe(20);
+    expect(r.masterMixUl).toBe(10);
+
+    expect(r.vector.pmol).toBeCloseTo(0.05, 9);
+    expect(r.vector.massNg).toBeCloseTo(162.5, 9);
+    expect(r.vector.volumeUl).toBeCloseTo(3.25, 9);
+    expect(r.vector.pipette.pipette.id).toBe('P10');
+
+    expect(r.inserts).toHaveLength(1);
+    expect(r.inserts[0].name).toBe('GFP');
+    expect(r.inserts[0].recommendedRatio).toBe(2);
+    expect(r.inserts[0].usedRatio).toBe(2);
+    expect(r.inserts[0].pmol).toBeCloseTo(0.1, 9);
+    expect(r.inserts[0].massNg).toBeCloseTo(65, 9);
+    expect(r.inserts[0].volumeUl).toBeCloseTo(65 / 30, 9);
+
+    expect(r.totalPmol).toBeCloseTo(0.15, 9);
+    expect(r.pmolRange).toEqual([0.03, 0.2]);
+    expect(r.pmolStatus).toBe('optimal');
+    expect(r.incubationMin).toBe(15);
+    expect(r.incubationTempC).toBe(50);
+
+    expect(r.dnaVolumeUl).toBeCloseTo(3.25 + 65 / 30, 9);
+    expect(r.waterUl).toBeCloseTo(10 - (3.25 + 65 / 30), 9);
+    expect(r.rawWaterUl).toBeCloseTo(r.waterUl, 9);
+    expect(r.volumeOverflow).toBe(false);
+    expect(r.lowVolumeWarning).toBe(false);
+    expect(r.masterMixPipette.dialedUl).toBe(10);
+    expect(r.waterPipette).not.toBeNull();
+  });
+
+  it('should automatically assign 5:1 ratio for short (<200 bp) inserts in 2-3 fragment assemblies', () => {
+    const r = gibsonAssembly({
+      vectorLengthBp: 4000,
+      vectorConcNgUl: 100,
+      vectorPmol: 0.03,
+      inserts: [
+        { name: 'Linker', lengthBp: 120, concNgUl: 20 },
+        { name: 'Custom', lengthBp: 150, concNgUl: 20, ratio: 3 },
+      ],
+    });
+
+    expect(r.totalFragments).toBe(3);
+    expect(r.inserts[0].recommendedRatio).toBe(5);
+    expect(r.inserts[0].usedRatio).toBe(5);
+    expect(r.inserts[0].pmol).toBeCloseTo(0.15, 9);
+    expect(r.inserts[1].recommendedRatio).toBe(5);
+    expect(r.inserts[1].usedRatio).toBe(3);
+    expect(r.inserts[1].pmol).toBeCloseTo(0.09, 9);
+  });
+
+  it('should use 1:1 equimolar ratio, 60 min @ 50 C, and kit-specific pmol bounds for 5-fragment assembly', () => {
+    const inserts = [
+      { name: 'Frag1', lengthBp: 150, concNgUl: 50 }, // <200 bp still gets 1:1 when >=4 fragments
+      { name: 'Frag2', lengthBp: 800, concNgUl: 50 },
+      { name: 'Frag3', lengthBp: 1200, concNgUl: 50 },
+      { name: 'Frag4', lengthBp: 600, concNgUl: 50 },
+    ];
+
+    const neb = gibsonAssembly({
+      vectorLengthBp: 3000,
+      vectorConcNgUl: 100,
+      vectorPmol: 0.05,
+      inserts,
+      kit: 'nebuilder',
+    });
+
+    expect(neb.totalFragments).toBe(5);
+    expect(neb.assembledLengthBp).toBe(5750);
+    for (const row of neb.inserts) {
+      expect(row.recommendedRatio).toBe(1);
+      expect(row.usedRatio).toBe(1);
+      expect(row.pmol).toBeCloseTo(0.05, 9);
+    }
+    expect(neb.totalPmol).toBeCloseTo(0.25, 9);
+    expect(neb.pmolRange).toEqual([0.2, 0.5]);
+    expect(neb.pmolStatus).toBe('optimal');
+    expect(neb.incubationMin).toBe(60);
+    expect(neb.incubationTempC).toBe(50);
+
+    const gibson = gibsonAssembly({
+      vectorLengthBp: 3000,
+      vectorConcNgUl: 100,
+      vectorPmol: 0.15, // total = 0.75 pmol -> high for nebuilder, optimal for gibson [0.2, 1.0]
+      inserts,
+      kit: 'gibson',
+    });
+    expect(gibson.pmolRange).toEqual([0.2, 1.0]);
+    expect(gibson.pmolStatus).toBe('optimal');
+    expect(gibson.incubationMin).toBe(60);
+    expect(gibson.incubationTempC).toBe(50);
+
+    const lowNeb = gibsonAssembly({
+      vectorLengthBp: 3000,
+      vectorConcNgUl: 100,
+      vectorPmol: 0.02, // total = 0.10 < 0.2
+      inserts,
+      kit: 'nebuilder',
+    });
+    expect(lowNeb.pmolStatus).toBe('low');
+
+    const highNeb = gibsonAssembly({
+      vectorLengthBp: 3000,
+      vectorConcNgUl: 100,
+      vectorPmol: 0.15, // total = 0.75 > 0.5
+      inserts,
+      kit: 'nebuilder',
+    });
+    expect(highNeb.pmolStatus).toBe('high');
+  });
+
+  it('should detect volume overflow when diluted DNA exceeds half the total reaction volume', () => {
+    const r = gibsonAssembly({
+      vectorLengthBp: 5000,
+      vectorConcNgUl: 10, // 162.5 ng / 10 = 16.25 µL > 10 µL DNA budget in 20 µL rxn
+      vectorPmol: 0.05,
+      inserts: [{ name: 'Insert', lengthBp: 1000, concNgUl: 20 }],
+      totalVolumeUl: 20,
+    });
+
+    expect(r.dnaVolumeUl).toBeGreaterThan(10);
+    expect(r.rawWaterUl).toBeLessThan(0);
+    expect(r.waterUl).toBe(0);
+    expect(r.volumeOverflow).toBe(true);
+    expect(r.waterPipette).toBeNull();
+  });
+
+  it('should flag lowVolumeWarning when any DNA component requires < 0.5 uL', () => {
+    const r = gibsonAssembly({
+      vectorLengthBp: 5000,
+      vectorConcNgUl: 1000, // 162.5 / 1000 = 0.1625 µL < 0.5 µL
+      vectorPmol: 0.05,
+      inserts: [{ name: 'Insert', lengthBp: 1000, concNgUl: 50 }],
+      pipetteRack: ['P2', 'P10', 'P20'],
+    });
+
+    expect(r.vector.volumeUl).toBeCloseTo(0.1625, 9);
+    expect(r.lowVolumeWarning).toBe(true);
+    expect(r.vector.pipette.pipette.id).toBe('P2');
+    expect(r.vector.pipette.status).toBe('below_min');
+  });
+
+  it('should reject invalid kit, insert counts, and non-positive parameters with CalcError', () => {
+    expect(() => gibsonAssembly({
+      vectorLengthBp: 5000,
+      vectorConcNgUl: 50,
+      inserts: [{ lengthBp: 1000, concNgUl: 30 }],
+      kit: 'in-fusion',
+    })).toThrow(CalcError);
+
+    try {
+      gibsonAssembly({
+        vectorLengthBp: 5000,
+        vectorConcNgUl: 50,
+        inserts: [{ lengthBp: 1000, concNgUl: 30 }],
+        kit: 'invalid',
+      });
+    } catch (err) {
+      expect(err).toBeInstanceOf(CalcError);
+      expect(err.code).toBe('gibsonInvalidKit');
+    }
+
+    for (const badInserts of [[], null, Array.from({ length: 6 }, () => ({ lengthBp: 500, concNgUl: 30 }))]) {
+      try {
+        gibsonAssembly({
+          vectorLengthBp: 5000,
+          vectorConcNgUl: 50,
+          inserts: badInserts,
+        });
+        expect.unreachable('should have thrown gibsonInvalidInsertCount');
+      } catch (err) {
+        expect(err).toBeInstanceOf(CalcError);
+        expect(err.code).toBe('gibsonInvalidInsertCount');
+      }
+    }
+
+    expect(() => gibsonAssembly({
+      vectorLengthBp: 0,
+      vectorConcNgUl: 50,
+      inserts: [{ lengthBp: 500, concNgUl: 30 }],
+    })).toThrow(CalcError);
+
+    expect(() => gibsonAssembly({
+      vectorLengthBp: 5000,
+      vectorConcNgUl: 50,
+      inserts: [{ lengthBp: 500, concNgUl: 30, ratio: 0 }],
     })).toThrow(CalcError);
   });
 });

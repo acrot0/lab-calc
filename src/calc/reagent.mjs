@@ -345,3 +345,476 @@ export function predictFromCurve(fit, y) {
     range: [fit.xMin, fit.xMax],
   };
 }
+
+const FOUR_PL_WEIGHT_FNS = {
+  none: () => 1,
+  '1/y': (y) => 1 / y,
+  '1/y2': (y) => 1 / (y * y),
+};
+
+const LN10 = Math.LN10;
+
+function clamp(value, min, max) {
+  return value < min ? min : (value > max ? max : value);
+}
+
+function evalFourPL(logX, bottom, top, logEc50, hillSlope) {
+  const u = clamp((logEc50 - logX) * hillSlope, -30, 30);
+  return bottom + (top - bottom) / (1 + Math.pow(10, u));
+}
+
+function computeFourPLSse(logXs, ys, weights, params) {
+  const [bottom, top, logEc50, hillSlope] = params;
+  let sse = 0;
+  for (let i = 0; i < logXs.length; i += 1) {
+    const r = ys[i] - evalFourPL(logXs[i], bottom, top, logEc50, hillSlope);
+    sse += weights[i] * r * r;
+  }
+  return sse;
+}
+
+function computeFourPLNormalEqs(logXs, ys, weights, params) {
+  const [bottom, top, logEc50, hillSlope] = params;
+  const span = top - bottom;
+  const H = [
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+  ];
+  const g = [0, 0, 0, 0];
+  let sse = 0;
+
+  for (let i = 0; i < logXs.length; i += 1) {
+    const dLog = logEc50 - logXs[i];
+    const u = clamp(dLog * hillSlope, -30, 30);
+    const E = Math.pow(10, u);
+    const invD = 1 / (1 + E);
+    const yHat = bottom + span * invD;
+    const r = ys[i] - yHat;
+    const w = weights[i];
+    sse += w * r * r;
+
+    const common = -span * LN10 * E * invD * invD;
+    const J = [E * invD, invD, common * hillSlope, common * dLog];
+    for (let a = 0; a < 4; a += 1) {
+      const wJa = w * J[a];
+      g[a] += wJa * r;
+      for (let b = a; b < 4; b += 1) {
+        H[a][b] += wJa * J[b];
+      }
+    }
+  }
+
+  for (let a = 0; a < 4; a += 1) {
+    for (let b = 0; b < a; b += 1) {
+      H[a][b] = H[b][a];
+    }
+  }
+  return { sse, H, g };
+}
+
+function solveLinearSystem(matrix, rhs) {
+  const m = rhs.length;
+  let scale = 0;
+  const aug = matrix.map((row, r) => {
+    for (let c = 0; c < m; c += 1) {
+      const abs = Math.abs(row[c]);
+      if (abs > scale) scale = abs;
+    }
+    return [...row, rhs[r]];
+  });
+  if (scale === 0 || !Number.isFinite(scale)) return null;
+  const pivotTol = scale * 1e-15;
+
+  for (let col = 0; col < m; col += 1) {
+    let pivotRow = col;
+    let maxVal = Math.abs(aug[col][col]);
+    for (let r = col + 1; r < m; r += 1) {
+      const abs = Math.abs(aug[r][col]);
+      if (abs > maxVal) {
+        maxVal = abs;
+        pivotRow = r;
+      }
+    }
+    if (!Number.isFinite(maxVal) || maxVal <= pivotTol) return null;
+    if (pivotRow !== col) {
+      [aug[col], aug[pivotRow]] = [aug[pivotRow], aug[col]];
+    }
+    const pivot = aug[col][col];
+    for (let r = col + 1; r < m; r += 1) {
+      const factor = aug[r][col] / pivot;
+      if (factor === 0) continue;
+      for (let c = col; c <= m; c += 1) {
+        aug[r][c] -= factor * aug[col][c];
+      }
+    }
+  }
+
+  const sol = new Array(m);
+  for (let r = m - 1; r >= 0; r -= 1) {
+    let sum = aug[r][m];
+    for (let c = r + 1; c < m; c += 1) {
+      sum -= aug[r][c] * sol[c];
+    }
+    const val = sum / aug[r][r];
+    if (!Number.isFinite(val)) return null;
+    sol[r] = val;
+  }
+  return sol;
+}
+
+function invertMatrix4(matrix) {
+  const inv = [
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+  ];
+  for (let col = 0; col < 4; col += 1) {
+    const basis = [0, 0, 0, 0];
+    basis[col] = 1;
+    const sol = solveLinearSystem(matrix, basis);
+    if (!sol) return null;
+    for (let row = 0; row < 4; row += 1) {
+      inv[row][col] = sol[row];
+    }
+  }
+  return inv;
+}
+
+function runLevenbergMarquardt(logXs, ys, weights, initialParams) {
+  let params = [...initialParams];
+  let lambda = 1e-3;
+  let converged = false;
+  let iterations = 0;
+  let { sse, H, g } = computeFourPLNormalEqs(logXs, ys, weights, params);
+
+  if (sse <= 1e-28) {
+    return { params, sse, iterations: 0, converged: true };
+  }
+
+  for (let iter = 1; iter <= 200; iter += 1) {
+    iterations = iter;
+    const A = H.map((row, r) => row.map((val, c) => (
+      r === c ? val + lambda * (val + 1e-12) : val
+    )));
+    const delta = solveLinearSystem(A, g);
+    if (!delta) {
+      lambda *= 5;
+      if (lambda > 1e15) break;
+      continue;
+    }
+
+    const stepNorm = Math.hypot(delta[0], delta[1], delta[2], delta[3]);
+    const nextParams = [
+      params[0] + delta[0],
+      params[1] + delta[1],
+      params[2] + delta[2],
+      params[3] + delta[3],
+    ];
+    if (!nextParams.every(Number.isFinite)) {
+      lambda *= 5;
+      if (lambda > 1e15) break;
+      continue;
+    }
+
+    const nextSse = computeFourPLSse(logXs, ys, weights, nextParams);
+    if (!Number.isFinite(nextSse)) {
+      lambda *= 5;
+      if (lambda > 1e15) break;
+      continue;
+    }
+
+    const relImpr = (sse - nextSse) / Math.max(sse, 1e-30);
+    if (nextSse < sse) {
+      params = nextParams;
+      lambda = Math.max(lambda / 3, 1e-15);
+      if (nextSse <= 1e-28 || (relImpr < 1e-11 && stepNorm < 1e-9)) {
+        sse = nextSse;
+        converged = true;
+        break;
+      }
+      ({ sse, H, g } = computeFourPLNormalEqs(logXs, ys, weights, params));
+    } else {
+      if (lambda <= 1e4 && stepNorm < 1e-9 && Math.abs(relImpr) < 1e-11) {
+        converged = true;
+        break;
+      }
+      lambda *= 5;
+      if (lambda > 1e15) break;
+    }
+  }
+
+  return { params, sse, iterations, converged };
+}
+
+function invertFourPLValue(bottom, top, logEc50, hillSlope, y) {
+  const ratio = (top - y) / (y - bottom);
+  const logValue = logEc50 - Math.log10(ratio) / hillSlope;
+  return { logValue, value: Math.pow(10, logValue) };
+}
+
+/**
+ * Four-parameter logistic (4PL) nonlinear regression via Levenberg–Marquardt.
+ *
+ *   y(x) = bottom + (top - bottom) / (1 + 10^((logEC50 - log₁₀(x)) · hillSlope))
+ *
+ * Keeps `top > bottom` always so `bottom` and `top` are unambiguously the lower
+ * and upper asymptotes; curve direction is carried by the sign of `hillSlope`
+ * (positive for activation/ELISA, negative for IC50 inhibition).
+ */
+export function fitFourPL(points, options = {}) {
+  const { weight = 'none' } = options ?? {};
+  if (!Object.hasOwn(FOUR_PL_WEIGHT_FNS, weight)) {
+    fail('fourPlInvalidWeight', { weight });
+  }
+  if (!Array.isArray(points) || points.length < 4) {
+    fail('fourPlTooFewPoints', { n: Array.isArray(points) ? points.length : 0 });
+  }
+
+  const n = points.length;
+  const xs = new Array(n);
+  const ys = new Array(n);
+  const logXs = new Array(n);
+  const weightFn = FOUR_PL_WEIGHT_FNS[weight];
+  const weights = new Array(n);
+
+  for (let i = 0; i < n; i += 1) {
+    const p = points[i];
+    const x = p?.x;
+    const y = p?.y;
+    requireFinite(x, 'point');
+    requireFinite(y, 'point');
+    if (x <= 0) fail('fourPlNonPositiveX', { x });
+    if (weight !== 'none' && y <= 0) {
+      fail('fourPlWeightedNonPositiveY', { y, weight });
+    }
+    xs[i] = x;
+    ys[i] = y;
+    logXs[i] = Math.log10(x);
+    weights[i] = weightFn(y);
+  }
+
+  const xMin = Math.min(...xs);
+  const xMax = Math.max(...xs);
+  const yMin = Math.min(...ys);
+  const yMax = Math.max(...ys);
+  if (new Set(xs).size < 4 || xMax <= xMin || yMax <= yMin) {
+    fail('fourPlDegenerate', {});
+  }
+
+  const sorted = xs.map((x, i) => ({ x, logX: logXs[i], y: ys[i] })).sort((a, b) => a.x - b.x);
+  const third = Math.max(1, Math.floor(n / 3));
+  let meanLow = 0;
+  let meanHigh = 0;
+  for (let i = 0; i < third; i += 1) {
+    meanLow += sorted[i].y;
+    meanHigh += sorted[n - 1 - i].y;
+  }
+  meanLow /= third;
+  meanHigh /= third;
+  const dir = meanHigh >= meanLow ? 1 : -1;
+
+  const span = yMax - yMin;
+  const bottom0 = yMin < 0 ? yMin - 0.05 * span : Math.max(0, yMin - 0.05 * span);
+  const top0 = yMax + 0.05 * span;
+  const yMid = (yMin + yMax) / 2;
+  const midLogX = 0.5 * (Math.log10(xMin) + Math.log10(xMax));
+  let logEc50_0 = midLogX;
+  for (let i = 0; i < n - 1; i += 1) {
+    const a = sorted[i];
+    const b = sorted[i + 1];
+    const da = a.y - yMid;
+    const db = b.y - yMid;
+    if (da === 0) {
+      logEc50_0 = a.logX;
+      break;
+    }
+    if (da * db <= 0 && b.y !== a.y) {
+      logEc50_0 = a.logX + ((yMid - a.y) / (b.y - a.y)) * (b.logX - a.logX);
+      break;
+    }
+  }
+
+  const starts = [
+    [bottom0, top0, logEc50_0, dir * 1.0],
+    [bottom0, top0, logEc50_0, dir * 2.0],
+    [bottom0, top0, logEc50_0, dir * 0.6],
+    [bottom0, top0, logEc50_0, -dir * 1.0],
+  ];
+  if (logEc50_0 !== midLogX) {
+    starts.push([bottom0, top0, midLogX, dir * 1.0]);
+  }
+
+  let best = null;
+  for (const start of starts) {
+    const res = runLevenbergMarquardt(logXs, ys, weights, start);
+    if (!res.converged) continue;
+    let [bottom, top, logEc50, hillSlope] = res.params;
+    if (top < bottom) {
+      [bottom, top] = [top, bottom];
+      hillSlope = -hillSlope;
+    }
+    if (
+      !Number.isFinite(bottom)
+      || !Number.isFinite(top)
+      || !Number.isFinite(logEc50)
+      || !Number.isFinite(hillSlope)
+      || top <= bottom
+      || Math.abs(hillSlope) <= 1e-6
+    ) {
+      continue;
+    }
+    if (!best || res.sse < best.sse) {
+      best = {
+        bottom,
+        top,
+        logEc50,
+        hillSlope,
+        sse: res.sse,
+        iterations: res.iterations,
+      };
+    }
+  }
+
+  if (!best) fail('fourPlDidNotConverge', {});
+
+  const { bottom, top, logEc50, hillSlope, sse: weightedSsRes, iterations } = best;
+  const ec50 = Math.pow(10, logEc50);
+  const direction = hillSlope >= 0 ? 'increasing' : 'decreasing';
+
+  let yMean = 0;
+  for (let i = 0; i < n; i += 1) yMean += ys[i];
+  yMean /= n;
+
+  const residuals = new Array(n);
+  let unweightedSsRes = 0;
+  let ssTot = 0;
+  const backCalc = new Array(n);
+
+  for (let i = 0; i < n; i += 1) {
+    const x = xs[i];
+    const y = ys[i];
+    const yHat = evalFourPL(logXs[i], bottom, top, logEc50, hillSlope);
+    const res = y - yHat;
+    residuals[i] = res;
+    unweightedSsRes += res * res;
+    ssTot += (y - yMean) ** 2;
+
+    let xCalc = null;
+    let rePct = null;
+    let pass15 = false;
+    if (y > bottom && y < top) {
+      xCalc = invertFourPLValue(bottom, top, logEc50, hillSlope, y).value;
+      rePct = ((xCalc - x) / x) * 100;
+      pass15 = Math.abs(rePct) <= 15;
+    }
+    backCalc[i] = { x, y, yHat, xCalc, rePct, pass15 };
+  }
+
+  const r2 = ssTot === 0 ? 0 : Math.max(0, Math.min(1, 1 - unweightedSsRes / ssTot));
+  const rmse = Math.sqrt(unweightedSsRes / Math.max(1, n - 4));
+
+  let se = { bottom: null, top: null, logEc50: null, hillSlope: null };
+  if (n > 4) {
+    const { H } = computeFourPLNormalEqs(logXs, ys, weights, [bottom, top, logEc50, hillSlope]);
+    const invH = invertMatrix4(H);
+    if (invH) {
+      const s2 = weightedSsRes / (n - 4);
+      const v0 = s2 * invH[0][0];
+      const v1 = s2 * invH[1][1];
+      const v2 = s2 * invH[2][2];
+      const v3 = s2 * invH[3][3];
+      se = {
+        bottom: v0 >= 0 && Number.isFinite(v0) ? Math.sqrt(v0) : null,
+        top: v1 >= 0 && Number.isFinite(v1) ? Math.sqrt(v1) : null,
+        logEc50: v2 >= 0 && Number.isFinite(v2) ? Math.sqrt(v2) : null,
+        hillSlope: v3 >= 0 && Number.isFinite(v3) ? Math.sqrt(v3) : null,
+      };
+    }
+  }
+
+  const curveCount = 80;
+  const logStart = Math.log10(xMin / 2);
+  const logEnd = Math.log10(xMax * 2);
+  const curvePoints = new Array(curveCount);
+  for (let i = 0; i < curveCount; i += 1) {
+    const logX = logStart + (i / (curveCount - 1)) * (logEnd - logStart);
+    curvePoints[i] = {
+      x: Math.pow(10, logX),
+      y: evalFourPL(logX, bottom, top, logEc50, hillSlope),
+    };
+  }
+
+  return {
+    bottom,
+    top,
+    logEc50,
+    ec50,
+    hillSlope,
+    direction,
+    r2,
+    rmse,
+    n,
+    weight,
+    converged: true,
+    iterations,
+    xMin,
+    xMax,
+    yMin,
+    yMax,
+    se,
+    residuals,
+    backCalc,
+    curvePoints,
+  };
+}
+
+/**
+ * Interpolate an unknown concentration from a fitted 4PL curve.
+ *
+ * Returns `{ value: null, outOfAsymptote: true, outOfRange: true, range }` when
+ * the measurement sits at or outside `[bottom, top]` so callers can warn cleanly.
+ */
+export function interpolateFourPL(fit, y) {
+  requireFinite(y, 'measurement');
+  if (
+    !fit
+    || typeof fit.bottom !== 'number'
+    || typeof fit.top !== 'number'
+    || typeof fit.ec50 !== 'number'
+    || typeof fit.hillSlope !== 'number'
+    || !Number.isFinite(fit.bottom)
+    || !Number.isFinite(fit.top)
+    || !Number.isFinite(fit.ec50)
+    || fit.ec50 <= 0
+    || !Number.isFinite(fit.hillSlope)
+    || fit.hillSlope === 0
+    || fit.top <= fit.bottom
+  ) {
+    fail('curveInvalid', {});
+  }
+
+  const range = [fit.xMin, fit.xMax];
+  if (y <= fit.bottom || y >= fit.top) {
+    return {
+      value: null,
+      outOfAsymptote: true,
+      outOfRange: true,
+      range,
+    };
+  }
+
+  const logEc50 = typeof fit.logEc50 === 'number' && Number.isFinite(fit.logEc50)
+    ? fit.logEc50
+    : Math.log10(fit.ec50);
+  const { value, logValue } = invertFourPLValue(fit.bottom, fit.top, logEc50, fit.hillSlope, y);
+  return {
+    value,
+    logValue,
+    outOfAsymptote: false,
+    outOfRange: value < fit.xMin || value > fit.xMax,
+    range,
+  };
+}
