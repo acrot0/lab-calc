@@ -2738,13 +2738,6 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
   to { transform: none; }
 }
 
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  [data-material="frosted"] .calc-drawer {
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      backdrop-filter: blur(16px) saturate(180%);
-    }
-}
-
 .calc-head {
   display: flex;
   align-items: center;
