@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BUFFER_PRESETS, PKA_ENTHALPY, PKA_REFERENCE_C, correctedBuffer, gammaFor,
-  bufferPreset, hendersonHasselbalchActivity, ionicStrengthOf, pKaAt, weakAcidPhActivity,
-} from '../src/calc/activity.mjs';
-import { hendersonHasselbalch, bufferRecipe } from '../src/calc/buffer.mjs';
-import { weakAcidPh } from '../src/calc/titration.mjs';
+import { BUFFER_PRESETS, PKA_ENTHALPY, PKA_REFERENCE_C, correctedBuffer, gammaFor, bufferPreset, hendersonHasselbalchActivity, ionicStrengthOf, pKaAt, weakAcidPhActivity } from '../src/core/aqueous';
+import { hendersonHasselbalch, bufferRecipe } from '../src/core/aqueous';
+import { weakAcidPh } from '../src/core/aqueous';
 
 /** The gas constant in kJ/(mol·K). Duplicated on purpose: see the test below. */
 const R_KJ = 0.008314;

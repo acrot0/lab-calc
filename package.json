@@ -9,31 +9,35 @@
     "test:watch": "vitest",
     "dev": "vite",
     "build": "vite build",
-    "smoke": "node scripts/smoke.mjs",
-    "check": "node scripts/check-imports.mjs src",
-    "verify": "node scripts/check-imports.mjs src && node scripts/check-dead-exports.mjs src && node scripts/check-icons.mjs && node scripts/check-licences.mjs && node scripts/check-authorship.mjs --all && node scripts/audit-design.mjs && node scripts/check-doc-numbers.mjs && node scripts/smoke.mjs",
+    "smoke": "node scripts/smoke-dist.mjs",
+    "typecheck": "tsc --noEmit",
+    "check": "node scripts/arch-guard.mjs",
+    "verify": "npm run typecheck && node scripts/arch-guard.mjs && node scripts/release-preflight.mjs",
     "icons": "node scripts/make-icons.mjs",
     "screenshots": "node scripts/make-screenshots.mjs",
-    "package:desktop": "node scripts/package-desktop.mjs",
-    "package:desktop:fast": "node scripts/package-desktop.mjs --no-build",
     "package:android": "node scripts/package-android.mjs",
     "package:tauri": "node scripts/package-tauri.mjs",
-    "licences": "node scripts/check-licences.mjs",
+    "licences": "node scripts/arch-guard.mjs --only=licences",
     "prepare": "node scripts/install-hooks.mjs",
-    "icons:check": "node scripts/check-icons.mjs"
+    "icons:check": "node scripts/arch-guard.mjs --only=icons"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.9",
     "@catppuccin/palette": "^1.8.0",
     "@rose-pine/palette": "^4.0.1",
     "@tauri-apps/cli": "^2.11.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "fast-check": "^4.11.0",
     "jsdom": "^30.1.1",
     "typescript": "^5.9.3",
     "vite": "^8.3.1",
     "vitest": "^3.2.1"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@capacitor/android": "^7.6.9",
     "@capacitor/core": "^7.6.9",
     "@capacitor/filesystem": "7.1.8",
@@ -41,6 +45,7 @@
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@phosphor-icons/react": "^2.1.10",
+    "@tanstack/react-virtual": "^3.14.32",
     "@tauri-apps/api": "2.11.1",
     "@tauri-apps/plugin-process": "2.3.1",
     "@tauri-apps/plugin-updater": "2.12.0",
@@ -67,4 +72,3 @@
     "url": "https://github.com/acrot0/lab-calc.git"
   }
 }
-

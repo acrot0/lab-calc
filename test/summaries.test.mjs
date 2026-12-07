@@ -3,7 +3,7 @@ import { recordSummary } from '../src/ui/summaries.mjs';
 import { makeTranslator } from '../src/ui/i18n.mjs';
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
-import { EQUILIBRIUM_PRESETS } from '../src/calc/equilibrium-presets.mjs';
+import { EQUILIBRIUM_PRESETS } from '../src/core/equilibrium';
 
 const t = makeTranslator(zh);
 const tEn = makeTranslator(en);

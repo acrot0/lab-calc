@@ -1,960 +1,392 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  moleConvert, cfuPerMl, nucleicAcid, masterMix, inVivoFormulation, sdsPageGel,
-  SDS_PAGE_RANGES, COUNTABLE_MIN, COUNTABLE_MAX,
-} from '../../calc/lab.mjs';
-import { loadActivePipettes } from '../../calc/pipette.mjs';
-import { NumField, TextField, Result, Warn, Err, Worked } from '../components/Fields.jsx';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { moleConvert, cfuPerMl, nucleicAcid, masterMix, inVivoFormulation, sdsPageGel, SDS_PAGE_RANGES, COUNTABLE_MIN, COUNTABLE_MAX } from '../../core/molbio';
+import { loadActivePipettes, equalizeConcentrations } from '../../core/bench';
+import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
+import { ApparatusArt } from '../components/Illustrations.jsx';
 import DiagramToolbar from '../components/DiagramToolbar.jsx';
 import BenchMode from '../components/BenchMode.jsx';
 import { chartColors } from '../chart-colors.mjs';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { fmt, fmtSci, n, shownFor } from '../format.mjs';
+import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
-import Card from '../components/Card.jsx';
-import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
+import { saveFile } from '../save-file.mjs';
 
-/**
- * Everyday bench arithmetic: moles, plating, nucleic acids, master mixes,
- * in vivo dosing formulations, and Laemmli SDS-PAGE gel casting.
- */
 const MODES = ['moles', 'cfu', 'nucleic', 'mix', 'invivo', 'gel'];
+const ALL_MODES = [...MODES, 'equalizer'];
 const NA_KINDS = ['dsDNA', 'ssDNA', 'RNA'];
 const GEL_PCT_PRESETS = [8, 10, 12, 15];
-const GEL_THICKNESS_PRESETS = [
-  { key: '075', resMl: 5, stackMl: 2 },
-  { key: '100', resMl: 7.5, stackMl: 3 },
-  { key: '150', resMl: 10, stackMl: 4 },
-];
+const GEL_THICKNESS = [{ key: '075', resMl: 5, stackMl: 2 }, { key: '100', resMl: 7.5, stackMl: 3 }, { key: '150', resMl: 10, stackMl: 4 }];
 const GEL_AXIS_TICKS = [5, 10, 15, 25, 40, 70, 100, 150, 250];
-const GEL_AXIS_MIN = 4;
-const GEL_AXIS_MAX = 250;
-
-function formatGelVolume(volumeMl) {
-  if (volumeMl >= 1) return `${fmtSci(volumeMl, 3)} mL`;
-  return `${fmtSci(volumeMl * 1000, 3)} µL`;
-}
-
-/**
- * Which direction each mode's two-way choice starts on.
- *
- * Switching mode has to reset the direction, because the two modes share one
- * piece of state: leaving `conc` selected while the moles mode is showing means
- * neither segment is highlighted and the calculation silently takes the
- * fallback branch — a wrong answer with no visible cause.
- */
 const DEFAULT_DIR = { moles: 'mass', nucleic: 'conc' };
+const DEFAULT_EQ_TEXT = 'S1, 120, 30\nS2, 240, 25\nS3, 45, 20\nS4, 1500, 15\nS5, 80, 10\nS6, 320, 40';
+const fmtGelVol = (ml) => (ml >= 1 ? `${fmtSci(ml, 3)} mL` : `${fmtSci(ml * 1000, 3)} µL`);
+const strOr = (v, fb) => (v != null ? String(v) : fb);
 
-function hasRequiredLabInputs(mode, dir, s) {
-  if (mode === 'moles') {
-    return Boolean(s.formula.trim() && (dir === 'mass' ? String(s.massG).trim() : String(s.moles).trim()));
-  }
-  if (mode === 'cfu') {
-    return Boolean(String(s.colonies).trim() && String(s.dilutionFactor).trim() && String(s.platedVolumeMl).trim());
-  }
-  if (mode === 'nucleic') {
-    return Boolean(String(s.lengthBp).trim() && (dir === 'conc' ? String(s.concNgPerUl).trim() : String(s.copiesPerUl).trim()));
-  }
-  if (mode === 'invivo') {
-    return Boolean(
-      String(s.doseMgKg).trim() && String(s.weightG).trim() && String(s.doseVolumeUl).trim()
-      && String(s.animalCount).trim() && String(s.overagePct).trim() && String(s.dmsoPct).trim()
-      && String(s.peg300Pct).trim() && String(s.tween80Pct).trim(),
-    );
-  }
-  if (mode === 'gel') {
-    return Boolean(
-      String(s.resolvingPct).trim() && String(s.resolvingVolumeMl).trim()
-      && String(s.stackingPct).trim() && String(s.stackingVolumeMl).trim()
-      && String(s.gelCount).trim(),
-    );
-  }
-  return s.components.length > 0
-    && s.components.every((c) => String(c.perReaction).trim() !== '')
-    && String(s.reactions).trim() !== ''
-    && String(s.excess).trim() !== '';
+function parseEqualizerSamples(text) {
+  return String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((line, i) => {
+    const parts = line.split(/[\t,;]+/).map((p) => p.trim()).filter(Boolean);
+    const cols = parts.length >= 2 ? parts : line.split(/\s+/).filter(Boolean);
+    if (cols.length < 2) return null;
+    const conc = Number(cols[1]);
+    if (!Number.isFinite(conc) || conc <= 0) return null;
+    const vol = cols[2] !== undefined && cols[2] !== '' ? Number(cols[2]) : undefined;
+    return { id: cols[0] || `Sample-${i + 1}`, conc, ...(Number.isFinite(vol) ? { volume: vol } : {}), ...(cols[3] ? { sourceWell: cols[3] } : {}) };
+  }).filter(Boolean);
 }
 
-/** Turn the raw string state into calc inputs plus the result. */
-function compute(mode, dir, s) {
+const makeInitial = (r) => ({
+  mode: r?.mode ?? 'moles',
+  dir: r?.massG != null ? 'mass' : r?.concNgPerUl != null ? 'conc' : r?.copiesPerUl != null ? 'copies' : 'mass',
+  formula: r?.formula ?? 'NaCl', massG: strOr(r?.massG, '5.844'), moles: strOr(r?.moles, '0.1'), volumeMl: strOr(r?.volumeMl, '500'),
+  colonies: strOr(r?.colonies, '150'), dilutionFactor: strOr(r?.dilutionFactor, '10000'), platedVolume: strOr(r?.platedVolumeMl, '0.1'),
+  naKind: r?.kind ?? 'dsDNA', lengthBp: strOr(r?.lengthBp, '1000'), concNg: strOr(r?.concNgPerUl, '100'), copies: strOr(r?.copiesPerUl, '1e10'), volumeUl: strOr(r?.volumeUl, '50'),
+  components: r?.components ?? [{ name: '2× Master Mix', perReaction: '10' }, { name: 'Primer F', perReaction: '0.5' }, { name: 'Primer R', perReaction: '0.5' }, { name: 'Template', perReaction: '1' }],
+  reactions: strOr(r?.reactions, '24'), excess: strOr(r?.excessPercent, '10'),
+  doseMgKg: strOr(r?.doseMgKg, '10'), weightG: strOr(r?.weightG, '20'), doseVolumeUl: strOr(r?.doseVolumeUl, '200'), animalCount: strOr(r?.animalCount, '6'),
+  overagePct: strOr(r?.overagePct, '10'), dmsoPct: strOr(r?.dmsoPct, '10'), peg300Pct: strOr(r?.peg300Pct, '40'), tween80Pct: strOr(r?.tween80Pct, '5'),
+  resolvingPct: strOr(r?.resolvingPct, '10'), resolvingVolumeMl: strOr(r?.resolvingVolumeMl, '10'), stackingPct: strOr(r?.stackingPct, '4'),
+  stackingVolumeMl: strOr(r?.stackingVolumeMl, '4'), gelCount: strOr(r?.gelCount, '1'), acrylamideStockPct: r?.acrylamideStockPct === 40 ? 40 : 30,
+  eqSamplesText: r?.eqSamplesText ?? DEFAULT_EQ_TEXT, eqTargetConc: strOr(r?.targetConc, '50'), eqTargetVolUl: strOr(r?.targetVolumeUl, '20'),
+  eqMinPipetteUl: strOr(r?.minPipetteUl, '1'), eqPlateFormat: r?.plateFormat === 384 ? '384' : '96',
+});
+
+function computeLab(s, activePipettes) {
+  const { mode } = s;
+  const dir = mode === 'moles' && s.dir !== 'mass' && s.dir !== 'moles' ? 'mass' : mode === 'nucleic' && s.dir !== 'conc' && s.dir !== 'copies' ? 'conc' : s.dir;
   if (mode === 'moles') {
-    const inputs = {
-      mode,
-      formula: s.formula,
-      volumeMl: s.volumeMl === '' ? undefined : n(s.volumeMl),
-    };
-    // The direction picks which of mass/moles is the given one; sending both
-    // would be over-determined and the calc layer refuses it.
-    if (dir === 'mass') inputs.massG = n(s.massG);
-    else inputs.moles = n(s.moles);
+    const inputs = { mode, formula: s.formula, volumeMl: s.volumeMl === '' ? undefined : n(s.volumeMl), ...(dir === 'mass' ? { massG: n(s.massG) } : { moles: n(s.moles) }) };
     return { inputs, outputs: moleConvert(inputs) };
   }
-
   if (mode === 'cfu') {
-    const inputs = {
-      mode,
-      colonies: n(s.colonies),
-      dilutionFactor: n(s.dilutionFactor),
-      platedVolumeMl: n(s.platedVolumeMl),
-    };
+    const inputs = { mode, colonies: n(s.colonies), dilutionFactor: n(s.dilutionFactor), platedVolumeMl: n(s.platedVolume) };
     return { inputs, outputs: cfuPerMl(inputs) };
   }
-
   if (mode === 'nucleic') {
-    const inputs = {
-      mode,
-      kind: s.naKind,
-      lengthBp: n(s.lengthBp),
-      volumeUl: s.volumeUl === '' ? undefined : n(s.volumeUl),
-    };
-    if (dir === 'conc') inputs.concNgPerUl = n(s.concNgPerUl);
-    else inputs.copiesPerUl = n(s.copiesPerUl);
+    const inputs = { mode, kind: s.naKind, lengthBp: n(s.lengthBp), volumeUl: s.volumeUl === '' ? undefined : n(s.volumeUl), ...(dir === 'conc' ? { concNgPerUl: n(s.concNg) } : { copiesPerUl: n(s.copies) }) };
     return { inputs, outputs: nucleicAcid(inputs) };
   }
-
   if (mode === 'invivo') {
-    const inputs = {
-      mode,
-      doseMgKg: n(s.doseMgKg),
-      weightG: n(s.weightG),
-      doseVolumeUl: n(s.doseVolumeUl),
-      animalCount: n(s.animalCount),
-      overagePct: n(s.overagePct),
-      dmsoPct: n(s.dmsoPct),
-      peg300Pct: n(s.peg300Pct),
-      tween80Pct: n(s.tween80Pct),
-    };
+    const inputs = { mode, doseMgKg: n(s.doseMgKg), weightG: n(s.weightG), doseVolumeUl: n(s.doseVolumeUl), animalCount: n(s.animalCount), overagePct: n(s.overagePct), dmsoPct: n(s.dmsoPct), peg300Pct: n(s.peg300Pct), tween80Pct: n(s.tween80Pct) };
     return { inputs, outputs: inVivoFormulation(inputs) };
   }
-
   if (mode === 'gel') {
-    const inputs = {
-      mode,
-      resolvingPct: n(s.resolvingPct),
-      resolvingVolumeMl: n(s.resolvingVolumeMl),
-      stackingPct: n(s.stackingPct),
-      stackingVolumeMl: n(s.stackingVolumeMl),
-      gelCount: n(s.gelCount),
-      acrylamideStockPct: s.acrylamideStockPct,
-    };
-    return {
-      inputs,
-      outputs: sdsPageGel({ ...inputs, pipetteRack: s.activePipettes }),
-    };
+    const inputs = { mode, resolvingPct: n(s.resolvingPct), resolvingVolumeMl: n(s.resolvingVolumeMl), stackingPct: n(s.stackingPct), stackingVolumeMl: n(s.stackingVolumeMl), gelCount: n(s.gelCount), acrylamideStockPct: s.acrylamideStockPct };
+    return { inputs, outputs: sdsPageGel({ ...inputs, pipetteRack: activePipettes }) };
   }
-
-  const components = s.components.map((c) => ({ name: c.name, perReaction: n(c.perReaction) }));
-  const inputs = { mode, components, reactions: n(s.reactions), excessPercent: n(s.excess) };
+  if (mode === 'equalizer') {
+    const samples = parseEqualizerSamples(s.eqSamplesText);
+    const inputs = { mode, samples, targetConc: n(s.eqTargetConc), targetVolumeUl: n(s.eqTargetVolUl), minPipetteUl: n(s.eqMinPipetteUl), plateFormat: Number(s.eqPlateFormat) === 384 ? 384 : 96 };
+    return { inputs, outputs: equalizeConcentrations(inputs) };
+  }
+  const inputs = { mode, components: s.components.map((c) => ({ name: c.name, perReaction: n(c.perReaction) })), reactions: n(s.reactions), excessPercent: n(s.excess) };
   return { inputs, outputs: masterMix(inputs) };
 }
 
-export default function LabTab({ onRecord, restored, theme = 'dark' }) {
-  const { t } = useI18n();
-  const [mode, setMode] = useState(restored?.mode ?? 'moles');
-  const [dir, setDir] = useState(restored?.massG != null ? 'mass' : restored?.concNgPerUl != null ? 'conc' : restored?.copiesPerUl != null ? 'copies' : 'mass');
-  const [formula, setFormula] = useState(restored?.formula ?? 'NaCl');
-  const [massG, setMassG] = useState(restored?.massG != null ? String(restored.massG) : '5.844');
-  const [moles, setMoles] = useState(restored?.moles != null ? String(restored.moles) : '0.1');
-  const [volumeMl, setVolumeMl] = useState(restored?.volumeMl != null ? String(restored.volumeMl) : '500');
-  const [colonies, setColonies] = useState(restored?.colonies != null ? String(restored.colonies) : '150');
-  const [dilutionFactor, setDilutionFactor] = useState(restored?.dilutionFactor != null ? String(restored.dilutionFactor) : '10000');
-  const [platedVolume, setPlatedVolume] = useState(restored?.platedVolumeMl != null ? String(restored.platedVolumeMl) : '0.1');
-  const [naKind, setNaKind] = useState(restored?.kind ?? 'dsDNA');
-  const [lengthBp, setLengthBp] = useState(restored?.lengthBp != null ? String(restored.lengthBp) : '1000');
-  const [concNg, setConcNg] = useState(restored?.concNgPerUl != null ? String(restored.concNgPerUl) : '100');
-  const [copies, setCopies] = useState(restored?.copiesPerUl != null ? String(restored.copiesPerUl) : '1e10');
-  const [volumeUl, setVolumeUl] = useState(restored?.volumeUl != null ? String(restored.volumeUl) : '50');
-  const [components, setComponents] = useState(restored?.components ?? [
-    { name: '2× Master Mix', perReaction: '10' },
-    { name: 'Primer F', perReaction: '0.5' },
-    { name: 'Primer R', perReaction: '0.5' },
-    { name: 'Template', perReaction: '1' },
-  ]);
-  const [reactions, setReactions] = useState(restored?.reactions != null ? String(restored.reactions) : '24');
-  const [excess, setExcess] = useState(restored?.excessPercent != null ? String(restored.excessPercent) : '10');
-  const [doseMgKg, setDoseMgKg] = useState(restored?.doseMgKg != null ? String(restored.doseMgKg) : '10');
-  const [weightG, setWeightG] = useState(restored?.weightG != null ? String(restored.weightG) : '20');
-  const [doseVolumeUl, setDoseVolumeUl] = useState(restored?.doseVolumeUl != null ? String(restored.doseVolumeUl) : '200');
-  const [animalCount, setAnimalCount] = useState(restored?.animalCount != null ? String(restored.animalCount) : '6');
-  const [overagePct, setOveragePct] = useState(restored?.overagePct != null ? String(restored.overagePct) : '10');
-  const [dmsoPct, setDmsoPct] = useState(restored?.dmsoPct != null ? String(restored.dmsoPct) : '10');
-  const [peg300Pct, setPeg300Pct] = useState(restored?.peg300Pct != null ? String(restored.peg300Pct) : '40');
-  const [tween80Pct, setTween80Pct] = useState(restored?.tween80Pct != null ? String(restored.tween80Pct) : '5');
-  const [resolvingPct, setResolvingPct] = useState(restored?.resolvingPct != null ? String(restored.resolvingPct) : '10');
-  const [resolvingVolumeMl, setResolvingVolumeMl] = useState(restored?.resolvingVolumeMl != null ? String(restored.resolvingVolumeMl) : '10');
-  const [stackingPct, setStackingPct] = useState(restored?.stackingPct != null ? String(restored.stackingPct) : '4');
-  const [stackingVolumeMl, setStackingVolumeMl] = useState(restored?.stackingVolumeMl != null ? String(restored.stackingVolumeMl) : '4');
-  const [gelCount, setGelCount] = useState(restored?.gelCount != null ? String(restored.gelCount) : '1');
-  const [acrylamideStockPct, setAcrylamideStockPct] = useState(restored?.acrylamideStockPct === 40 ? 40 : 30);
+export default function LabTab({ onRecord, onSave, restored, resetSignal, theme = 'dark' }) {
+  const { t, locale } = useI18n();
+  const saveRecord = onRecord ?? onSave ?? (() => {});
+  const [f, setF] = useState(() => makeInitial(restored));
   const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
   const [benchOpen, setBenchOpen] = useState(false);
   const [submittedErr, setSubmittedErr] = useState(null);
-  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
-  const didMountRef = useRef(false);
-  const lastSavedStampRef = useRef('');
+  const mountedRef = useRef(false);
   const gelSvgRef = useRef(null);
+  const zh = locale === 'zh';
 
-  const effectiveDir = mode === 'moles' && dir !== 'mass' && dir !== 'moles'
-    ? 'mass'
-    : mode === 'nucleic' && dir !== 'conc' && dir !== 'copies'
-      ? 'conc'
-      : dir;
-
-  const labSpec = {
-    formula, massG, moles, volumeMl, colonies, dilutionFactor, platedVolumeMl: platedVolume,
-    naKind, lengthBp, concNgPerUl: concNg, copiesPerUl: copies, volumeUl,
-    components, reactions, excess,
-    doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, dmsoPct, peg300Pct, tween80Pct,
-    resolvingPct, resolvingVolumeMl, stackingPct, stackingVolumeMl, gelCount, acrylamideStockPct,
-    activePipettes,
+  const set = (k) => (v) => {
+    setF((s) => (k === 'mode' && DEFAULT_DIR[v] ? { ...s, mode: v, dir: DEFAULT_DIR[v] } : { ...s, [k]: v }));
+    setSubmittedErr(null);
   };
 
-  const deps = [mode, effectiveDir, formula, massG, moles, volumeMl, colonies, dilutionFactor, platedVolume,
-    naKind, lengthBp, concNg, copies, volumeUl, components, reactions, excess,
-    doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, dmsoPct, peg300Pct, tween80Pct,
-    resolvingPct, resolvingVolumeMl, stackingPct, stackingVolumeMl, gelCount, acrylamideStockPct,
-    activePipettes];
+  useEffect(() => {
+    if (!mountedRef.current) { mountedRef.current = true; return; }
+    setF(makeInitial(null));
+    setSubmittedErr(null);
+  }, [resetSignal]);
 
-  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
-    if (!hasRequiredLabInputs(mode, effectiveDir, labSpec)) return null;
-    const { inputs, outputs } = compute(mode, effectiveDir, labSpec);
-    return { inputs, rawOutputs: outputs, outputs: { mode, ...outputs } };
-  }, deps);
-
-  const out = liveResult?.outputs ?? null;
-  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+  useEffect(() => { setBenchOpen(false); }, [f.mode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const sync = () => setAutoSave(loadAutoSave());
-    const syncPipettes = (e) => {
-      setActivePipettes(Array.isArray(e?.detail) ? e.detail : loadActivePipettes());
-    };
-    const onStorage = (e) => {
-      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
-      if (!e.key || e.key === 'lab-calc:pipettes') setActivePipettes(loadActivePipettes());
-    };
-    window.addEventListener('lab-calc:autosave-change', sync);
+    const syncPipettes = (e) => setActivePipettes(Array.isArray(e?.detail) ? e.detail : loadActivePipettes());
+    const onStorage = (e) => { if (!e.key || e.key === 'lab-calc:pipettes') setActivePipettes(loadActivePipettes()); };
     window.addEventListener('lab-calc:pipettes-change', syncPipettes);
     window.addEventListener('storage', onStorage);
     return () => {
-      window.removeEventListener('lab-calc:autosave-change', sync);
       window.removeEventListener('lab-calc:pipettes-change', syncPipettes);
       window.removeEventListener('storage', onStorage);
     };
   }, []);
 
-  useEffect(() => { setSubmittedErr(null); }, deps);
-
-  useEffect(() => { setBenchOpen(false); }, [mode]);
-
-  // Switching between the two modes that own the direction selector must also
-  // reset the direction itself, or the leftover value belongs to the mode that
-  // is no longer on screen. Runs on the mode only, so the user's own choice
-  // within a mode is not overridden.
-  useEffect(() => {
-    const d = DEFAULT_DIR[mode];
-    if (d) setDir(d);
-  }, [mode]);
-
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    if (!autoSave || !liveResult?.outputs) return;
-    const stamp = JSON.stringify(liveResult.inputs);
-    if (stamp === lastSavedStampRef.current) return;
-    lastSavedStampRef.current = stamp;
-    onRecord({
-      kind: 'lab',
-      inputs: liveResult.inputs,
-      outputs: liveResult.rawOutputs,
-      summary: recordSummary({ kind: 'lab', inputs: liveResult.inputs, outputs: liveResult.rawOutputs }, t),
-    });
-  }, [autoSave, liveResult, onRecord, t]);
-
-  function run() {
+  const live = useMemo(() => {
     try {
-      const { inputs, outputs } = compute(mode, effectiveDir, labSpec);
-      triggerNow();
-      setSubmittedErr(null);
-      lastSavedStampRef.current = JSON.stringify(inputs);
-      onRecord({ kind: 'lab', inputs, outputs, summary: recordSummary({ kind: 'lab', inputs, outputs }, t) });
-    } catch (e) {
-      setSubmittedErr(errorMessage(e, t));
-    }
-  }
+      const { inputs, outputs } = computeLab(f, activePipettes);
+      return { res: { inputs, rawOutputs: outputs, outputs: { mode: f.mode, ...outputs } }, err: null };
+    } catch (e) { return { res: null, err: errorMessage(e, t) }; }
+  }, [f, activePipettes, t]);
 
-  const shown = shownFor(out, 'mode', mode);
+  const shown = live.res?.outputs ?? null;
+  const err = submittedErr ?? live.err;
+  const effectiveDir = f.mode === 'moles' && f.dir !== 'mass' && f.dir !== 'moles' ? 'mass' : f.mode === 'nucleic' && f.dir !== 'conc' && f.dir !== 'copies' ? 'conc' : f.dir;
 
-  /*
-   * Each mode's arithmetic, written out.
-   *
-   * These four are the bench calculations people most often do from memory and
-   * get wrong by a factor of ten, so the point is to show the unit handling —
-   * where the 10⁶ or the 10⁹ comes from — not just the answer.
-   */
   const worked = useMemo(() => {
-    if (!shown) return null;
-    if (mode === 'moles') {
-      const steps = [
-        {
-          term: t('common.worked_LabMoles'),
-          value: t('common.worked_LabMolesStep', {
-            mass: fmtSci(n(massG), 4),
-            molarMass: fmt(shown.molarMass ?? 0, 4),
-            moles: fmtSci(shown.moles ?? 0, 4),
-          }),
-        },
-        {
-          term: t('lab.particles'),
-          value: t('common.worked_LabParticles', {
-            moles: fmtSci(shown.moles ?? 0, 4),
-            particles: fmtSci(shown.particles ?? 0, 4),
-          }),
-        },
-      ];
-      if (shown.molarity != null) {
-        steps.push({
-          term: 'C',
-          value: t('common.worked_LabMolarity', {
-            moles: fmtSci(shown.moles ?? 0, 4),
-            volume: fmt(n(volumeMl) / 1000, 4),
-            conc: fmtSci(shown.molarity, 4),
-          }),
-        });
-      }
-      return steps;
-    }
-    if (mode === 'cfu') {
-      return [
-        { term: t('common.worked_Cfu'), value: '' },
-        {
-          term: 'CFU/mL',
-          value: t('common.worked_CfuStep', {
-            colonies: fmtSci(n(colonies), 4),
-            plated: fmt(n(platedVolume), 4),
-            dilution: fmtSci(n(dilutionFactor), 4),
-            cfu: fmtSci(shown.cfuPerMl ?? 0, 4),
-          }),
-        },
-      ];
-    }
-    if (mode === 'nucleic') {
-      return [
-        { term: t('common.worked_NaPmol'), value: '' },
-        {
-          term: 'pmol/µL',
-          value: t('common.worked_NaStep', {
-            conc: fmtSci(shown.concNgPerUl ?? 0, 4),
-            bp: fmt(n(lengthBp), 4),
-            pmol: fmtSci(shown.pmolPerUl ?? 0, 4),
-          }),
-        },
-        {
-          term: 'copies/µL',
-          value: t('common.worked_NaCopies', {
-            copies: fmtSci(shown.copiesPerUl ?? 0, 4),
-          }),
-        },
-      ];
-    }
-    if (mode === 'invivo') {
-      const steps = [
-        {
-          term: 'C',
-          value: t('common.worked_invivoConc', {
-            dose: fmt(n(doseMgKg), 3),
-            weight: fmt(n(weightG), 2),
-            volUl: fmt(n(doseVolumeUl), 1),
-            conc: fmtSci(shown.workingConcMgMl ?? 0, 4),
-          }),
-        },
-        {
-          term: 'V',
-          value: t('common.worked_invivoVolume', {
-            volUl: fmt(n(doseVolumeUl), 1),
-            animals: fmt(n(animalCount), 0),
-            overage: fmt(n(overagePct), 1),
-            totalMl: fmt(shown.totalVolumeMl ?? 0, 3),
-          }),
-        },
-        {
-          term: 'm',
-          value: t('common.worked_invivoMass', {
-            conc: fmtSci(shown.workingConcMgMl ?? 0, 4),
-            totalMl: fmt(shown.totalVolumeMl ?? 0, 3),
-            mass: fmt(shown.totalCompoundMg ?? 0, 4),
-          }),
-        },
-      ];
-      if (shown.dmsoStockConcMgMl != null) {
-        steps.push({
-          term: 'DMSO',
-          value: t('common.worked_invivoDmsoStock', {
-            mass: fmt(shown.totalCompoundMg ?? 0, 4),
-            dmsoMl: fmt(shown.dmsoMl ?? 0, 3),
-            stockConc: fmtSci(shown.dmsoStockConcMgMl, 4),
-          }),
-        });
-      }
-      return steps;
-    }
-    if (mode === 'gel') {
-      return [
-        {
-          term: 'V',
-          value: t('lab.gelWorkedTotal', {
-            resVol: fmtSci(shown.resolvingVolumeMl, 3),
-            count: shown.gelCount,
-            resTotal: fmtSci(shown.totalResolvingMl, 3),
-            stackVol: fmtSci(shown.stackingVolumeMl, 3),
-            stackTotal: fmtSci(shown.totalStackingMl, 3),
-          }),
-        },
-        {
-          term: '%T',
-          value: t('lab.gelWorkedAcry', {
-            stock: shown.acrylamideStockPct,
-            resAcry: formatGelVolume(shown.resolving.acrylamideMl),
-            stackAcry: formatGelVolume(shown.stacking.acrylamideMl),
-          }),
-        },
-        {
-          term: 'Buffer',
-          value: t('lab.gelWorkedAdditives', {
-            resTris: formatGelVolume(shown.resolving.trisMl),
-            resSds: formatGelVolume(shown.resolving.sdsMl),
-            resAps: formatGelVolume(shown.resolving.apsMl),
-            resTemed: formatGelVolume(shown.resolving.temedMl),
-            stackTris: formatGelVolume(shown.stacking.trisMl),
-            stackSds: formatGelVolume(shown.stacking.sdsMl),
-            stackAps: formatGelVolume(shown.stacking.apsMl),
-            stackTemed: formatGelVolume(shown.stacking.temedMl),
-          }),
-        },
-        {
-          term: 'ddH₂O',
-          value: t('lab.gelWorkedWater', {
-            resWater: formatGelVolume(shown.resolving.waterMl),
-            stackWater: formatGelVolume(shown.stacking.waterMl),
-          }),
-        },
-      ];
-    }
-    return [
-      {
-        term: 'n',
-        value: t('common.worked_MixStep', {
-          reactions: fmt(n(reactions), 4),
-          excess: fmt(n(excess), 4),
-          total: fmt(shown.totalReactions ?? 0, 2),
-        }),
-      },
+    if (!shown) return [];
+    if (shown.mode === 'moles') return [
+      { term: t('common.worked_LabMoles'), value: t('common.worked_LabMolesStep', { mass: fmtSci(shown.massG ?? n(f.massG), 4), molarMass: fmt(shown.molarMass ?? 0, 4), moles: fmtSci(shown.moles ?? 0, 4) }) },
+      { term: t('lab.particles'), value: t('common.worked_LabParticles', { moles: fmtSci(shown.moles ?? 0, 4), particles: fmtSci(shown.particles ?? 0, 4) }) },
+      ...(shown.molarity != null ? [{ term: 'C', value: t('common.worked_LabMolarity', { moles: fmtSci(shown.moles ?? 0, 4), volume: fmt(n(f.volumeMl) / 1000, 4), conc: fmtSci(shown.molarity, 4) }) }] : []),
     ];
-  }, [shown, mode, massG, volumeMl, colonies, platedVolume, dilutionFactor, lengthBp, reactions, excess,
-    doseMgKg, weightG, doseVolumeUl, animalCount, overagePct, t]);
+    if (shown.mode === 'cfu') return [{ term: t('common.worked_Cfu'), value: '' }, { term: 'CFU/mL', value: t('common.worked_CfuStep', { colonies: fmtSci(n(f.colonies), 4), plated: fmt(n(f.platedVolume), 4), dilution: fmtSci(n(f.dilutionFactor), 4), cfu: fmtSci(shown.cfuPerMl ?? 0, 4) }) }];
+    if (shown.mode === 'nucleic') return [{ term: t('common.worked_NaPmol'), value: '' }, { term: 'pmol/µL', value: t('common.worked_NaStep', { conc: fmtSci(shown.concNgPerUl ?? 0, 4), bp: fmt(n(f.lengthBp), 4), pmol: fmtSci(shown.pmolPerUl ?? 0, 4) }) }, { term: 'copies/µL', value: t('common.worked_NaCopies', { copies: fmtSci(shown.copiesPerUl ?? 0, 4) }) }];
+    if (shown.mode === 'invivo') return [
+      { term: 'C', value: t('common.worked_invivoConc', { dose: fmt(n(f.doseMgKg), 3), weight: fmt(n(f.weightG), 2), volUl: fmt(n(f.doseVolumeUl), 1), conc: fmtSci(shown.workingConcMgMl ?? 0, 4) }) },
+      { term: 'V', value: t('common.worked_invivoVolume', { volUl: fmt(n(f.doseVolumeUl), 1), animals: fmt(n(f.animalCount), 0), overage: fmt(n(f.overagePct), 1), totalMl: fmt(shown.totalVolumeMl ?? 0, 3) }) },
+      { term: 'm', value: t('common.worked_invivoMass', { conc: fmtSci(shown.workingConcMgMl ?? 0, 4), totalMl: fmt(shown.totalVolumeMl ?? 0, 3), mass: fmt(shown.totalCompoundMg ?? 0, 4) }) },
+      ...(shown.dmsoStockConcMgMl != null ? [{ term: 'DMSO', value: t('common.worked_invivoDmsoStock', { mass: fmt(shown.totalCompoundMg ?? 0, 4), dmsoMl: fmt(shown.dmsoMl ?? 0, 3), stockConc: fmtSci(shown.dmsoStockConcMgMl, 4) }) }] : []),
+    ];
+    if (shown.mode === 'gel') return [
+      { term: 'V', value: t('lab.gelWorkedTotal', { resVol: fmtSci(shown.resolvingVolumeMl, 3), count: shown.gelCount, resTotal: fmtSci(shown.totalResolvingMl, 3), stackVol: fmtSci(shown.stackingVolumeMl, 3), stackTotal: fmtSci(shown.totalStackingMl, 3) }) },
+      { term: '%T', value: t('lab.gelWorkedAcry', { stock: shown.acrylamideStockPct, resAcry: fmtGelVol(shown.resolving.acrylamideMl), stackAcry: fmtGelVol(shown.stacking.acrylamideMl) }) },
+      { term: 'Buffer', value: t('lab.gelWorkedAdditives', { resTris: fmtGelVol(shown.resolving.trisMl), resSds: fmtGelVol(shown.resolving.sdsMl), resAps: fmtGelVol(shown.resolving.apsMl), resTemed: fmtGelVol(shown.resolving.temedMl), stackTris: fmtGelVol(shown.stacking.trisMl), stackSds: fmtGelVol(shown.stacking.sdsMl), stackAps: fmtGelVol(shown.stacking.apsMl), stackTemed: fmtGelVol(shown.stacking.temedMl) }) },
+      { term: 'ddH₂O', value: t('lab.gelWorkedWater', { resWater: fmtGelVol(shown.resolving.waterMl), stackWater: fmtGelVol(shown.stacking.waterMl) }) },
+    ];
+    if (shown.mode === 'equalizer') return [
+      { term: 'V_s', value: 'V_s = V_target × C_target / C_i', detail: `V_target = ${fmt(shown.targetVolumeUl, 2)} µL, C_target = ${fmtSci(shown.targetConc, 4)}` },
+      { term: 'V_d', value: 'V_d = V_target − V_s', detail: zh ? `总稀释液 ${fmt(shown.totalDiluentUl, 2)} µL · 最小移液 ${shown.minPipetteUl} µL` : `Total diluent ${fmt(shown.totalDiluentUl, 2)} µL · min pipette ${shown.minPipetteUl} µL` },
+    ];
+    return [{ term: 'n', value: t('common.worked_MixStep', { reactions: fmt(n(f.reactions), 4), excess: fmt(n(f.excess), 4), total: fmt(shown.totalReactions ?? 0, 2) }) }];
+  }, [shown, f, t, zh]);
 
   const benchData = useMemo(() => {
     if (!shown) return null;
-    if (shown.mode === 'gel') {
-      return {
-        title: t('lab.gelBenchTitle', {
-          resPct: shown.resolvingPct,
-          stackPct: shown.stackingPct,
-          count: shown.gelCount,
-        }),
-        steps: [
-          t('lab.gelBenchResolvingBase', {
-            pct: shown.resolvingPct,
-            water: formatGelVolume(shown.resolving.waterMl),
-            acry: formatGelVolume(shown.resolving.acrylamideMl),
-            tris: formatGelVolume(shown.resolving.trisMl),
-            sds: formatGelVolume(shown.resolving.sdsMl),
-          }),
-          t('lab.gelBenchResolvingInit', {
-            aps: formatGelVolume(shown.resolving.apsMl),
-            temed: formatGelVolume(shown.resolving.temedMl),
-          }),
-          t('lab.gelBenchPourOverlay', {
-            perGel: fmtSci(shown.resolvingVolumeMl, 3),
-            count: shown.gelCount,
-          }),
-          t('lab.gelBenchStackingBase', {
-            pct: shown.stackingPct,
-            water: formatGelVolume(shown.stacking.waterMl),
-            acry: formatGelVolume(shown.stacking.acrylamideMl),
-            tris: formatGelVolume(shown.stacking.trisMl),
-            sds: formatGelVolume(shown.stacking.sdsMl),
-          }),
-          t('lab.gelBenchStackingInit', {
-            aps: formatGelVolume(shown.stacking.apsMl),
-            temed: formatGelVolume(shown.stacking.temedMl),
-          }),
-          t('lab.gelBenchInsertComb', {
-            perGel: fmtSci(shown.stackingVolumeMl, 3),
-          }),
-        ],
-      };
-    }
-    if (shown.mode === 'mix') {
-      return {
-        title: t('lab.mixBenchTitle', { reactions: fmt(shown.totalReactions, 1) }),
-        steps: [
-          t('lab.mixBenchPrep', {
-            reactions: fmt(n(reactions), 0),
-            excess: fmt(n(excess), 1),
-            total: fmt(shown.totalReactions, 1),
-          }),
-          ...(shown.rows ?? []).map((r) => t('lab.mixBenchAdd', {
-            name: r.name || t('lab.componentName'),
-            total: fmt(r.total, 2),
-            perRxn: fmt(r.perReaction, 2),
-          })),
-          t('lab.mixBenchAliquot', { totalVol: fmt(shown.totalVolume, 2) }),
-        ],
-      };
-    }
+    if (shown.mode === 'gel') return {
+      title: t('lab.gelBenchTitle', { resPct: shown.resolvingPct, stackPct: shown.stackingPct, count: shown.gelCount }),
+      steps: [
+        t('lab.gelBenchResolvingBase', { pct: shown.resolvingPct, water: fmtGelVol(shown.resolving.waterMl), acry: fmtGelVol(shown.resolving.acrylamideMl), tris: fmtGelVol(shown.resolving.trisMl), sds: fmtGelVol(shown.resolving.sdsMl) }),
+        t('lab.gelBenchResolvingInit', { aps: fmtGelVol(shown.resolving.apsMl), temed: fmtGelVol(shown.resolving.temedMl) }),
+        t('lab.gelBenchPourOverlay', { perGel: fmtSci(shown.resolvingVolumeMl, 3), count: shown.gelCount }),
+        t('lab.gelBenchStackingBase', { pct: shown.stackingPct, water: fmtGelVol(shown.stacking.waterMl), acry: fmtGelVol(shown.stacking.acrylamideMl), tris: fmtGelVol(shown.stacking.trisMl), sds: fmtGelVol(shown.stacking.sdsMl) }),
+        t('lab.gelBenchStackingInit', { aps: fmtGelVol(shown.stacking.apsMl), temed: fmtGelVol(shown.stacking.temedMl) }),
+        t('lab.gelBenchInsertComb', { perGel: fmtSci(shown.stackingVolumeMl, 3) }),
+      ],
+    };
+    if (shown.mode === 'mix') return {
+      title: t('lab.mixBenchTitle', { reactions: fmt(shown.totalReactions, 1) }),
+      steps: [
+        t('lab.mixBenchPrep', { reactions: fmt(n(f.reactions), 0), excess: fmt(n(f.excess), 1), total: fmt(shown.totalReactions, 1) }),
+        ...(shown.rows ?? []).map((r) => t('lab.mixBenchAdd', { name: r.name || t('lab.componentName'), total: fmt(r.total, 2), perRxn: fmt(r.perReaction, 2) })),
+        t('lab.mixBenchAliquot', { totalVol: fmt(shown.totalVolume, 2) }),
+      ],
+    };
     return null;
-  }, [shown, reactions, excess, t]);
-  const setComponent = (i, patch) => setComponents(components.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  }, [shown, f.reactions, f.excess, t]);
+
+  function run() {
+    try {
+      const { inputs, outputs } = computeLab(f, activePipettes);
+      setSubmittedErr(null);
+      const summary = f.mode === 'equalizer'
+        ? (zh ? `批量均一化：${outputs.samples.length} 个样本 → ${outputs.targetConc} (${outputs.targetVolumeUl} µL)` : `Equalizer: ${outputs.samples.length} samples → ${outputs.targetConc} (${outputs.targetVolumeUl} µL)`)
+        : recordSummary({ kind: 'lab', inputs, outputs }, t);
+      saveRecord({ kind: 'lab', inputs, outputs, summary });
+    } catch (e) { setSubmittedErr(errorMessage(e, t)); }
+  }
+
+  function exportEqCsv() {
+    if (shown?.mode !== 'equalizer' || !shown.csv) return;
+    saveFile(new Blob([shown.csv], { type: 'text/csv;charset=utf-8' }), `equalizer-${shown.plateFormat}w.csv`, 'text/csv;charset=utf-8');
+  }
+
+  const eqLabel = zh ? '批量浓度均一化 (Equalizer)' : 'Batch Concentration Equalizer';
 
   return (
-    <Card>
-      <div className="field">
-        <label htmlFor="lab-mode">{t('lab.mode')}</label>
-        <select id="lab-mode" value={mode} onChange={(e) => setMode(e.target.value)}>
-          {MODES.map((m) => <option key={m} value={m}>{t(`lab.mode_${m}`)}</option>)}
-        </select>
-      </div>
-
-      {mode === 'moles' && (
-        <>
-          <TextField label={t('common.formula')} value={formula} onChange={setFormula}
-            hint={t('lab.formulaHint')} />
-          <Direction id="moles-dir" label={t('lab.direction')} value={dir} onChange={setDir}
-            options={[['mass', t('lab.dirMass')], ['moles', t('lab.dirMoles')]]} t={t} />
-          {dir === 'mass'
-            ? <NumField label={t('lab.mass')} value={massG} onChange={setMassG} min="0" />
-            : <NumField label={t('lab.moles')} value={moles} onChange={setMoles} min="0" />}
-          <NumField label={t('lab.volumeOptional')} value={volumeMl} onChange={setVolumeMl} min="0"
-            hint={t('lab.volumeOptionalHint')} />
-        </>
-      )}
-
-      {mode === 'cfu' && (
-        <>
-          <div className="row">
-            <NumField label={t('lab.colonies')} value={colonies} onChange={setColonies} min="0" step="1" />
-            <NumField label={t('lab.platedVolume')} value={platedVolume} onChange={setPlatedVolume} min="0"
-              hint={t('lab.platedVolumeHint')} />
-          </div>
-          <NumField label={t('lab.dilutionFactor')} value={dilutionFactor} onChange={setDilutionFactor} min="0"
-            hint={t('lab.dilutionFactorHint')} />
-        </>
-      )}
-
-      {mode === 'nucleic' && (
-        <>
-          <div className="field">
-            <label htmlFor="na-kind">{t('lab.naKind')}</label>
-            <select id="na-kind" value={naKind} onChange={(e) => setNaKind(e.target.value)}>
-              {NA_KINDS.map((k) => <option key={k} value={k}>{t(`lab.na_${k}`)}</option>)}
-            </select>
-          </div>
-          <NumField label={t('lab.lengthBp')} value={lengthBp} onChange={setLengthBp} min="1"
-            hint={t('lab.lengthBpHint')} />
-          <Direction id="na-dir" label={t('lab.direction')} value={dir} onChange={setDir}
-            options={[['conc', t('lab.dirConc')], ['copies', t('lab.dirCopies')]]} t={t} />
-          {dir === 'conc'
-            ? <NumField label={t('lab.concNg')} value={concNg} onChange={setConcNg} min="0" />
-            : <NumField label={t('lab.copies')} value={copies} onChange={setCopies} min="0" />}
-          <NumField label={t('lab.volumeUl')} value={volumeUl} onChange={setVolumeUl} min="0"
-            hint={t('lab.volumeUlHint')} />
-        </>
-      )}
-
-      {mode === 'mix' && (
-        <>
-          <div className="ion-list">
-            {components.map((c, i) => (
-              // Explicit ids: every row carries the same two labels, so a
-              // derived id would repeat and strand all but the first row.
-              <div className="mix-row" key={i}>
-                <TextField id={`mix-name-${i}`} label={t('lab.componentName')} value={c.name}
-                  onChange={(v) => setComponent(i, { name: v })} />
-                <NumField id={`mix-vol-${i}`} label={t('lab.perReaction')} value={c.perReaction} min="0"
-                  onChange={(v) => setComponent(i, { perReaction: v })} />
-                {components.length > 1 && (
-                  <button className="icon-btn ion-del" aria-label={t('lab.removeComponent')}
-                    onClick={() => setComponents(components.filter((_, j) => j !== i))}>×</button>
-                )}
+    <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
+      <WorkbenchForm
+        title={t('tabs.lab')} headerAction={<ApparatusArt tab="lab" size={36} />}
+        actions={
+          <>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
+            {benchData && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setBenchOpen(true)}><Icons.scale size={ICON_SIZE.inline} aria-hidden="true" /> {t('bench.open')}</button>}
+            {shown?.mode === 'equalizer' && <button type="button" className="lc-btn lc-btn--ghost" onClick={exportEqCsv}>{zh ? '导出 Opentrons / Hamilton CSV' : 'Export Opentrons / Hamilton CSV'}</button>}
+          </>
+        }
+      >
+        <div className="lc-form-grid">
+          <FieldControl kind="select" id="lab-mode" label={t('lab.mode')} value={f.mode} onChange={set('mode')} fullWidth options={ALL_MODES.map((m) => ({ value: m, label: m === 'equalizer' ? eqLabel : t(`lab.mode_${m}`) }))} />
+          {f.mode === 'moles' && (
+            <>
+              <FieldControl kind="text" label={t('common.formula')} value={f.formula} onChange={set('formula')} hint={t('lab.formulaHint')} fullWidth />
+              <FieldControl kind="segmented" label={t('lab.direction')} value={effectiveDir} onChange={set('dir')} fullWidth options={[{ value: 'mass', label: t('lab.dirMass') }, { value: 'moles', label: t('lab.dirMoles') }]} />
+              {effectiveDir === 'mass' ? <FieldControl kind="number" label={t('lab.mass')} value={f.massG} onChange={set('massG')} min="0" /> : <FieldControl kind="number" label={t('lab.moles')} value={f.moles} onChange={set('moles')} min="0" />}
+              <FieldControl kind="number" label={t('lab.volumeOptional')} value={f.volumeMl} onChange={set('volumeMl')} min="0" hint={t('lab.volumeOptionalHint')} />
+            </>
+          )}
+          {f.mode === 'cfu' && (
+            <>
+              <FieldControl kind="number" label={t('lab.colonies')} value={f.colonies} onChange={set('colonies')} min="0" step="1" />
+              <FieldControl kind="number" label={t('lab.platedVolume')} value={f.platedVolume} onChange={set('platedVolume')} min="0" hint={t('lab.platedVolumeHint')} />
+              <FieldControl kind="number" label={t('lab.dilutionFactor')} value={f.dilutionFactor} onChange={set('dilutionFactor')} min="0" hint={t('lab.dilutionFactorHint')} fullWidth />
+            </>
+          )}
+          {f.mode === 'nucleic' && (
+            <>
+              <FieldControl kind="select" id="na-kind" label={t('lab.naKind')} value={f.naKind} onChange={set('naKind')} options={NA_KINDS.map((k) => ({ value: k, label: t(`lab.na_${k}`) }))} />
+              <FieldControl kind="number" label={t('lab.lengthBp')} value={f.lengthBp} onChange={set('lengthBp')} min="1" hint={t('lab.lengthBpHint')} />
+              <FieldControl kind="segmented" label={t('lab.direction')} value={effectiveDir} onChange={set('dir')} fullWidth options={[{ value: 'conc', label: t('lab.dirConc') }, { value: 'copies', label: t('lab.dirCopies') }]} />
+              {effectiveDir === 'conc' ? <FieldControl kind="number" label={t('lab.concNg')} value={f.concNg} onChange={set('concNg')} min="0" /> : <FieldControl kind="number" label={t('lab.copies')} value={f.copies} onChange={set('copies')} min="0" />}
+              <FieldControl kind="number" label={t('lab.volumeUl')} value={f.volumeUl} onChange={set('volumeUl')} min="0" hint={t('lab.volumeUlHint')} />
+            </>
+          )}
+          {f.mode === 'mix' && (
+            <>
+              <FieldControl kind="table" label={t('lab.mode_mix')} value={f.components} onChange={set('components')} fullWidth columns={[{ key: 'name', label: t('lab.componentName'), placeholder: 'Reagent' }, { key: 'perReaction', label: t('lab.perReaction'), placeholder: '1' }]} />
+              <FieldControl kind="number" label={t('lab.reactions')} value={f.reactions} onChange={set('reactions')} min="1" step="1" />
+              <FieldControl kind="number" label={t('lab.excess')} value={f.excess} onChange={set('excess')} min="0" hint={t('lab.excessHint')} />
+            </>
+          )}
+          {f.mode === 'invivo' && (
+            <>
+              <FieldControl kind="number" label={t('lab.invivoDose')} value={f.doseMgKg} onChange={set('doseMgKg')} min="0" />
+              <FieldControl kind="number" label={t('lab.invivoWeight')} value={f.weightG} onChange={set('weightG')} min="0" />
+              <FieldControl kind="number" label={t('lab.invivoDoseVol')} value={f.doseVolumeUl} onChange={set('doseVolumeUl')} min="0" />
+              <FieldControl kind="number" label={t('lab.invivoAnimalCount')} value={f.animalCount} onChange={set('animalCount')} min="1" step="1" />
+              <FieldControl kind="number" label={t('lab.invivoOverage')} value={f.overagePct} onChange={set('overagePct')} min="0" hint={t('lab.invivoOverageHint')} fullWidth />
+              <FieldControl kind="number" label={t('lab.invivoDmsoPct')} value={f.dmsoPct} onChange={set('dmsoPct')} min="0" />
+              <FieldControl kind="number" label={t('lab.invivoPeg300Pct')} value={f.peg300Pct} onChange={set('peg300Pct')} min="0" />
+              <FieldControl kind="number" label={t('lab.invivoTween80Pct')} value={f.tween80Pct} onChange={set('tween80Pct')} min="0" fullWidth hint={t('lab.invivoSalineHint', { pct: fmt(Math.max(0, 100 - (n(f.dmsoPct) || 0) - (n(f.peg300Pct) || 0) - (n(f.tween80Pct) || 0)), 1) })} />
+            </>
+          )}
+          {f.mode === 'gel' && (
+            <>
+              <div className="lc-chips lc-field--full" role="group" aria-label={t('lab.gelPctPresets')}>
+                {GEL_PCT_PRESETS.map((pct) => <button key={pct} type="button" className="lc-chip" aria-pressed={n(f.resolvingPct) === pct} onClick={() => set('resolvingPct')(String(pct))}>{t(`lab.gelPreset_${pct}`)}</button>)}
+                {GEL_THICKNESS.map((p) => <button key={p.key} type="button" className="lc-chip" aria-pressed={n(f.resolvingVolumeMl) === p.resMl && n(f.stackingVolumeMl) === p.stackMl} onClick={() => setF((s) => ({ ...s, resolvingVolumeMl: String(p.resMl), stackingVolumeMl: String(p.stackMl) }))}>{t(`lab.gelThickness_${p.key}`)}</button>)}
               </div>
-            ))}
-          </div>
-          <button className="control" onClick={() => setComponents([...components, { name: '', perReaction: '1' }])}>
-            + {t('lab.addComponent')}
-          </button>
-          <div className="row">
-            <NumField label={t('lab.reactions')} value={reactions} onChange={setReactions} min="1" step="1" />
-            <NumField label={t('lab.excess')} value={excess} onChange={setExcess} min="0"
-              hint={t('lab.excessHint')} />
-          </div>
-        </>
-      )}
-
-      {mode === 'invivo' && (
-        <>
-          <div className="row">
-            <NumField label={t('lab.invivoDose')} value={doseMgKg} onChange={setDoseMgKg} min="0" />
-            <NumField label={t('lab.invivoWeight')} value={weightG} onChange={setWeightG} min="0" />
-          </div>
-          <div className="row">
-            <NumField label={t('lab.invivoDoseVol')} value={doseVolumeUl} onChange={setDoseVolumeUl} min="0" />
-            <NumField label={t('lab.invivoAnimalCount')} value={animalCount} onChange={setAnimalCount} min="1" step="1" />
-          </div>
-          <NumField label={t('lab.invivoOverage')} value={overagePct} onChange={setOveragePct} min="0"
-            hint={t('lab.invivoOverageHint')} />
-          <div className="row">
-            <NumField label={t('lab.invivoDmsoPct')} value={dmsoPct} onChange={setDmsoPct} min="0" />
-            <NumField label={t('lab.invivoPeg300Pct')} value={peg300Pct} onChange={setPeg300Pct} min="0" />
-          </div>
-          <NumField
-            label={t('lab.invivoTween80Pct')}
-            value={tween80Pct}
-            onChange={setTween80Pct}
-            min="0"
-            hint={t('lab.invivoSalineHint', {
-              pct: fmt(Math.max(0, 100 - (n(dmsoPct) || 0) - (n(peg300Pct) || 0) - (n(tween80Pct) || 0)), 1),
-            })}
-          />
-        </>
-      )}
-
-      {mode === 'gel' && (
-        <>
-          <div className="field gel-presets">
-            <span className="field-label">{t('lab.gelPctPresets')}</span>
-            <div className="chip-row" role="group" aria-label={t('lab.gelPctPresets')}>
-              {GEL_PCT_PRESETS.map((pct) => {
-                const active = n(resolvingPct) === pct;
-                return (
-                  <button
-                    key={pct}
-                    type="button"
-                    className={`chip${active ? ' is-on' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => setResolvingPct(String(pct))}
-                  >
-                    {t(`lab.gelPreset_${pct}`)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="field gel-presets">
-            <span className="field-label">{t('lab.gelThicknessPresets')}</span>
-            <div className="chip-row" role="group" aria-label={t('lab.gelThicknessPresets')}>
-              {GEL_THICKNESS_PRESETS.map((preset) => {
-                const active = n(resolvingVolumeMl) === preset.resMl && n(stackingVolumeMl) === preset.stackMl;
-                return (
-                  <button
-                    key={preset.key}
-                    type="button"
-                    className={`chip${active ? ' is-on' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => {
-                      setResolvingVolumeMl(String(preset.resMl));
-                      setStackingVolumeMl(String(preset.stackMl));
-                    }}
-                  >
-                    {t(`lab.gelThickness_${preset.key}`)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="row">
-            <NumField id="gel-resolving-pct" label={t('lab.gelResolvingPct')} value={resolvingPct}
-              onChange={setResolvingPct} min="5" max="20" />
-            <NumField id="gel-resolving-vol" label={t('lab.gelResolvingVol')} value={resolvingVolumeMl}
-              onChange={setResolvingVolumeMl} min="0" />
-          </div>
-          <div className="row">
-            <NumField id="gel-stacking-pct" label={t('lab.gelStackingPct')} value={stackingPct}
-              onChange={setStackingPct} min="3" max="6" />
-            <NumField id="gel-stacking-vol" label={t('lab.gelStackingVol')} value={stackingVolumeMl}
-              onChange={setStackingVolumeMl} min="0" />
-          </div>
-          <div className="row">
-            <NumField id="gel-count" label={t('lab.gelCount')} value={gelCount}
-              onChange={setGelCount} min="1" step="1" hint={t('lab.gelCountHint')} />
-            <Direction
-              id="gel-stock-pct"
-              label={t('lab.gelStockPct')}
-              value={acrylamideStockPct}
-              onChange={setAcrylamideStockPct}
-              options={[[30, t('lab.gelStock30')], [40, t('lab.gelStock40')]]}
-            />
-          </div>
-        </>
-      )}
-
-      <button className="primary" onClick={run} style={{ marginTop: 'var(--s4)' }}>{t('common.calc')}</button>
-      {err && <Err>{err}</Err>}
-
-      {shown?.mode === 'moles' && (
-        <Result value={fmtSci(shown.moles, 4)} unit="mol"
-          note={t('lab.molesNote', { molarMass: fmt(shown.molarMass, 2) })}
-          rows={[
-            [t('lab.mass'), `${fmtSci(shown.massG, 4)} g`],
-            // Particles and copy numbers run to 1e22, where a plain decimal is
-            // a wall of digits and Number#toString falls back to "6.02e+22".
-            // The same is true downwards: a nanogram of solute is 1e-11 mol,
-            // which fmt rounds to "0" and reads as an empty tube.
-            [t('lab.particles'), fmtSci(shown.particles)],
-            ...(shown.molarity != null
-              ? [[t('lab.molarity'), `${fmtSci(shown.molarity, 4)} mol/L`]]
-              : []),
-          ]}
-          worked={worked} workedLabel={t('common.worked')} />
-      )}
-
-      {shown?.mode === 'cfu' && (
-        <Result value={fmtSci(shown.cfuPerMl)} unit="CFU/mL"
-          note={t('lab.cfuNote', { min: COUNTABLE_MIN, max: COUNTABLE_MAX })}
-          worked={worked} workedLabel={t('common.worked')} />
-      )}
-      {shown?.mode === 'cfu' && shown.countWarning && (
-        <Warn>{errorMessage(shown.countWarning, t)}</Warn>
-      )}
-
-      {shown?.mode === 'nucleic' && (
-        <Result value={fmtSci(shown.pmolPerUl, 4)} unit="pmol/µL"
-          note={t('lab.naNote', { kind: t(`lab.na_${naKind}`), residue: shown.residueMass })}
-          rows={[
-            [t('lab.concNg'), `${fmtSci(shown.concNgPerUl, 3)} ng/µL`],
-            [t('lab.copies'), `${fmtSci(shown.copiesPerUl)} copies/µL`],
-            ...(shown.totalNg != null
-              ? [[t('lab.totalMass'), `${fmtSci(shown.totalNg, 3)} ng`], [t('lab.totalPmol'), `${fmtSci(shown.totalPmol, 3)} pmol`]]
-              : []),
-          ]}
-          worked={worked} workedLabel={t('common.worked')} />
-      )}
-
-      {shown?.mode === 'mix' && (
-        <div className="result">
-          <div className="result-main">
-            {fmt(shown.totalReactions, 1)}<span className="unit">{t('lab.reactionUnits')}</span>
-          </div>
-          <div className="result-note">{t('lab.mixNote', { excess })}</div>
-          <table className="series-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('lab.colComponent')}</th>
-                <th scope="col">{t('lab.colPerReaction')}</th>
-                <th scope="col">{t('lab.colTotal')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.rows.map((r, i) => (
-                <tr key={i}>
-                  <th scope="row">{r.name}</th>
-                  <td>{fmt(r.perReaction, 2)} µL</td>
-                  <td>{fmt(r.total, 2)} µL</td>
-                </tr>
-              ))}
-              <tr>
-                <th scope="row">{t('lab.total')}</th>
-                <td />
-                <td>{fmt(shown.totalVolume, 2)} µL</td>
-              </tr>
-            </tbody>
-          </table>
-          <div className="result-actions" style={{ justifyContent: 'flex-start' }}>
-            <button type="button" className="link-btn" onClick={() => setBenchOpen(true)}>
-              <Icons.scale size={ICON_SIZE.inline} aria-hidden="true" />
-              {t('bench.open')}
-            </button>
-          </div>
-          <Worked steps={worked} label={t('common.worked')} />
+              <FieldControl kind="number" id="gel-resolving-pct" label={t('lab.gelResolvingPct')} value={f.resolvingPct} onChange={set('resolvingPct')} min="5" max="20" />
+              <FieldControl kind="number" id="gel-resolving-vol" label={t('lab.gelResolvingVol')} value={f.resolvingVolumeMl} onChange={set('resolvingVolumeMl')} min="0" />
+              <FieldControl kind="number" id="gel-stacking-pct" label={t('lab.gelStackingPct')} value={f.stackingPct} onChange={set('stackingPct')} min="3" max="6" />
+              <FieldControl kind="number" id="gel-stacking-vol" label={t('lab.gelStackingVol')} value={f.stackingVolumeMl} onChange={set('stackingVolumeMl')} min="0" />
+              <FieldControl kind="number" id="gel-count" label={t('lab.gelCount')} value={f.gelCount} onChange={set('gelCount')} min="1" step="1" hint={t('lab.gelCountHint')} />
+              <FieldControl kind="segmented" label={t('lab.gelStockPct')} value={String(f.acrylamideStockPct)} onChange={(v) => set('acrylamideStockPct')(Number(v))} options={[{ value: '30', label: t('lab.gelStock30') }, { value: '40', label: t('lab.gelStock40') }]} />
+            </>
+          )}
+          {f.mode === 'equalizer' && (
+            <>
+              <FieldControl kind="textarea" id="lab-eq-samples" label={zh ? '样本清单（每行：样本ID, 浓度 [, 可用体积µL]）' : 'Samples (per line: SampleID, Conc [, AvailVol_uL])'} value={f.eqSamplesText} onChange={set('eqSamplesText')} rows={6} hint={zh ? '支持从 Excel / Nanodrop / Qubit 直接粘贴（逗号、制表符或空格分隔）' : 'Paste directly from Excel / NanoDrop / Qubit (comma, tab, or space separated)'} fullWidth />
+              <FieldControl kind="number" id="lab-eq-target-conc" label={zh ? '目标浓度' : 'Target Conc'} value={f.eqTargetConc} onChange={set('eqTargetConc')} min="0" />
+              <FieldControl kind="number" id="lab-eq-target-vol" label={zh ? '目标终体积 (µL)' : 'Target Volume (µL)'} value={f.eqTargetVolUl} onChange={set('eqTargetVolUl')} min="0" />
+              <FieldControl kind="number" id="lab-eq-min-pip" label={zh ? '最小移液量 (µL)' : 'Min Pipette (µL)'} value={f.eqMinPipetteUl} onChange={set('eqMinPipetteUl')} min="0.1" />
+              <FieldControl kind="segmented" label={zh ? '孔板规格' : 'Plate Format'} value={f.eqPlateFormat} onChange={set('eqPlateFormat')} options={[{ value: '96', label: '96-well' }, { value: '384', label: '384-well' }]} />
+            </>
+          )}
         </div>
-      )}
-
-      {shown?.mode === 'invivo' && (() => {
-        const volMap = {
-          dmso: shown.dmsoMl,
-          peg300: shown.peg300Ml,
-          tween80: shown.tween80Ml,
-          saline: shown.salineMl,
-        };
-        return (
-          <div>
-            <Result
-              value={fmtSci(shown.workingConcMgMl, 4)}
-              unit="mg/mL"
-              note={t('lab.invivoNote', {
-                dosePerAnimal: fmt(shown.dosePerAnimalMg, 4),
-                overage: fmt(n(overagePct), 1),
-              })}
-              rows={[
-                [t('lab.invivoTotalCompound'), `${fmt(shown.totalCompoundMg, 4)} mg`],
-                [t('lab.invivoTotalVolume'), `${fmt(shown.totalVolumeMl, 3)} mL`],
-                [t('lab.invivoSalinePct'), `${fmt(shown.salinePct, 1)}%`],
-                ...(shown.dmsoStockConcMgMl != null
-                  ? [[t('lab.invivoDmsoStockConc'), `${fmtSci(shown.dmsoStockConcMgMl, 4)} mg/mL`]]
-                  : []),
-              ]}
-              worked={worked}
-              workedLabel={t('common.worked')}
-            />
-            {shown.warnings?.includes('high_dmso') && (
-              <Warn>{t('lab.invivoHighDmsoWarn', { pct: fmt(n(dmsoPct), 1) })}</Warn>
-            )}
-            <div className="result">
+      </WorkbenchForm>
+      <WorkbenchOutput>
+        {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
+        {shown?.mode === 'moles' && <ResultCard title={t('lab.mode_moles')} value={fmtSci(shown.moles, 4)} raw={shown.moles} unit="mol" note={t('lab.molesNote', { molarMass: fmt(shown.molarMass, 2) })} rows={[{ label: t('lab.mass'), value: fmtSci(shown.massG, 4), unit: 'g', raw: shown.massG }, { label: t('lab.particles'), value: fmtSci(shown.particles), raw: shown.particles }, ...(shown.molarity != null ? [{ label: t('lab.molarity'), value: fmtSci(shown.molarity, 4), unit: 'mol/L', raw: shown.molarity }] : [])]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'cfu' && <ResultCard title={t('lab.mode_cfu')} value={fmtSci(shown.cfuPerMl)} raw={shown.cfuPerMl} unit="CFU/mL" warning={shown.countWarning ? errorMessage(shown.countWarning, t) : null} note={t('lab.cfuNote', { min: COUNTABLE_MIN, max: COUNTABLE_MAX })} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'nucleic' && <ResultCard title={t('lab.mode_nucleic')} value={fmtSci(shown.pmolPerUl, 4)} raw={shown.pmolPerUl} unit="pmol/µL" note={t('lab.naNote', { kind: t(`lab.na_${f.naKind}`), residue: shown.residueMass })} rows={[{ label: t('lab.concNg'), value: fmtSci(shown.concNgPerUl, 3), unit: 'ng/µL', raw: shown.concNgPerUl }, { label: t('lab.copies'), value: fmtSci(shown.copiesPerUl), unit: 'copies/µL', raw: shown.copiesPerUl }, ...(shown.totalNg != null ? [{ label: t('lab.totalMass'), value: fmtSci(shown.totalNg, 3), unit: 'ng', raw: shown.totalNg }, { label: t('lab.totalPmol'), value: fmtSci(shown.totalPmol, 3), unit: 'pmol', raw: shown.totalPmol }] : [])]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'mix' && (
+          <ResultCard title={t('lab.mode_mix')} value={fmt(shown.totalReactions, 1)} raw={shown.totalReactions} unit={t('lab.reactionUnits')} note={t('lab.mixNote', { excess: f.excess })} rows={[{ label: t('lab.total'), value: fmt(shown.totalVolume, 2), unit: 'µL', raw: shown.totalVolume }]} onSave={run} locale={locale}>
+            <table className="series-table">
+              <thead><tr><th>{t('lab.colComponent')}</th><th>{t('lab.colPerReaction')}</th><th>{t('lab.colTotal')}</th></tr></thead>
+              <tbody>
+                {shown.rows.map((r, i) => <tr key={i}><th scope="row">{r.name}</th><td className="mono">{fmt(r.perReaction, 2)} µL</td><td className="mono">{fmt(r.total, 2)} µL</td></tr>)}
+                <tr><th scope="row">{t('lab.total')}</th><td /><td className="mono">{fmt(shown.totalVolume, 2)} µL</td></tr>
+              </tbody>
+            </table>
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+          </ResultCard>
+        )}
+        {shown?.mode === 'invivo' && (() => {
+          const volMap = { dmso: shown.dmsoMl, peg300: shown.peg300Ml, tween80: shown.tween80Ml, saline: shown.salineMl };
+          return (
+            <ResultCard
+              title={t('lab.mode_invivo')} value={fmtSci(shown.workingConcMgMl, 4)} raw={shown.workingConcMgMl} unit="mg/mL"
+              warning={shown.warnings?.includes('high_dmso') ? t('lab.invivoHighDmsoWarn', { pct: fmt(n(f.dmsoPct), 1) }) : null}
+              note={t('lab.invivoNote', { dosePerAnimal: fmt(shown.dosePerAnimalMg, 4), overage: fmt(n(f.overagePct), 1) })}
+              rows={[{ label: t('lab.invivoTotalCompound'), value: fmt(shown.totalCompoundMg, 4), unit: 'mg', raw: shown.totalCompoundMg }, { label: t('lab.invivoTotalVolume'), value: fmt(shown.totalVolumeMl, 3), unit: 'mL', raw: shown.totalVolumeMl }, { label: t('lab.invivoSalinePct'), value: `${fmt(shown.salinePct, 1)}%`, raw: shown.salinePct }, ...(shown.dmsoStockConcMgMl != null ? [{ label: t('lab.invivoDmsoStockConc'), value: fmtSci(shown.dmsoStockConcMgMl, 4), unit: 'mg/mL', raw: shown.dmsoStockConcMgMl }] : [])]}
+              onSave={run} locale={locale}
+            >
               <div className="result-note">{t('lab.invivoOrderTitle')}</div>
               <ol className="order-steps">
-                {shown.orderOfAddition.map((solvent, idx) => (
-                  <li key={solvent} className="order-step">
-                    <span className="order-step-label">{`${idx + 1}. ${t(`lab.invivoSolvent_${solvent}`)}`}</span>
-                    <strong className="order-step-vol" style={{ fontFamily: 'var(--font-num)' }}>
-                      {`${fmt(volMap[solvent], 3)} mL`}
-                    </strong>
-                  </li>
-                ))}
+                {shown.orderOfAddition.map((sv, idx) => <li key={sv} className="order-step"><span className="order-step-label">{`${idx + 1}. ${t(`lab.invivoSolvent_${sv}`)}`}</span><strong className="order-step-vol mono">{`${fmt(volMap[sv], 3)} mL`}</strong></li>)}
               </ol>
-            </div>
-          </div>
-        );
-      })()}
-
-      {shown?.mode === 'gel' && (
-        <div>
-          <Result
-            value={fmtSci(shown.totalResolvingMl + shown.totalStackingMl, 3)}
-            unit="mL"
-            note={t('lab.gelResultNote', {
-              count: shown.gelCount,
-              resPct: shown.resolvingPct,
-              stackPct: shown.stackingPct,
-              stockPct: shown.acrylamideStockPct,
-            })}
+              <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+            </ResultCard>
+          );
+        })()}
+        {shown?.mode === 'gel' && (
+          <ResultCard
+            title={t('lab.mode_gel')} value={fmtSci(shown.totalResolvingMl + shown.totalStackingMl, 3)} raw={shown.totalResolvingMl + shown.totalStackingMl} unit="mL"
+            warning={t('lab.gelSafetyWarn')}
+            note={t('lab.gelResultNote', { count: shown.gelCount, resPct: shown.resolvingPct, stackPct: shown.stackingPct, stockPct: shown.acrylamideStockPct })}
+            rows={[{ label: t('lab.gelTotalResolving'), value: fmtSci(shown.totalResolvingMl, 3), unit: 'mL', raw: shown.totalResolvingMl }, { label: t('lab.gelTotalStacking'), value: fmtSci(shown.totalStackingMl, 3), unit: 'mL', raw: shown.totalStackingMl }, { label: t('lab.gelTargetRange'), value: `${shown.separationRange.minKda}–${shown.separationRange.maxKda} kDa` }]}
+            onSave={run} locale={locale}
+          >
+            <GelLayerTable title={t('lab.gelResolvingTitle', { pct: shown.resolvingPct })} layerName="resolving" layer={shown.resolving} stockPct={shown.acrylamideStockPct} t={t} />
+            <GelLayerTable title={t('lab.gelStackingTitle', { pct: shown.stackingPct })} layerName="stacking" layer={shown.stacking} stockPct={shown.acrylamideStockPct} t={t} />
+            <GelSeparationRuler svgRef={gelSvgRef} resolvingPct={shown.resolvingPct} separationRange={shown.separationRange} theme={theme} t={t} />
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+          </ResultCard>
+        )}
+        {shown?.mode === 'equalizer' && (
+          <ResultCard
+            title={eqLabel} value={`${shown.okCount}/${shown.samples.length}`} raw={shown.okCount} unit={zh ? '就绪' : 'ready'}
+            warning={shown.flaggedCount > 0 ? (zh ? `${shown.flaggedCount} 个样本存在浓度不足、体积不足或低于最小移液阈值告警` : `${shown.flaggedCount} sample(s) flagged for under-concentration, insufficient volume, or sub-threshold pipetting`) : null}
             rows={[
-              [t('lab.gelTotalResolving'), `${fmtSci(shown.totalResolvingMl, 3)} mL`],
-              [t('lab.gelTotalStacking'), `${fmtSci(shown.totalStackingMl, 3)} mL`],
-              [t('lab.gelTargetRange'), `${shown.separationRange.minKda}–${shown.separationRange.maxKda} kDa`],
+              { label: zh ? '总稀释液体积' : 'Total Diluent', value: fmt(shown.totalDiluentUl, 2), unit: 'µL', raw: shown.totalDiluentUl },
+              { label: zh ? '总样本移液量' : 'Total Sample', value: fmt(shown.totalSampleUl, 2), unit: 'µL', raw: shown.totalSampleUl },
+              { label: zh ? '孔板数' : 'Plates', value: `${shown.plateMap.plateCount} × ${shown.plateFormat}-well`, raw: shown.plateMap.plateCount },
             ]}
-            worked={worked}
-            workedLabel={t('common.worked')}
-          />
-
-          <div className="result-actions" style={{ justifyContent: 'flex-start' }}>
-            <button type="button" className="link-btn" onClick={() => setBenchOpen(true)}>
-              <Icons.scale size={ICON_SIZE.inline} aria-hidden="true" />
-              {t('bench.open')}
-            </button>
-          </div>
-
-          <Warn>{t('lab.gelSafetyWarn')}</Warn>
-
-          <GelLayerTable
-            title={t('lab.gelResolvingTitle', { pct: shown.resolvingPct })}
-            layerName="resolving"
-            layer={shown.resolving}
-            stockPct={shown.acrylamideStockPct}
-            t={t}
-          />
-          <GelLayerTable
-            title={t('lab.gelStackingTitle', { pct: shown.stackingPct })}
-            layerName="stacking"
-            layer={shown.stacking}
-            stockPct={shown.acrylamideStockPct}
-            t={t}
-          />
-
-          <GelSeparationRuler
-            svgRef={gelSvgRef}
-            resolvingPct={shown.resolvingPct}
-            separationRange={shown.separationRange}
-            theme={theme}
-            t={t}
-          />
-        </div>
-      )}
-
-      {benchData && (
-        <BenchMode
-          key={mode}
-          open={benchOpen}
-          onClose={() => setBenchOpen(false)}
-          title={benchData.title}
-          steps={benchData.steps}
-        />
-      )}
-    </Card>
+            onSave={run} locale={locale}
+          >
+            <div style={{ overflowX: 'auto' }}>
+              <table className="series-table">
+                <thead><tr><th>{zh ? '孔位' : 'Well'}</th><th>{zh ? '样本' : 'Sample'}</th><th>{zh ? '原浓度' : 'Conc'}</th><th>{zh ? '样本 µL' : 'Sample µL'}</th><th>{zh ? '稀释液 µL' : 'Diluent µL'}</th><th>{zh ? '状态 / 建议' : 'Status'}</th></tr></thead>
+                <tbody>
+                  {shown.samples.map((p) => (
+                    <tr key={`${p.destWell}-${p.index}`}>
+                      <th scope="row" className="mono">{p.destWell}</th><td>{p.id}</td><td className="mono">{fmtSci(p.conc, 4)}</td>
+                      <td className="mono">{fmt(p.sampleVolumeUl, 2)}</td><td className="mono">{fmt(p.diluentVolumeUl, 2)}</td>
+                      <td><span className={`inv-badge ${p.status === 'ok' ? 'is-ok' : p.status === 'sub_threshold' ? 'is-expiring' : 'is-expired'}`}>{p.status === 'ok' ? 'OK' : p.status === 'under_concentrated' ? (zh ? '浓度不足' : 'Under-conc') : p.status === 'insufficient_volume' ? (zh ? '余量不足' : 'Low vol') : (zh ? `超下限 · 建议 1:${p.recommendedIntermediateDilution} 预稀释` : `Sub-min · 1:${p.recommendedIntermediateDilution} pre-dilute`)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div aria-label={zh ? '孔板预览' : 'Plate preview'} style={{ display: 'grid', gridTemplateColumns: `repeat(${shown.plateMap.cols}, minmax(0, 1fr))`, gap: '2px', marginTop: 'var(--s3)' }}>
+              {shown.plateMap.grid.flatMap((row, r) => row.map((cell, cIdx) => (
+                <span key={`${r}-${cIdx}`} title={cell ? `${cell.destWell} ${cell.id}: ${fmt(cell.sampleVolumeUl, 2)} + ${fmt(cell.diluentVolumeUl, 2)} µL (${cell.status})` : `${String.fromCharCode(65 + r)}${cIdx + 1}`} style={{ height: shown.plateFormat === 384 ? '8px' : '14px', borderRadius: '3px', background: !cell ? 'var(--surface-3)' : cell.status === 'ok' ? 'var(--accent)' : cell.status === 'sub_threshold' ? 'var(--warn-ink)' : 'var(--err-ink)', opacity: cell ? 0.85 : 0.35 }} />
+              )))}
+            </div>
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+          </ResultCard>
+        )}
+        {!shown && !err && <div className="lc-empty"><ApparatusArt tab="lab" size={56} /></div>}
+      </WorkbenchOutput>
+      {benchData && <BenchMode key={f.mode} open={benchOpen} onClose={() => setBenchOpen(false)} title={benchData.title} steps={benchData.steps} />}
+    </div>
   );
 }
 
 function GelLayerTable({ title, layerName, layer, stockPct, t }) {
   return (
-    <div className="result gel-layer-card">
-      <div className="gel-layer-head">
-        <strong>{title}</strong>
-        <span className="result-note" style={{ margin: 0 }}>
-          {t('lab.gelLayerTotal', { vol: fmtSci(layer.totalMl, 3) })}
-        </span>
-      </div>
+    <div style={{ marginTop: 'var(--s3)' }}>
+      <div className="gel-layer-head"><strong>{title}</strong><span className="result-note" style={{ margin: 0 }}>{t('lab.gelLayerTotal', { vol: fmtSci(layer.totalMl, 3) })}</span></div>
       <table className="series-table gel-table">
-        <thead>
-          <tr>
-            <th scope="col">{t('lab.gelColReagent')}</th>
-            <th scope="col">{t('lab.gelColVolume')}</th>
-            <th scope="col">{t('lab.gelColPipette')}</th>
-          </tr>
-        </thead>
+        <thead><tr><th>{t('lab.gelColReagent')}</th><th>{t('lab.gelColVolume')}</th><th>{t('lab.gelColPipette')}</th></tr></thead>
         <tbody>
           {layer.reagents.map((r) => {
-            const pip = r.pipette;
-            const decimals = pip && pip.stepUl < 0.1 ? 2 : 1;
-            const reagentLabel = r.key === 'tris'
-              ? t('lab.gel_reagent_tris', {
-                molarity: layerName === 'resolving' ? '1.5' : '0.5',
-                ph: layerName === 'resolving' ? '8.8' : '6.8',
-              })
-              : t(`lab.gel_reagent_${r.key}`, { pct: stockPct });
+            const pip = r.pipette, dec = pip && pip.stepUl < 0.1 ? 2 : 1;
+            const label = r.key === 'tris' ? t('lab.gel_reagent_tris', { molarity: layerName === 'resolving' ? '1.5' : '0.5', ph: layerName === 'resolving' ? '8.8' : '6.8' }) : t(`lab.gel_reagent_${r.key}`, { pct: stockPct });
             return (
               <tr key={r.key}>
-                <th scope="row" style={{ width: 'auto', color: 'var(--text)' }}>
-                  <span>{reagentLabel}</span>
-                  {r.addLast && (
-                    <span className="gel-add-last-badge" style={{ marginLeft: 'var(--s2)' }}>
-                      {t('lab.gelAddLast')}
-                    </span>
-                  )}
-                </th>
-                <td style={{ fontFamily: 'var(--font-num)', fontVariantNumeric: 'tabular-nums' }}>
-                  {formatGelVolume(r.volumeMl)}
-                </td>
-                <td>
-                  {pip ? (
-                    <span
-                      className={`pipette-badge is-${pip.status}`}
-                      title={t(`pipette.status_${pip.status}`)}
-                    >
-                      {(pip.status === 'below_min' || pip.status === 'low_range') && (
-                        <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />
-                      )}
-                      {pip.status === 'multi_dispense'
-                        ? `${pip.pipette.label} ×${pip.splits} · ${pip.perSplitUl.toFixed(decimals)} µL`
-                        : `${pip.pipette.label} · ${pip.dialedUl.toFixed(decimals)} µL`}
-                    </span>
-                  ) : '—'}
-                </td>
+                <th scope="row">{label}{r.addLast && <span className="gel-add-last-badge" style={{ marginLeft: 'var(--s2)' }}>{t('lab.gelAddLast')}</span>}</th>
+                <td className="mono">{fmtGelVol(r.volumeMl)}</td>
+                <td>{pip ? <span className={`pipette-badge is-${pip.status}`} title={t(`pipette.status_${pip.status}`)}>{(pip.status === 'below_min' || pip.status === 'low_range') && <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />}{pip.status === 'multi_dispense' ? `${pip.pipette.label} ×${pip.splits} · ${pip.perSplitUl.toFixed(dec)} µL` : `${pip.pipette.label} · ${pip.dialedUl.toFixed(dec)} µL`}</span> : '—'}</td>
               </tr>
             );
           })}
@@ -966,252 +398,45 @@ function GelLayerTable({ title, layerName, layer, stockPct, t }) {
 
 function GelSeparationRuler({ svgRef, resolvingPct, separationRange, theme, t }) {
   const colors = useMemo(() => chartColors(theme), [theme]);
-  const svgW = 540;
-  const svgH = 210;
-  const pad = { l: 64, r: 24, t: 28, b: 40 };
-  const plotW = svgW - pad.l - pad.r;
-  const plotH = svgH - pad.t - pad.b;
-
-  const minLog = Math.log10(GEL_AXIS_MIN);
-  const maxLog = Math.log10(GEL_AXIS_MAX);
-  const xOf = (kda) => {
-    const clamped = Math.max(GEL_AXIS_MIN, Math.min(GEL_AXIS_MAX, kda));
-    return pad.l + ((Math.log10(clamped) - minLog) / (maxLog - minLog)) * plotW;
-  };
-
-  const hasExactMatch = SDS_PAGE_RANGES.some((entry) => entry.pct === resolvingPct);
-  const rows = hasExactMatch
-    ? SDS_PAGE_RANGES.map((entry) => ({ ...entry, isActive: entry.pct === resolvingPct, isCustom: false }))
-    : [
-      ...SDS_PAGE_RANGES.map((entry) => ({ ...entry, isActive: false, isCustom: false })),
-      { pct: resolvingPct, minKda: separationRange.minKda, maxKda: separationRange.maxKda, isActive: true, isCustom: true },
-    ];
-
-  const rowGap = rows.length > 6 ? 5 : 7;
-  const rowH = Math.floor((plotH - 8 - (rows.length - 1) * rowGap) / rows.length);
-  const stackH = rows.length * rowH + (rows.length - 1) * rowGap;
-  const topOffset = pad.t + Math.max(4, Math.floor((plotH - stackH) / 2));
-
-  const bandX1 = xOf(separationRange.minKda);
-  const bandX2 = xOf(separationRange.maxKda);
-  const bandW = Math.max(2, bandX2 - bandX1);
+  const svgW = 540, svgH = 210, pad = { l: 64, r: 24, t: 28, b: 40 }, plotW = svgW - pad.l - pad.r, plotH = svgH - pad.t - pad.b;
+  const minLog = Math.log10(4), maxLog = Math.log10(250);
+  const xOf = (kda) => pad.l + ((Math.log10(Math.max(4, Math.min(250, kda))) - minLog) / (maxLog - minLog)) * plotW;
+  const hasExact = SDS_PAGE_RANGES.some((e) => e.pct === resolvingPct);
+  const rows = hasExact
+    ? SDS_PAGE_RANGES.map((e) => ({ ...e, isActive: e.pct === resolvingPct, isCustom: false }))
+    : [...SDS_PAGE_RANGES.map((e) => ({ ...e, isActive: false, isCustom: false })), { pct: resolvingPct, minKda: separationRange.minKda, maxKda: separationRange.maxKda, isActive: true, isCustom: true }];
+  const rowGap = rows.length > 6 ? 5 : 7, rowH = Math.floor((plotH - 8 - (rows.length - 1) * rowGap) / rows.length);
+  const topOffset = pad.t + Math.max(4, Math.floor((plotH - (rows.length * rowH + (rows.length - 1) * rowGap)) / 2));
+  const bandX1 = xOf(separationRange.minKda), bandX2 = xOf(separationRange.maxKda);
 
   return (
     <figure className="diagram">
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${svgW} ${svgH}`}
-        className="diagram-svg"
-        role="img"
-        aria-label={t('lab.gelRulerAria', {
-          pct: resolvingPct,
-          min: separationRange.minKda,
-          max: separationRange.maxKda,
-        })}
-        preserveAspectRatio="xMidYMid meet"
-      >
-        {/* Header readout */}
-        <text
-          x={pad.l}
-          y={17}
-          fill={colors.label}
-          fontSize="10.5"
-          fontWeight="600"
-        >
-          {t('lab.gelRulerTitle')}
-        </text>
-        <text
-          x={svgW - pad.r}
-          y={17}
-          textAnchor="end"
-          fill={colors.curve}
-          fontSize="10.5"
-          fontWeight="600"
-          fontFamily="var(--font-num)"
-        >
-          {`${resolvingPct}%T · ${separationRange.minKda}–${separationRange.maxKda} kDa`}
-        </text>
-
-        {/* Log10 vertical grid lines */}
-        {GEL_AXIS_TICKS.map((tick) => {
-          const x = xOf(tick);
+      <svg ref={svgRef} viewBox={`0 0 ${svgW} ${svgH}`} className="diagram-svg" role="img" aria-label={t('lab.gelRulerAria', { pct: resolvingPct, min: separationRange.minKda, max: separationRange.maxKda })} preserveAspectRatio="xMidYMid meet">
+        <text x={pad.l} y={17} fill={colors.label} fontSize="10.5" fontWeight="600">{t('lab.gelRulerTitle')}</text>
+        <text x={svgW - pad.r} y={17} textAnchor="end" fill={colors.curve} fontSize="10.5" fontWeight="600" fontFamily="var(--font-num)">{`${resolvingPct}%T · ${separationRange.minKda}–${separationRange.maxKda} kDa`}</text>
+        {GEL_AXIS_TICKS.map((tk) => <line key={tk} x1={xOf(tk)} y1={pad.t} x2={xOf(tk)} y2={pad.t + plotH} stroke={colors.grid} strokeWidth="1" />)}
+        <rect x={bandX1} y={pad.t} width={Math.max(2, bandX2 - bandX1)} height={plotH} fill={colors.band} />
+        <line x1={bandX1} y1={pad.t} x2={bandX1} y2={pad.t + plotH} stroke={colors.eq} strokeWidth="1" strokeDasharray="3 3" />
+        <line x1={bandX2} y1={pad.t} x2={bandX2} y2={pad.t + plotH} stroke={colors.eq} strokeWidth="1" strokeDasharray="3 3" />
+        {rows.map((e, i) => {
+          const y = topOffset + i * (rowH + rowGap), x1 = xOf(e.minKda), x2 = xOf(e.maxKda), midY = y + rowH / 2 + 3.5;
+          const placeRight = x2 + 6 <= svgW - pad.r - 48;
           return (
-            <line
-              key={tick}
-              x1={x}
-              y1={pad.t}
-              x2={x}
-              y2={pad.t + plotH}
-              stroke={colors.grid}
-              strokeWidth="1"
-            />
-          );
-        })}
-
-        {/* Active optimal separation window band */}
-        <rect
-          x={bandX1}
-          y={pad.t}
-          width={bandW}
-          height={plotH}
-          fill={colors.band}
-        />
-        <line
-          x1={bandX1}
-          y1={pad.t}
-          x2={bandX1}
-          y2={pad.t + plotH}
-          stroke={colors.eq}
-          strokeWidth="1"
-          strokeDasharray="3 3"
-        />
-        <line
-          x1={bandX2}
-          y1={pad.t}
-          x2={bandX2}
-          y2={pad.t + plotH}
-          stroke={colors.eq}
-          strokeWidth="1"
-          strokeDasharray="3 3"
-        />
-
-        {/* Horizontal %T range bars */}
-        {rows.map((entry, idx) => {
-          const y = topOffset + idx * (rowH + rowGap);
-          const x1 = xOf(entry.minKda);
-          const x2 = xOf(entry.maxKda);
-          const barW = Math.max(4, x2 - x1);
-          const midY = y + rowH / 2 + 3.5;
-          const rangeLabel = `${entry.minKda}–${entry.maxKda}`;
-
-          return (
-            <g key={`${entry.pct}-${entry.isCustom ? 'custom' : 'std'}`}>
-              <text
-                x={pad.l - 8}
-                y={midY}
-                textAnchor="end"
-                fill={entry.isActive ? colors.curve : colors.label}
-                fontSize="10"
-                fontWeight={entry.isActive ? '700' : '500'}
-                fontFamily="var(--font-num)"
-              >
-                {entry.isCustom ? `${entry.pct}%*` : `${entry.pct}%`}
-              </text>
-              <rect
-                x={x1}
-                y={y}
-                width={barW}
-                height={rowH}
-                rx={3}
-                fill={entry.isActive ? colors.curve : colors.label}
-                fillOpacity={entry.isActive ? 0.88 : 0.22}
-                stroke={entry.isActive ? colors.curve : colors.axis}
-                strokeOpacity={entry.isActive ? 1 : 0.45}
-                strokeWidth={entry.isActive ? 1.2 : 0.75}
-              />
-              {entry.isActive ? (
-                <text
-                  x={x2 + 6 <= svgW - pad.r - 48 ? x2 + 6 : x1 - 6}
-                  y={midY}
-                  textAnchor={x2 + 6 <= svgW - pad.r - 48 ? 'start' : 'end'}
-                  fill={colors.curve}
-                  fontSize="9.5"
-                  fontWeight="700"
-                  fontFamily="var(--font-num)"
-                >
-                  {`${rangeLabel} kDa`}
-                </text>
-              ) : (
-                <text
-                  x={x2 + 5 <= svgW - pad.r - 24 ? x2 + 5 : x1 - 5}
-                  y={midY}
-                  textAnchor={x2 + 5 <= svgW - pad.r - 24 ? 'start' : 'end'}
-                  fill={colors.label}
-                  fontSize="9"
-                  fontFamily="var(--font-num)"
-                >
-                  {rangeLabel}
-                </text>
-              )}
+            <g key={`${e.pct}-${e.isCustom ? 'c' : 's'}`}>
+              <text x={pad.l - 8} y={midY} textAnchor="end" fill={e.isActive ? colors.curve : colors.label} fontSize="10" fontWeight={e.isActive ? '700' : '500'} fontFamily="var(--font-num)">{e.isCustom ? `${e.pct}%*` : `${e.pct}%`}</text>
+              <rect x={x1} y={y} width={Math.max(4, x2 - x1)} height={rowH} rx={3} fill={e.isActive ? colors.curve : colors.label} fillOpacity={e.isActive ? 0.88 : 0.22} stroke={e.isActive ? colors.curve : colors.axis} strokeOpacity={e.isActive ? 1 : 0.45} strokeWidth={e.isActive ? 1.2 : 0.75} />
+              <text x={placeRight ? x2 + 6 : x1 - 6} y={midY} textAnchor={placeRight ? 'start' : 'end'} fill={e.isActive ? colors.curve : colors.label} fontSize={e.isActive ? '9.5' : '9'} fontWeight={e.isActive ? '700' : '400'} fontFamily="var(--font-num)">{e.isActive ? `${e.minKda}–${e.maxKda} kDa` : `${e.minKda}–${e.maxKda}`}</text>
             </g>
           );
         })}
-
-        {/* Bottom log10 kDa axis */}
-        <line
-          x1={pad.l}
-          y1={pad.t + plotH}
-          x2={svgW - pad.r}
-          y2={pad.t + plotH}
-          stroke={colors.axis}
-          strokeWidth="1"
-        />
-        {GEL_AXIS_TICKS.map((tick) => {
-          const x = xOf(tick);
-          return (
-            <g key={`tick-${tick}`}>
-              <line
-                x1={x}
-                y1={pad.t + plotH}
-                x2={x}
-                y2={pad.t + plotH + 4}
-                stroke={colors.axis}
-                strokeWidth="1"
-              />
-              <text
-                x={x}
-                y={pad.t + plotH + 15}
-                textAnchor="middle"
-                fill={colors.label}
-                fontSize="9.5"
-                fontFamily="var(--font-num)"
-              >
-                {tick}
-              </text>
-            </g>
-          );
-        })}
-        <text
-          x={pad.l + plotW / 2}
-          y={svgH - 6}
-          textAnchor="middle"
-          fill={colors.label}
-          fontSize="10"
-        >
-          {t('lab.gelRulerAxis')}
-        </text>
-      </svg>
-      <div className="diagram-foot">
-        <figcaption className="diagram-caption">
-          {t('lab.gelRulerCaption', {
-            pct: resolvingPct,
-            min: separationRange.minKda,
-            max: separationRange.maxKda,
-          })}
-        </figcaption>
-      </div>
-      <DiagramToolbar
-        svgRef={svgRef}
-        filenameBase="sds-page-range"
-        title={t('lab.gelRulerTitle')}
-        theme={theme}
-      />
-    </figure>
-  );
-}
-
-/** A two-option radio pair, used where the input direction is a real choice. */
-function Direction({ id, label, value, onChange, options, t }) {
-  return (
-    <div className="field">
-      <span className="field-label" id={`${id}-label`}>{label}</span>
-      <div className="seg" role="radiogroup" aria-labelledby={`${id}-label`}>
-        {options.map(([v, text]) => (
-          <button key={v} type="button" role="radio" aria-checked={value === v}
-            className={`seg-btn${value === v ? ' is-on' : ''}`} onClick={() => onChange(v)}>{text}</button>
+        <line x1={pad.l} y1={pad.t + plotH} x2={svgW - pad.r} y2={pad.t + plotH} stroke={colors.axis} strokeWidth="1" />
+        {GEL_AXIS_TICKS.map((tk) => (
+          <g key={`tk-${tk}`}><line x1={xOf(tk)} y1={pad.t + plotH} x2={xOf(tk)} y2={pad.t + plotH + 4} stroke={colors.axis} strokeWidth="1" /><text x={xOf(tk)} y={pad.t + plotH + 15} textAnchor="middle" fill={colors.label} fontSize="9.5" fontFamily="var(--font-num)">{tk}</text></g>
         ))}
-      </div>
-      {t && <span className="sr-only">{t('lab.directionHint')}</span>}
-    </div>
+        <text x={pad.l + plotW / 2} y={svgH - 6} textAnchor="middle" fill={colors.label} fontSize="10">{t('lab.gelRulerAxis')}</text>
+      </svg>
+      <div className="diagram-foot"><figcaption className="diagram-caption">{t('lab.gelRulerCaption', { pct: resolvingPct, min: separationRange.minKda, max: separationRange.maxKda })}</figcaption></div>
+      <DiagramToolbar svgRef={svgRef} filenameBase="sds-page-range" title={t('lab.gelRulerTitle')} theme={theme} />
+    </figure>
   );
 }

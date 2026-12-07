@@ -1,0 +1,142 @@
+/* ==========================================================================
+   Layer 03 — Base Typography & Themed Browser Surfaces
+   ========================================================================== */
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    caret-color: var(--accent);
+  }
+
+  body {
+    min-height: 100dvh;
+    font-size: var(--t-base);
+    overflow-x: clip;
+  }
+
+  /* Browser surfaces themed to palette (craft-floor requirement) */
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--r-xs);
+  }
+
+  a {
+    color: var(--accent);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+
+  a:hover {
+    color: var(--accent-hover);
+  }
+
+  /* Precision Swiss heading hierarchy (fixed rem, tracking floor -0.025em) */
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  h1 { font-size: var(--t-xl); }
+  h2 { font-size: var(--t-lg); }
+  h3 { font-size: var(--t-md); }
+  h4 { font-size: var(--t-base); }
+
+  p {
+    max-width: 72ch;
+    color: var(--ink-soft);
+  }
+
+  /* Tabular numerals for measurements, tables, and live instrument outputs */
+  .num,
+  .tabular,
+  table td,
+  table th,
+  input[inputmode="decimal"],
+  input[type="number"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* JetBrains Mono reserved strictly for formulas, data, and instrument badges */
+  code,
+  pre,
+  kbd,
+  .mono,
+  .formula,
+  .badge-instrument {
+    font-family: var(--font-code);
+    font-variant-numeric: tabular-nums;
+  }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    padding: 0.1rem 0.35rem;
+    font-size: var(--t-xs);
+    line-height: 1.2;
+    color: var(--ink-soft);
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-xs);
+  }
+
+  /* Chemical sub/sup native precision metrics */
+  sub,
+  sup {
+    font-size: 0.74em;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+
+  sup { top: -0.45em; }
+  sub { bottom: -0.22em; }
+
+  /* Subtle palette-matched scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule-strong) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--rule-strong);
+    border-radius: var(--r-full);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ink-muted);
+  }
+}

@@ -2,59 +2,77 @@
 /**
  * Install the repository's git hooks.
  *
- * Hooks live in `.git/hooks/`, which git does not track, so a fresh clone has
- * none. This writes them, and it is run from `prepare` in package.json so a
- * clone gets them on `npm install` without anyone having to know they exist.
+ * Hooks live in `.git/hooks/` (not tracked by git), so `npm install` runs this
+ * via the `prepare` script to wire two fast, zero-dependency local gates:
  *
- * ## What is installed
+ *   - `commit-msg` -> `scripts/release-preflight.mjs --commit-msg "$1"`
+ *                     (rejects AI authorship attribution trailers)
+ *   - `pre-commit` -> `scripts/arch-guard.mjs`
+ *                     (enforces single-pass imports, exports, purity, icons,
+ *                      licences, and CSS/design invariants)
  *
- * `commit-msg` → `scripts/check-authorship.mjs`. It rejects a message that
- * credits an AI as an author. The same check runs from `npm run verify`, so a
- * clone that never installed hooks still cannot publish the mistake — the hook
- * is the earlier, friendlier of two gates rather than the only one.
- *
- * ## Why not husky
- *
- * One hook, one line of shell. Husky brings a dependency, a config file and a
- * `prepare` script that fails on a machine without git — for a hook that is a
- * single exec call. Writing the file is less machinery than configuring a
- * framework to write it.
- *
- * Existing hooks are left alone: if `.git/hooks/commit-msg` exists and is not
- * ours, this says so and does nothing rather than overwriting whatever the
- * developer put there.
+ * Existing hooks not installed by this script are left untouched.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HOOKS = path.join(ROOT, '.git', 'hooks');
-const MARKER = 'lab-calc: check-authorship';
 
-const BODY = `#!/bin/sh
-# ${MARKER}
-# Installed by scripts/install-hooks.mjs. Rejects a commit message that credits
-# an AI as an author; see the script for why.
-exec node "$(git rev-parse --show-toplevel)/scripts/check-authorship.mjs" "$1"
-`;
+function resolveHooksDir() {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--git-path', 'hooks'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+    if (out) return path.resolve(ROOT, out);
+  } catch {
+    // Fallback to standard `.git/hooks` if git is unavailable
+  }
+  return path.join(ROOT, '.git', 'hooks');
+}
 
-// A worktree has `.git` as a file, and a clone made without git has none.
-if (!fs.existsSync(HOOKS)) {
-  // Not a git checkout, or a git too old to use .git/hooks. Either way there is
-  // nothing to install and nothing to complain about.
+const HOOKS_DIR = resolveHooksDir();
+
+if (!fs.existsSync(HOOKS_DIR)) {
+  // Not a git checkout or hooks directory absent; skip silently.
   process.exit(0);
 }
 
-const target = path.join(HOOKS, 'commit-msg');
+const HOOKS = [
+  {
+    name: 'commit-msg',
+    markers: ['lab-calc: release-preflight commit-msg', 'lab-calc: check-authorship'],
+    body: `#!/bin/sh
+# lab-calc: release-preflight commit-msg
+# Installed by scripts/install-hooks.mjs. Rejects AI authorship trailers.
+exec node "$(git rev-parse --show-toplevel)/scripts/release-preflight.mjs" --commit-msg "$1"
+`,
+    label: 'commit-msg -> scripts/release-preflight.mjs --commit-msg',
+  },
+  {
+    name: 'pre-commit',
+    markers: ['lab-calc: arch-guard pre-commit'],
+    body: `#!/bin/sh
+# lab-calc: arch-guard pre-commit
+# Installed by scripts/install-hooks.mjs. Runs unified architecture & quality guard.
+exec node "$(git rev-parse --show-toplevel)/scripts/arch-guard.mjs"
+`,
+    label: 'pre-commit -> scripts/arch-guard.mjs',
+  },
+];
 
-if (fs.existsSync(target)) {
-  const existing = fs.readFileSync(target, 'utf8');
-  if (!existing.includes(MARKER)) {
-    console.warn(`  ! ${path.relative(ROOT, target)} 已存在且不是本仓库安装的，跳过`);
-    process.exit(0);
+for (const hook of HOOKS) {
+  const target = path.join(HOOKS_DIR, hook.name);
+  if (fs.existsSync(target)) {
+    const existing = fs.readFileSync(target, 'utf8');
+    if (!hook.markers.some((m) => existing.includes(m))) {
+      console.warn(`  ! ${hook.name} hook already exists and is not managed by lab-calc, skipping`);
+      continue;
+    }
   }
+  fs.writeFileSync(target, hook.body, { mode: 0o755 });
+  console.log(`  ok    installed ${hook.label}`);
 }
-
-fs.writeFileSync(target, BODY, { mode: 0o755 });
-console.log('  ok    commit-msg 钩子已安装（拒绝 AI 署名）');

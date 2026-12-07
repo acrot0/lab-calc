@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DIMENSIONS, EXPONENTS, TEMPERATURE_UNITS, UNITS, UNIT_SYMBOLS,
-  convert, dimensionOf, dimensionFromExponents, exponentsOf, isDimensionless,
-  nameExponents, unitsOf, AMBIGUOUS_SYMBOLS,
-} from '../src/calc/units.mjs';
+import { DIMENSIONS, EXPONENTS, TEMPERATURE_UNITS, UNITS, UNIT_SYMBOLS, convert, dimensionOf, dimensionFromExponents, exponentsOf, isDimensionless, nameExponents, unitsOf, AMBIGUOUS_SYMBOLS } from '../src/core/units';
 
 describe('unit tables', () => {
   it('should give every unit a dimension the dimension table knows', () => {

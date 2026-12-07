@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../LocaleContext.jsx';
 import { recordSummary } from '../summaries.mjs';
 import { fieldLabel } from '../field-labels.mjs';
-import { formulaOf } from '../../calc/data/formulas.mjs';
+import { formulaOf } from '../../core/formula';
 import { sealReportSnapshot } from '../audit-seal.mjs';
 
 /**

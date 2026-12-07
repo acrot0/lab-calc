@@ -1,0 +1,110 @@
+/* ==========================================================================
+   Layer 08 — Overrides (Reduced Motion, High Contrast) & Print
+   --------------------------------------------------------------------------
+   Print media uses only 3 forced overrides (strictly within <= 4 budget).
+   ========================================================================== */
+
+@layer overrides {
+  [data-motion="reduced"] {
+    --dur-fx-s: 1ms;
+    --dur-fx-m: 1ms;
+    --dur-fx-l: 1ms;
+    --dur-move-s: 1ms;
+    --dur-move-m: 1ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --dur-fx-s: 1ms;
+      --dur-fx-m: 1ms;
+      --dur-fx-l: 1ms;
+      --dur-move-s: 1ms;
+      --dur-move-m: 1ms;
+    }
+
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    :root {
+      --rule: var(--border-strong);
+      --ink-muted: var(--ink-soft);
+    }
+
+    .lc-btn,
+    .lc-field-control,
+    .lc-result,
+    .lc-workbench-panel {
+      border-width: 1.5px;
+    }
+  }
+}
+
+@layer print {
+  .report {
+    display: none;
+  }
+
+  @media print {
+    @page {
+      size: A4;
+      margin: 15mm 14mm;
+    }
+
+    html,
+    body {
+      background: #ffffff !important;
+      color: #111111 !important;
+      font-size: 10.5pt;
+      line-height: 1.45;
+    }
+
+    .app-rail,
+    .app-topbar,
+    .app-mobile-nav,
+    .app-history-aside,
+    .lc-plot-toolbar,
+    .lc-result-actions,
+    .lc-dialog-backdrop {
+      display: none !important;
+    }
+
+    .report {
+      display: block;
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --surface-2: #f6f6f6;
+      --surface-3: #ececec;
+      --border: #cccccc;
+      --border-strong: #999999;
+      --text: #111111;
+      --text-mid: #333333;
+      --text-dim: #555555;
+      --accent: #0f4c81;
+    }
+
+    .lc-result,
+    .lc-workbench-panel,
+    .lc-plot-shell,
+    .lc-bottle-label {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      box-shadow: none;
+    }
+
+    body[data-print-mode="bottle-label"] .app-shell {
+      display: none;
+    }
+
+    body[data-print-mode="bottle-label"] .lc-bottle-label {
+      width: 70mm;
+      height: 38mm;
+      margin: 0;
+      border-color: #111111;
+    }
+  }
+}

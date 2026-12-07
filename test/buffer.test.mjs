@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  hendersonHasselbalch,
-  bufferRecipe,
-  dilutionSeries,
-  plateDilutionMap,
-  plateMapToCsv,
-} from '../src/calc/buffer.mjs';
+import { hendersonHasselbalch, bufferRecipe, dilutionSeries, plateDilutionMap, plateMapToCsv } from '../src/core/aqueous';
 
 /**
  * Buffer chemistry rests on one equation, so the tests are written against

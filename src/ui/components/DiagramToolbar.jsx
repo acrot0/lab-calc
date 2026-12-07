@@ -45,6 +45,25 @@ export function bracketSeries(points, xKey, targetX) {
   return { lo, hi, t };
 }
 
+/** Resolve a computed CSS custom property color for Canvas 2D contexts. */
+function resolveCanvasToken(el, tokens, fallback) {
+  if (typeof getComputedStyle === 'function') {
+    const target = el ?? (typeof document !== 'undefined' ? document.documentElement : null);
+    if (target) {
+      try {
+        const style = getComputedStyle(target);
+        for (const name of tokens) {
+          const val = style.getPropertyValue(name).trim();
+          if (val) return val;
+        }
+      } catch {
+        // Ignore detached or non-browser environments.
+      }
+    }
+  }
+  return fallback;
+}
+
 /**
  * Draw or clear a zero-jank pointer crosshair + edge coordinate pill on a
  * dedicated overlay `<canvas>` stacked above a chart canvas.
@@ -61,9 +80,25 @@ export function drawCrosshairOverlay(overlayCanvas, {
   const pw = width - pad.l - pad.r;
   const ph = height - pad.t - pad.b;
 
+  const surfaceColor = resolveCanvasToken(
+    overlayCanvas,
+    ['--surface-1', '--surface-2', '--surface'],
+    'Canvas',
+  );
+  const ruleColor = resolveCanvasToken(
+    overlayCanvas,
+    ['--rule-strong', '--rule', '--border'],
+    colors.axis,
+  );
+  const inkColor = resolveCanvasToken(
+    overlayCanvas,
+    ['--ink', '--text'],
+    colors.label ?? 'CanvasText',
+  );
+
   ctx.save();
   ctx.setLineDash([3, 3]);
-  ctx.strokeStyle = colors.eq ?? colors.axis;
+  ctx.strokeStyle = colors.eq ?? ruleColor;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(px, pad.t);
@@ -78,7 +113,7 @@ export function drawCrosshairOverlay(overlayCanvas, {
     ctx.beginPath();
     ctx.arc(dot.x, dot.y, 4, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = surfaceColor;
     ctx.lineWidth = 1.2;
     ctx.stroke();
   }
@@ -93,8 +128,8 @@ export function drawCrosshairOverlay(overlayCanvas, {
     const boxX = placeLeft ? pad.l + 6 : pad.l + pw - boxW - 6;
     const boxY = pad.t + 4;
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-    ctx.strokeStyle = colors.axis;
+    ctx.fillStyle = surfaceColor;
+    ctx.strokeStyle = ruleColor;
     ctx.lineWidth = 1;
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') {
@@ -105,7 +140,7 @@ export function drawCrosshairOverlay(overlayCanvas, {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = inkColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, boxX + boxW / 2, boxY + boxH / 2);
@@ -180,7 +215,7 @@ export default function DiagramToolbar({
         gap: '8px',
         marginTop: '8px',
         fontSize: 'var(--t-xs, 12px)',
-        color: 'var(--text-dim)',
+        color: 'var(--ink-soft)',
       }}
     >
       <select
@@ -190,10 +225,10 @@ export default function DiagramToolbar({
         aria-label={t('diagram.columnWidth')}
         style={{
           padding: '4px 8px',
-          border: '1px solid var(--border)',
+          border: '1px solid var(--rule)',
           borderRadius: 'var(--r-sm, 6px)',
-          background: 'var(--surface-2)',
-          color: 'var(--text-mid)',
+          background: 'var(--surface-1, var(--surface-2))',
+          color: 'var(--ink)',
           font: 'inherit',
           fontSize: 'inherit',
           minWidth: 0,
@@ -214,7 +249,7 @@ export default function DiagramToolbar({
           gap: '5px',
           cursor: 'pointer',
           whiteSpace: 'nowrap',
-          color: 'var(--text-mid)',
+          color: 'var(--ink)',
           userSelect: 'none',
         }}
       >

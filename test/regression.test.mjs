@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { standardCurve } from '../src/calc/reagent.mjs';
+import { standardCurve } from '../src/core/spectro-calib';
 
 /**
  * The regression statistics are the part of the standard curve a scientist

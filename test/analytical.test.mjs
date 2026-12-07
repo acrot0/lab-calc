@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  EDTA_FORMATION, conditionalLogK, edtaAlphaY, edtaTitration, gravimetricFactor,
-  gravimetricPercent, maskingMargin, recoveryBias, redoxEquivalence, redoxPoint,
-  spikeRecovery,
-} from '../src/calc/analytical.mjs';
+import { EDTA_FORMATION, conditionalLogK, edtaAlphaY, edtaTitration, gravimetricFactor, gravimetricPercent, maskingMargin, recoveryBias, redoxEquivalence, redoxPoint, spikeRecovery } from '../src/core/spectro-calib';
 
 /*
  * The reference values are published constants and hand calculations from the

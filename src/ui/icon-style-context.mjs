@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import { createContext, useContext } from 'react';
 import { DEFAULT_ICON_STYLE, STYLE_WEIGHT } from './icon-style.mjs';
 
 /**

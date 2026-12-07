@@ -9,8 +9,8 @@ import {
   ticksOf,
   fitTicks,
 } from '../src/ui/heat.mjs';
-import { ELEMENTS } from '../src/calc/elements.mjs';
-import { propertiesOf } from '../src/calc/element-properties.mjs';
+import { ELEMENTS } from '../src/core/elements';
+import { propertiesOf } from '../src/core/elements';
 
 const propsFor = (el) => propertiesOf(el.number);
 

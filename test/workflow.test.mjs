@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  WORKFLOW_STEP_TYPES,
-  WORKFLOW_PRESETS,
-  evaluateWorkflow,
-  scaleWorkflowSteps,
-} from '../src/calc/workflow.mjs';
+import { WORKFLOW_STEP_TYPES, WORKFLOW_PRESETS, evaluateWorkflow, scaleWorkflowSteps } from '../src/core/bench';
 import {
   CAPABILITY_REGISTRY,
   capabilityFor,

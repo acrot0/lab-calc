@@ -1,13 +1,10 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import {
-  ELEMENTS, elementBySymbol, categoryOf, blockOf, periodOf, isFBlock,
-  ELEMENT_CATEGORIES,
-} from '../../calc/elements.mjs';
+import { ELEMENTS, elementBySymbol, categoryOf, blockOf, periodOf, isFBlock, ELEMENT_CATEGORIES } from '../../core/elements';
 import {
   ELEMENT_CATEGORY_COLOR, BLOCK_COLOR, CIVIDIS, sequentialColor,
 } from '../palette.mjs';
-import { electronConfig } from '../../calc/config.mjs';
-import { propertiesOf } from '../../calc/element-properties.mjs';
+import { electronConfig } from '../../core/elements';
+import { propertiesOf } from '../../core/elements';
 import { fmt, fmtSci } from '../format.mjs';
 import {
   COLOR_PROPERTIES, NUMERIC_KEYS, rangeOf, positionOf, valueOf, fitTicks,

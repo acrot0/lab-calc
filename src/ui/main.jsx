@@ -1,71 +1,78 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-
-/*
- * Two typefaces, each with a job.
- *
- * `wght.css` rather than `index.css`: the variable build ships one file per
- * axis and `index.css` pulls in every axis the family has. Only weight is used
- * here, so the axes nobody asked for would be bytes on every load.
- *
- * Geist for the interface and the headings, JetBrains Mono for anything
- * numeric. The split is not decoration — it is the same division a technical
- * document makes: a face for the words that carry identity and information,
- * and a monospaced face wherever digits must line up in a column.
- *
- * There were three until recently. Instrument Serif held the headings, and it
- * was a Latin-only face asked to render two Chinese ones — so those two fell
- * through to the system serif and the app had two display faces it never
- * chose. The full reasoning is on `--font-display` in `styles.css`. Both
- * remaining faces are OFL-1.1, so the licence check passes unchanged.
- *
- * Chinese is deliberately NOT loaded: a CJK webfont is several megabytes, and
- * the system fallbacks (PingFang SC, Microsoft YaHei) are already on every
- * machine that would read it. Measured before choosing: Noto Serif SC pulls
- * 500 KB of subset files for the fourteen characters in the drawer title,
- * because a CJK face cannot be subset per-glyph the way a Latin one can.
- *
- * A face whose import outlives its last rule is invisible in review and
- * permanent in the bundle — Space Grotesk did that, and then Instrument Serif
- * did it. Check that a removal also removed the import.
- */
-import './styles/fonts.css';
 import './styles.css';
 import AppRoot from './AppRoot.jsx';
 import { resolveStore } from './history.mjs';
+import { createAuditLedger } from '../runtime/ledger';
+import { createStorageLedgerAdapter, historyStore } from './state/history-store';
 
-// The locale store and the history store are the same localStorage; resolving
-// it once keeps the "storage unavailable" fallback consistent between them.
+// Single shared store initialization across all providers, ledger, and App.
 const store = resolveStore();
+historyStore.setAdapter(createStorageLedgerAdapter(store));
+const ledger = createAuditLedger({ storage: store });
+ledger.init().catch(() => {
+  // Ledger automatically activates legacy_fallback if IndexedDB is unavailable.
+});
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <AppRoot store={store} />
+    <AppRoot store={store} ledger={ledger} />
   </React.StrictMode>,
 );
 
-/*
- * Register the service worker so the web build keeps working without a network.
+/**
+ * Service Worker lifecycle & Tauri self-healing.
  *
- * Two guards, and they answer different questions.
- *
- * `__NO_SW__` is a build constant, true for the desktop build. A packaged app
- * has its assets on disk, so an offline cache adds nothing and can only go
- * wrong — and it did: under Tauri the origin is `http://tauri.localhost`, a
- * real HTTP origin, so the API guard below passed and the worker registered.
- * Its offline fallback then served a shell from an earlier build whose hashed
- * assets no longer existed, and the window came up blank on every launch until
- * the cache was cleared by hand. Relaunching could not fix it, because the
- * cache outlives the process. See the constant in `vite.config.js`.
- *
- * `serviceWorker in navigator` is the runtime guard, and it still earns its
- * place for the web build: the API is absent in older browsers and in any
- * non-secure context, and registration must not break the app there.
+ * - When `__NO_SW__` is true (Tauri / desktop build), actively unregister any
+ *   stale Service Workers AND purge all Cache Storage entries left behind by
+ *   older releases so upgraded desktop shells never boot to a blank screen.
+ * - When `__NO_SW__` is false (web PWA), register `./sw.js` and announce
+ *   waiting updates via `lab-calc:sw-update` so the user can trigger
+ *   `SKIP_WAITING` cleanly.
  */
-if (!__NO_SW__ && 'serviceWorker' in navigator) {
+if (__NO_SW__) {
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .catch(() => {});
+  }
+  if (typeof globalThis !== 'undefined' && 'caches' in globalThis) {
+    globalThis.caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => globalThis.caches.delete(k))))
+      .catch(() => {});
+  }
+} else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // A failed registration only costs offline support; the app still runs.
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+
+    const announceUpdate = (worker) => {
+      if (!worker) return;
+      const applyUpdate = () => {
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      };
+      window.dispatchEvent(new CustomEvent('lab-calc:sw-update', { detail: { applyUpdate } }));
+    };
+
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        announceUpdate(reg.waiting);
+      }
+      reg.addEventListener('updatefound', () => {
+        const installing = reg.installing;
+        if (!installing) return;
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+            announceUpdate(installing);
+          }
+        });
+      });
+    }).catch(() => {
+      // Failed SW registration only costs offline caching; the app runs normally.
     });
   });
 }

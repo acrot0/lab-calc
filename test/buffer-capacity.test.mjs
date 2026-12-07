@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bufferCapacity, bufferCapacityCurve } from '../src/calc/buffer.mjs';
+import { bufferCapacity, bufferCapacityCurve } from '../src/core/aqueous';
 
 /*
  * Buffer capacity — the Van Slyke equation.

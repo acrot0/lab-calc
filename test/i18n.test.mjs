@@ -12,8 +12,8 @@ import {
 } from '../src/ui/i18n.mjs';
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
-import { ELEMENT_CATEGORIES } from '../src/calc/elements.mjs';
-import { ERA_KINDS } from '../src/calc/element-discovery.mjs';
+import { ELEMENT_CATEGORIES } from '../src/core/elements';
+import { ERA_KINDS } from '../src/core/elements';
 
 describe('detectLocale', () => {
   it('should prefer a stored choice over the browser language', () => {
@@ -348,7 +348,7 @@ describe('converter dimensions', () => {
     // A dimension added to the module but not to the screen is unreachable —
     // the units exist and no picker will ever show them.
     const { SHOWN_DIMENSIONS } = await import('../src/ui/tabs/ConvertTab.jsx');
-    const { DIMENSIONS } = await import('../src/calc/units.mjs');
+    const { DIMENSIONS } = await import('../src/core/units');
     for (const dim of Object.keys(DIMENSIONS)) {
       expect(SHOWN_DIMENSIONS, `${dim} is defined but not offered`).toContain(dim);
     }

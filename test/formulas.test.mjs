@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FORMULAS, formulaOf, allFieldKeys } from '../src/calc/data/formulas.mjs';
-import { DIMENSIONS } from '../src/calc/units.mjs';
+import { FORMULAS, formulaOf, allFieldKeys } from '../src/core/formula';
+import { DIMENSIONS } from '../src/core/units';
 import { LABELLED_KEYS } from '../src/ui/field-labels.mjs';
 
 /*

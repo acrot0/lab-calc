@@ -1,27 +1,14 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  molarityFromPercent, volumeForMolarity, normality, equivalentWeight,
-  molality, moleFraction, ionicStrength, activityCoefficient, withinDaviesRange,
-} from '../../calc/reagent.mjs';
-import { molarMass } from '../../calc/solution.mjs';
-import { NumField, TextField, Result, Warn, Err } from '../components/Fields.jsx';
-import { UncertaintyPanel } from '../components/UncertaintyPanel.jsx';
-import { fmt, fmtSci, fmtMeasured, n, shownFor } from '../format.mjs';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { molarityFromPercent, volumeForMolarity, normality, equivalentWeight, molality, moleFraction, ionicStrength, activityCoefficient, withinDaviesRange } from '../../core/aqueous';
+import { molarMass } from '../../core/formula';
+import { glasswareUncertainty, productUncertainty } from '../../core/uncertainty';
+import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
+import { ApparatusArt } from '../components/Illustrations.jsx';
+import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
-import Card from '../components/Card.jsx';
-import { glasswareUncertainty } from '../../calc/instruments.mjs';
-import { productUncertainty } from '../../calc/uncertainty.mjs';
-import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
-/**
- * Concentrated reagents with their published density and weight percentage.
- * The density is the value people leave out, and leaving it out turns 37% HCl
- * into a 10 M guess instead of 12 M.
- */
-// The formula and the percentage are language-independent; only the name is
-// translated, so the chip is composed from both rather than stored whole.
 const STOCKS = [
   { name: 'stock_hcl', display: 'HCl', formula: 'HCl', percent: 37, density: 1.19 },
   { name: 'stock_h2so4', display: 'H₂SO₄', formula: 'H2SO4', percent: 98, density: 1.84 },
@@ -30,520 +17,219 @@ const STOCKS = [
   { name: 'stock_h3po4', display: 'H₃PO₄', formula: 'H3PO4', percent: 85, density: 1.69 },
   { name: 'stock_acetate', display: 'CH₃COOH', formula: 'C2H4O2', percent: 99.7, density: 1.05 },
 ];
-
 const MODES = ['stock', 'volume', 'normality', 'molality', 'ionic'];
 
-function hasRequiredReagentInputs({ mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions }) {
-  if (mode === 'stock') return Boolean(formula.trim() && String(percent).trim() && String(density).trim());
-  if (mode === 'volume') return Boolean(formula.trim() && String(percent).trim() && String(density).trim() && String(targetM).trim() && String(targetV).trim());
-  if (mode === 'normality') return Boolean(formula.trim() && String(molarity).trim() && String(nEq).trim());
-  if (mode === 'molality') return Boolean(String(moles).trim() && String(solventKg).trim());
-  return ions.length > 0 && ions.every((x) => String(x.conc).trim() !== '' && String(x.charge).trim() !== '');
-}
-
-function computeReagent({ mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions }) {
-  let r;
-  let inputs;
+function computeReagent(s) {
+  const { mode, formula } = s;
   if (mode === 'stock') {
-    inputs = { mode, percent: n(percent), density: n(density), formula };
-    r = molarityFromPercent(inputs);
-  } else if (mode === 'volume') {
-    inputs = { mode, percent: n(percent), density: n(density), formula, targetMolarity: n(targetM), targetVolumeMl: n(targetV) };
-    r = volumeForMolarity(inputs);
-  } else if (mode === 'normality') {
-    inputs = { mode, formula, molarity: n(molarity), n: n(nEq) };
-    r = {
-      normality: normality({ molarity: inputs.molarity, n: inputs.n }),
-      equivalentWeight: equivalentWeight({ formula, n: inputs.n }),
-    };
-  } else if (mode === 'molality') {
-    // Moles of solute, not molarity: molality is defined against the mass
-    // of solvent, and there is no volume to convert from without a density.
-    inputs = { mode, moles: n(moles), solventKg: n(solventKg) };
-    const m = molality({ molesSolute: inputs.moles, solventKg: inputs.solventKg });
-    r = {
-      molality: m,
-      // 1 kg of water is 55.51 mol; the mole fraction needs the solvent in
-      // moles, and water is the solvent in every recipe this tool targets.
-      moleFraction: moleFraction({ molesSolute: inputs.moles, molesSolvent: inputs.solventKg * 55.51 }),
-    };
-  } else {
-    const parsed = ions.map((x) => ({ conc: n(x.conc), charge: n(x.charge) }));
-    inputs = { mode, ions: parsed };
-    const I = ionicStrength(parsed);
-    r = {
-      ionicStrength: I,
-      gammaMono: activityCoefficient({ ionicStrength: I, charge: 1 }),
-      gammaDi: activityCoefficient({ ionicStrength: I, charge: 2 }),
-      // Past I ≈ 0.5 the Davies fit is extrapolating and γ climbs above 1,
-      // which is physically impossible for a correction factor. The number
-      // is still shown, but the user is told not to trust it.
-      activityOutOfRange: !withinDaviesRange(I),
-    };
+    const inputs = { mode, percent: n(s.percent), density: n(s.density), formula };
+    const r = molarityFromPercent(inputs);
+    return { inputs, rawOutputs: r, outputs: { mode, ...r } };
   }
+  if (mode === 'volume') {
+    const inputs = { mode, percent: n(s.percent), density: n(s.density), formula, targetMolarity: n(s.targetM), targetVolumeMl: n(s.targetV) };
+    const r = volumeForMolarity(inputs);
+    return { inputs, rawOutputs: r, outputs: { mode, ...r } };
+  }
+  if (mode === 'normality') {
+    const inputs = { mode, formula, molarity: n(s.molarity), n: n(s.nEq) };
+    const r = { normality: normality({ molarity: inputs.molarity, n: inputs.n }), equivalentWeight: equivalentWeight({ formula, n: inputs.n }) };
+    return { inputs, rawOutputs: r, outputs: { mode, ...r } };
+  }
+  if (mode === 'molality') {
+    const inputs = { mode, moles: n(s.moles), solventKg: n(s.solventKg) };
+    const r = { molality: molality({ molesSolute: inputs.moles, solventKg: inputs.solventKg }), moleFraction: moleFraction({ molesSolute: inputs.moles, molesSolvent: inputs.solventKg * 55.51 }) };
+    return { inputs, rawOutputs: r, outputs: { mode, ...r } };
+  }
+  const parsed = s.ions.map((x) => ({ conc: n(x.conc), charge: n(x.charge) }));
+  const inputs = { mode, ions: parsed };
+  const I = ionicStrength(parsed);
+  const r = { ionicStrength: I, gammaMono: activityCoefficient({ ionicStrength: I, charge: 1 }), gammaDi: activityCoefficient({ ionicStrength: I, charge: 2 }), activityOutOfRange: !withinDaviesRange(I) };
   return { inputs, rawOutputs: r, outputs: { mode, ...r } };
 }
 
-export default function ReagentTab({ onRecord, restored }) {
-  const { t } = useI18n();
-  const [mode, setMode] = useState(restored?.mode ?? 'stock');
-  const [formula, setFormula] = useState(restored?.formula ?? 'HCl');
-  const [percent, setPercent] = useState(restored?.percent != null ? String(restored.percent) : '37');
-  const [density, setDensity] = useState(restored?.density != null ? String(restored.density) : '1.19');
-  const [targetM, setTargetM] = useState(restored?.targetMolarity != null ? String(restored.targetMolarity) : '1');
-  const [targetV, setTargetV] = useState(restored?.targetVolumeMl != null ? String(restored.targetVolumeMl) : '1000');
-  const [molarity, setMolarity] = useState(restored?.molarity != null ? String(restored.molarity) : '1');
-  const [nEq, setNEq] = useState(restored?.n != null ? String(restored.n) : '1');
-  const [moles, setMoles] = useState(restored?.moles != null ? String(restored.moles) : '1');
-  const [solventKg, setSolventKg] = useState(restored?.solventKg != null ? String(restored.solventKg) : '1');
-  const [ions, setIons] = useState(restored?.ions ?? [{ conc: '0.1', charge: '1' }, { conc: '0.1', charge: '-1' }]);
-  const [submittedErr, setSubmittedErr] = useState(null);
-  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
-  const didMountRef = useRef(false);
-  const lastSavedStampRef = useRef('');
+const makeInitial = (r) => ({
+  mode: r?.mode ?? 'stock', formula: r?.formula ?? 'HCl',
+  percent: r?.percent != null ? String(r.percent) : '37', density: r?.density != null ? String(r.density) : '1.19',
+  targetM: r?.targetMolarity != null ? String(r.targetMolarity) : '1', targetV: r?.targetVolumeMl != null ? String(r.targetVolumeMl) : '1000',
+  molarity: r?.molarity != null ? String(r.molarity) : '1', nEq: r?.n != null ? String(r.n) : '1',
+  moles: r?.moles != null ? String(r.moles) : '1', solventKg: r?.solventKg != null ? String(r.solventKg) : '1',
+  ions: r?.ions ?? [{ conc: '0.1', charge: '1' }, { conc: '0.1', charge: '-1' }],
+  deliver: 'pipette', pipetteMl: '25', flaskMl: '100', flaskGrade: 'A', tempC: '20',
+});
 
-  /*
-   * The glassware, collapsed by default.
-   *
-   * Only the `volume` mode has a budget: it is the one that answers "pipette
-   * this much stock into a flask", and it is the same calculation as the
-   * dilution tab's — a volume delivered by a pipette into a made-up volume.
-   * The other modes return a concentration, a normality or an ionic strength
-   * from values the user supplied as *premises*, and a budget there would have
-   * to invent an instrument.
-   */
+export default function ReagentTab({ onRecord, onSave, restored, resetSignal }) {
+  const { t, locale } = useI18n();
+  const saveRecord = onRecord ?? onSave ?? (() => {});
+  const [f, setF] = useState(() => makeInitial(restored));
   const [uncOpen, setUncOpen] = useState(false);
-  /*
-   * Which instrument delivers the stock, and how big it is.
-   *
-   * Not fixed to a pipette: a stock volume here routinely runs past 25 mL —
-   * the default inputs ask for 82.8 mL — and a pipette cannot deliver that.
-   * Charging a 25 mL pipette's tolerance to an 82.8 mL transfer reports 0.069%
-   * for a measurement that would actually take four pipettings, which is both
-   * wrong and wrong in the direction that flatters the result.
-   *
-   * The tab does not pretend to know how the user would split it, so it offers
-   * the instrument that can do it in one go and warns when the chosen one
-   * cannot.
-   */
-  const [deliver, setDeliver] = useState('pipette');
-  const [pipetteMl, setPipetteMl] = useState('25');
-  const [flaskMl, setFlaskMl] = useState('100');
-  const [flaskGrade, setFlaskGrade] = useState('A');
-  const [tempC, setTempC] = useState('20');
-
-  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
-    const spec = { mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions };
-    if (!hasRequiredReagentInputs(spec)) return null;
-    return computeReagent(spec);
-  }, [mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions]);
-
-  const out = liveResult?.outputs ?? null;
-  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+  const [submittedErr, setSubmittedErr] = useState(null);
+  const mountedRef = useRef(false);
+  const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
 
   useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const sync = () => setAutoSave(loadAutoSave());
-    const onStorage = (e) => {
-      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
-    };
-    window.addEventListener('lab-calc:autosave-change', sync);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('lab-calc:autosave-change', sync);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
+    if (!mountedRef.current) { mountedRef.current = true; return; }
+    setF(makeInitial(null));
+    setSubmittedErr(null);
+  }, [resetSignal]);
 
-  useEffect(() => { setSubmittedErr(null); }, [mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions]);
+  const live = useMemo(() => {
+    const ready = f.mode === 'stock' ? (f.formula.trim() && String(f.percent).trim() && String(f.density).trim())
+      : f.mode === 'volume' ? (f.formula.trim() && String(f.percent).trim() && String(f.density).trim() && String(f.targetM).trim() && String(f.targetV).trim())
+      : f.mode === 'normality' ? (f.formula.trim() && String(f.molarity).trim() && String(f.nEq).trim())
+      : f.mode === 'molality' ? (String(f.moles).trim() && String(f.solventKg).trim())
+      : (f.ions.length > 0 && f.ions.every((x) => String(x.conc).trim() && String(x.charge).trim()));
+    if (!ready) return { res: null, err: null };
+    try { return { res: computeReagent(f), err: null }; } catch (e) { return { res: null, err: errorMessage(e, t) }; }
+  }, [f, t]);
 
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    if (!autoSave || !liveResult?.outputs) return;
-    const stamp = JSON.stringify(liveResult.inputs);
-    if (stamp === lastSavedStampRef.current) return;
-    lastSavedStampRef.current = stamp;
-    onRecord({
-      kind: 'reagent',
-      inputs: liveResult.inputs,
-      outputs: liveResult.rawOutputs,
-      summary: recordSummary({ kind: 'reagent', inputs: liveResult.inputs, outputs: liveResult.rawOutputs }, t),
-    });
-  }, [autoSave, liveResult, onRecord, t]);
+  const shown = live.res?.outputs ?? null;
+  const err = submittedErr ?? live.err;
 
-  function applyStock(s) {
-    setFormula(s.formula);
-    setPercent(String(s.percent));
-    setDensity(String(s.density));
-  }
-
-  function run() {
-    try {
-      const res = computeReagent({ mode, formula, percent, density, targetM, targetV, molarity, nEq, moles, solventKg, ions });
-      triggerNow();
-      setSubmittedErr(null);
-      lastSavedStampRef.current = JSON.stringify(res.inputs);
-      onRecord({
-        kind: 'reagent',
-        inputs: res.inputs,
-        outputs: res.rawOutputs,
-        summary: recordSummary({ kind: 'reagent', inputs: res.inputs, outputs: res.rawOutputs }, t),
-      });
-    } catch (e) {
-      setSubmittedErr(errorMessage(e, t));
-    }
-  }
-
-  // Tagging the result with the mode it was computed in, and gating the render
-  // on that tag, is what stops a mode switch from painting the previous mode's
-  // numbers under the new mode's labels for one frame.
-  const shown = shownFor(out, 'mode', mode);
-
-  /*
-   * The budget on the stock volume.
-   *
-   *   V_stock = (C_target × V_target) / C_stock
-   *
-   * The pipette delivers the stock and the flask makes up the final volume, so
-   * both belong — the same two terms as the dilution tab, which is the same
-   * operation reached from a different direction.
-   *
-   * The stock's own concentration carries nothing here, and that is a choice
-   * worth naming: it comes from a published density and weight percentage,
-   * which are *catalogue values* rather than measurements this user made. A
-   * real budget would have to include them — a 37% HCl bottle is 36-38% — but
-   * the figure would be a guess about the bottle, and the caveat says so
-   * instead of putting a made-up number on screen.
-   */
   const budget = useMemo(() => {
     if (!shown || shown.mode !== 'volume') return null;
     try {
-      const pipette = glasswareUncertainty({
-        kind: deliver, nominalMl: n(pipetteMl), grade: flaskGrade, temperatureC: n(tempC),
-      });
-      const flask = glasswareUncertainty({
-        kind: 'flask', nominalMl: n(flaskMl), grade: flaskGrade, temperatureC: n(tempC),
-      });
-      const combined = productUncertainty([
-        { value: shown.volumeMl, unc: pipette.unc, power: 1 },
-        { value: n(targetV), unc: flask.unc, power: 1 },
-      ]);
-      /*
-       * Whether the chosen instrument can deliver the volume at all.
-       *
-       * Reported rather than folded in. A tolerance table describes an
-       * instrument of a given size; applying it to a transfer the instrument
-       * cannot make in one go is not a bigger uncertainty, it is a different
-       * procedure — and the honest thing is to say which.
-       */
-      const overCapacity = shown.volumeMl > n(pipetteMl);
-      const kindName = t(deliver === 'burette' ? 'unc.uncDeliverBurette' : 'unc.uncDeliverPipette');
-      return {
-        pipette,
-        flask,
-        combined,
-        overCapacity,
-        // The panel names its own row; this tab's instrument is not always the
-        // pipette that label assumes.
-        pipetteLabel: `${kindName} · ${fmt(n(pipetteMl), 0)} mL`,
-        delivered: { value: shown.volumeMl, unc: pipette.unc },
-        relative: combined.value === 0 ? 0 : combined.unc / combined.value,
-      };
-    } catch {
-      return null;
-    }
-  }, [shown, deliver, pipetteMl, flaskMl, flaskGrade, tempC, targetV]);
+      const pipette = glasswareUncertainty({ kind: f.deliver, nominalMl: n(f.pipetteMl), grade: f.flaskGrade, temperatureC: n(f.tempC) });
+      const flask = glasswareUncertainty({ kind: 'flask', nominalMl: n(f.flaskMl), grade: f.flaskGrade, temperatureC: n(f.tempC) });
+      const combined = productUncertainty([{ value: shown.volumeMl, unc: pipette.unc, power: 1 }, { value: n(f.targetV), unc: flask.unc, power: 1 }]);
+      return { pipette, flask, overCapacity: shown.volumeMl > n(f.pipetteMl), delivered: { value: shown.volumeMl, unc: pipette.unc }, relative: combined.value === 0 ? 0 : combined.unc / combined.value };
+    } catch { return null; }
+  }, [shown, f.deliver, f.pipetteMl, f.flaskMl, f.flaskGrade, f.tempC, f.targetV]);
 
-  /*
-   * The arithmetic, spelled out.
-   *
-   * Every mode here reduces to one substituted formula, and each is a place
-   * where a user can see that the tool used the number they typed — the
-   * density and percentage in particular are the two values people most often
-   * leave at the default and then wonder about the answer.
-   */
   const worked = useMemo(() => {
-    if (!shown) return null;
-    if (mode === 'stock') {
+    if (!shown) return [];
+    if (f.mode === 'stock') return [
+      { term: t('common.worked_StockMolarity'), value: '' },
+      { term: 'C', value: t('common.worked_StockStep', { density: fmt(n(f.density), 4), percent: fmt(n(f.percent), 4), molarMass: fmt(shown.molarMass ?? 0, 4), conc: fmtSci(shown.molarity ?? 0, 4) }) },
+      { term: t('reagent.gramsPerL'), value: t('common.worked_GramsPerL', { density: fmt(n(f.density), 4), percent: fmt(n(f.percent), 4), grams: fmt(shown.gramsPerL ?? 0, 4) }) },
+    ];
+    if (f.mode === 'volume') return [
+      { term: t('common.worked_StockVolume'), value: '' },
+      { term: 'V₁', value: t('common.worked_StockVolumeStep', { target: fmtSci(n(f.targetM), 4), targetVol: fmt(n(f.targetV), 4), stock: fmt(shown.stockMolarity ?? 0, 4), vol: fmt(shown.volumeMl ?? 0, 4) }) },
+    ];
+    if (f.mode === 'normality') {
+      const M = (() => { try { return molarMass(f.formula); } catch { return 0; } })();
       return [
-        { term: t('common.worked_StockMolarity'), value: '' },
-        {
-          term: 'C',
-          value: t('common.worked_StockStep', {
-            density: fmt(n(density), 4),
-            percent: fmt(n(percent), 4),
-            molarMass: fmt(shown.molarMass ?? 0, 4),
-            conc: fmtSci(shown.molarity ?? 0, 4),
-          }),
-        },
-        {
-          term: t('reagent.gramsPerL'),
-          value: t('common.worked_GramsPerL', {
-            density: fmt(n(density), 4),
-            percent: fmt(n(percent), 4),
-            grams: fmt(shown.gramsPerL ?? 0, 4),
-          }),
-        },
+        { term: 'N', value: t('common.worked_Normality', { conc: fmtSci(n(f.molarity), 4), n: fmt(n(f.nEq), 4), normality: fmt(shown.normality ?? 0, 4) }) },
+        { term: t('reagent.equivalentWeight'), value: t('common.worked_EquivalentWeight', { molarMass: fmt(M, 4), n: fmt(n(f.nEq), 4), eq: fmt(shown.equivalentWeight ?? 0, 4) }) },
       ];
     }
-    if (mode === 'volume') {
-      return [
-        { term: t('common.worked_StockVolume'), value: '' },
-        {
-          term: 'V₁',
-          value: t('common.worked_StockVolumeStep', {
-            target: fmtSci(n(targetM), 4),
-            targetVol: fmt(n(targetV), 4),
-            stock: fmt(shown.stockMolarity ?? 0, 4),
-            vol: fmt(shown.volumeMl ?? 0, 4),
-          }),
-        },
-      ];
-    }
-    if (mode === 'normality') {
-      const M = (() => { try { return molarMass(formula); } catch { return 0; } })();
-      return [
-        {
-          term: 'N',
-          value: t('common.worked_Normality', {
-            conc: fmtSci(n(molarity), 4),
-            n: fmt(n(nEq), 4),
-            normality: fmt(shown.normality ?? 0, 4),
-          }),
-        },
-        {
-          term: t('reagent.equivalentWeight'),
-          value: t('common.worked_EquivalentWeight', {
-            molarMass: fmt(M, 4),
-            n: fmt(n(nEq), 4),
-            eq: fmt(shown.equivalentWeight ?? 0, 4),
-          }),
-        },
-      ];
-    }
-    if (mode === 'molality') {
-      const solventMoles = n(solventKg) * 55.51;
-      return [
-        {
-          term: 'm',
-          value: t('common.worked_Molality', {
-            moles: fmtSci(n(moles), 4),
-            solvent: fmtSci(n(solventKg), 4),
-            molality: fmtSci(shown.molality ?? 0, 4),
-          }),
-        },
-        {
-          term: 'x',
-          value: t('common.worked_MoleFraction', {
-            moles: fmtSci(n(moles), 4),
-            solventMoles: fmtSci(solventMoles, 4),
-            x: fmtSci(shown.moleFraction ?? 0, 4),
-          }),
-        },
-      ];
-    }
-    // Ionic strength: the sum inside the ½ is 2I by construction.
+    if (f.mode === 'molality') return [
+      { term: 'm', value: t('common.worked_Molality', { moles: fmtSci(n(f.moles), 4), solvent: fmtSci(n(f.solventKg), 4), molality: fmtSci(shown.molality ?? 0, 4) }) },
+      { term: 'x', value: t('common.worked_MoleFraction', { moles: fmtSci(n(f.moles), 4), solventMoles: fmtSci(n(f.solventKg) * 55.51, 4), x: fmtSci(shown.moleFraction ?? 0, 4) }) },
+    ];
     return [
       { term: t('common.worked_Ionic'), value: '' },
-      {
-        term: 'I',
-        value: t('common.worked_IonicStep', {
-          sum: fmtSci((shown.ionicStrength ?? 0) * 2, 4),
-          I: fmtSci(shown.ionicStrength ?? 0, 4),
-        }),
-      },
+      { term: 'I', value: t('common.worked_IonicStep', { sum: fmtSci((shown.ionicStrength ?? 0) * 2, 4), I: fmtSci(shown.ionicStrength ?? 0, 4) }) },
     ];
-  }, [shown, mode, density, percent, targetM, targetV, molarity, nEq, moles, solventKg, formula, t]);
+  }, [shown, f, t]);
+
+  function run() {
+    try {
+      const res = computeReagent(f);
+      setSubmittedErr(null);
+      saveRecord({ kind: 'reagent', inputs: res.inputs, outputs: res.rawOutputs, summary: recordSummary({ kind: 'reagent', inputs: res.inputs, outputs: res.rawOutputs }, t) });
+    } catch (e) { setSubmittedErr(errorMessage(e, t)); }
+  }
+
+  const measured = f.mode === 'volume' && uncOpen && budget ? fmtMeasured(budget.delivered.value, budget.delivered.unc, { unit: ' mL' }) : null;
+  const card = shown?.mode === 'stock' ? {
+    title: t('reagent.mode_stock'), value: fmt(shown.molarity, 2), raw: shown.molarity, unit: 'mol/L', note: t('reagent.stockNote', { percent: f.percent, density: f.density }),
+    rows: [{ label: t('reagent.gramsPerL'), value: fmt(shown.gramsPerL, 1), unit: 'g/L', raw: shown.gramsPerL }, { label: t('common.molarMass'), value: fmt(shown.molarMass, 2), unit: 'g/mol', raw: shown.molarMass }],
+  } : shown?.mode === 'volume' ? {
+    title: t('reagent.mode_volume'), value: fmt(shown.volumeMl, 3), raw: shown.volumeMl, unit: 'mL', uncertainty: measured?.uncText || undefined, note: t('reagent.volumeNote', { molarity: f.targetM, volume: f.targetV }),
+    warning: uncOpen && budget?.overCapacity ? t('unc.uncDeliverCapacity', { size: fmt(n(f.pipetteMl), 0), kind: t(f.deliver === 'burette' ? 'unc.uncDeliverBurette' : 'unc.uncDeliverPipette'), volume: fmt(budget.delivered.value, 1) }) : null,
+    rows: [{ label: t('reagent.stockMolarity'), value: fmt(shown.stockMolarity, 2), unit: 'mol/L', raw: shown.stockMolarity }, { label: t('reagent.volume'), value: fmt(shown.volumeMl, 3), unit: 'mL', raw: shown.volumeMl }],
+  } : shown?.mode === 'normality' ? {
+    title: t('reagent.mode_normality'), value: fmt(shown.normality, 4), raw: shown.normality, unit: 'N', note: t('reagent.normalityNote', { n: f.nEq }),
+    rows: [{ label: t('reagent.normality'), value: fmt(shown.normality, 4), unit: 'N', raw: shown.normality }, { label: t('reagent.equivalentWeight'), value: fmt(shown.equivalentWeight, 3), unit: 'g/eq', raw: shown.equivalentWeight }],
+  } : shown?.mode === 'molality' ? {
+    title: t('reagent.mode_molality'), value: fmtSci(shown.molality, 4), raw: shown.molality, unit: 'mol/kg', note: t('reagent.molalityNote'),
+    rows: [{ label: t('reagent.molality'), value: fmtSci(shown.molality, 4), unit: 'mol/kg', raw: shown.molality }, { label: t('reagent.moleFraction'), value: fmtSci(shown.moleFraction, 5), raw: shown.moleFraction }, { label: t('reagent.solventMoles'), value: fmtSci(n(f.solventKg) * 55.51, 3), unit: 'mol' }],
+  } : shown?.mode === 'ionic' ? {
+    title: t('reagent.mode_ionic'), value: fmtSci(shown.ionicStrength, 4), raw: shown.ionicStrength, unit: 'mol/L', note: t('reagent.ionicNote'),
+    warning: shown.activityOutOfRange ? `${t('reagent.ionicWarning')} · ${t('reagent.activityOutOfRange', { max: '0.5' })}` : t('reagent.ionicWarning'),
+    rows: [{ label: t('reagent.ionicStrength'), value: fmtSci(shown.ionicStrength, 4), unit: 'mol/L', raw: shown.ionicStrength }, { label: t('reagent.gammaMono'), value: fmt(shown.gammaMono, 4), raw: shown.gammaMono }, { label: t('reagent.gammaDi'), value: fmt(shown.gammaDi, 4), raw: shown.gammaDi }],
+  } : null;
 
   return (
-    <Card>
-      <div className="field">
-        <label htmlFor="reagent-mode">{t('reagent.mode')}</label>
-        <select id="reagent-mode" value={mode} onChange={(e) => setMode(e.target.value)}>
-          {MODES.map((m) => <option key={m} value={m}>{t(`reagent.mode_${m}`)}</option>)}
-        </select>
-      </div>
-
-      {(mode === 'stock' || mode === 'volume') && (
-        <>
-          <div className="stock-chips">
-            {STOCKS.map((s) => (
-              <button key={s.name} className="chip" onClick={() => applyStock(s)}>
-                {`${t(`reagent.${s.name}`)} ${s.display} ${s.percent}%`}
-              </button>
-            ))}
-          </div>
-          <TextField label={t('common.formula')} value={formula} onChange={setFormula}
-            hint={t('reagent.formulaHint')} />
-          <div className="row">
-            <NumField label={t('reagent.percent')} value={percent} onChange={setPercent} min="0" />
-            <NumField label={t('reagent.density')} value={density} onChange={setDensity} min="0" hint={t('reagent.densityHint')} />
-          </div>
-        </>
-      )}
-
-      {mode === 'normality' && (
-        // The formula has to be visible here: the equivalent weight is molar
-        // mass ÷ n, and a number in g/eq with no compound attached to it is
-        // unreadable — worse, it silently carries over whatever formula the
-        // previous mode left behind.
-        <TextField label={t('common.formula')} value={formula} onChange={setFormula}
-          hint={t('reagent.formulaHint')} />
-      )}
-
-      {mode === 'volume' && (
-        <div className="row">
-          <NumField label={t('reagent.targetMolarity')} value={targetM} onChange={setTargetM} min="0" />
-          <NumField label={t('reagent.targetVolume')} value={targetV} onChange={setTargetV} min="0" />
-        </div>
-      )}
-
-      {mode === 'normality' && (
-        <>
-          <NumField label={t('reagent.molarity')} value={molarity} onChange={setMolarity} min="0" />
-          <NumField label={t('reagent.equivalents')} value={nEq} onChange={setNEq} min="1" step="1"
-            hint={t('reagent.equivalentsHint')} />
-        </>
-      )}
-
-      {mode === 'molality' && (
-        <>
-          <NumField label={t('reagent.molesSolute')} value={moles} onChange={setMoles} min="0"
-            hint={t('reagent.molesSoluteHint')} />
-          <NumField label={t('reagent.solventMass')} value={solventKg} onChange={setSolventKg} min="0"
-            hint={t('reagent.solventMassHint')} />
-        </>
-      )}
-
-      {mode === 'ionic' && (
-        <>
-          <div className="ion-list">
-            {ions.map((ion, i) => (
-              // Ids are explicit: every row's concentration and charge field
-              // carries the same label, so the derived id would collide and
-              // leave all but the first row's label pointing at row 1.
-              <div className="ion-row" key={i}>
-                <NumField id={`ion-conc-${i}`} label={`${t('reagent.ionConc')} ${i + 1}`} value={ion.conc} min="0"
-                  onChange={(v) => setIons(ions.map((x, j) => (j === i ? { ...x, conc: v } : x)))} />
-                <NumField id={`ion-charge-${i}`} label={t('reagent.ionCharge')} value={ion.charge} step="1"
-                  onChange={(v) => setIons(ions.map((x, j) => (j === i ? { ...x, charge: v } : x)))} />
-                {ions.length > 1 && (
-                  <button className="icon-btn ion-del" onClick={() => setIons(ions.filter((_, j) => j !== i))}
-                    aria-label={t('reagent.removeIon')}>×</button>
-                )}
+    <div className="lc-workbench" data-has-output={Boolean(card || err) ? 'true' : 'false'}>
+      <WorkbenchForm
+        title={t('tabs.reagent')} headerAction={<ApparatusArt tab="reagent" size={36} />}
+        actions={
+          <>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
+            {f.mode === 'volume' && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}
+          </>
+        }
+      >
+        <div className="lc-form-grid">
+          <FieldControl kind="select" id="reagent-mode" label={t('reagent.mode')} value={f.mode} onChange={set('mode')} fullWidth options={MODES.map((m) => ({ value: m, label: t(`reagent.mode_${m}`) }))} />
+          {(f.mode === 'stock' || f.mode === 'volume') && (
+            <>
+              <div className="lc-chips lc-field--full">
+                {STOCKS.map((s) => (
+                  <button key={s.name} type="button" className="lc-chip" onClick={() => setF((p) => ({ ...p, formula: s.formula, percent: String(s.percent), density: String(s.density) }))}>{`${t(`reagent.${s.name}`)} ${s.display} ${s.percent}%`}</button>
+                ))}
               </div>
-            ))}
-          </div>
-          <button className="control" onClick={() => setIons([...ions, { conc: '0.1', charge: '1' }])}>
-            + {t('reagent.addIon')}
-          </button>
-        </>
-      )}
-
-      <button className="primary" onClick={run} style={{ marginTop: 'var(--s4)' }}>{t('common.calc')}</button>
-      {err && <Err>{err}</Err>}
-
-      {shown?.mode === 'stock' && (
-        /* Bounded: this is the molarity of a concentrated stock, so the
-           percentage input floors it around 1 M. fmt is correct here. */
-        <Result value={fmt(shown.molarity, 2)} unit="mol/L"
-          note={t('reagent.stockNote', { percent, density })}
-          worked={worked} workedLabel={t('common.worked')}
-          rows={[
-            [t('reagent.gramsPerL'), `${fmt(shown.gramsPerL, 1)} g/L`],
-            [t('common.molarMass'), `${fmt(shown.molarMass, 2)} g/mol`],
-          ]} />
-      )}
-
-      {shown?.mode === 'volume' && (
-        <>
-          <Result value={fmt(shown.volumeMl, 3)} unit="mL"
-            note={t('reagent.volumeNote', { molarity: targetM, volume: targetV })}
-            unc={uncOpen && budget ? {
-              ...fmtMeasured(budget.delivered.value, budget.delivered.unc, { unit: ' mL' }),
-              detail: `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%`,
-            } : null}
-            worked={worked} workedLabel={t('common.worked')}
-            rows={[
-              [t('reagent.stockMolarity'), `${fmt(shown.stockMolarity, 2)} mol/L`],
-              [t('reagent.volume'), `${fmt(shown.volumeMl, 3)} mL`],
-            ]} />
-          <UncertaintyPanel
-            open={uncOpen}
-            onToggle={() => setUncOpen((v) => !v)}
-            budget={budget}
-            balance={false}
-            state={{ flaskMl, setFlaskMl, flaskGrade, setFlaskGrade, tempC, setTempC,
-              pipetteMl, setPipetteMl }}
-            pipetteSizeLabel={t(deliver === 'burette' ? 'unc.uncBuretteSize' : 'unc.uncPipetteSize')}
-            fields={(
-              <label className="field">
-                <span className="field-label">{t('unc.uncDeliverInstrument')}</span>
-                <select value={deliver} onChange={(e) => setDeliver(e.target.value)}>
-                  <option value="pipette">{t('unc.uncDeliverPipette')}</option>
-                  <option value="burette">{t('unc.uncDeliverBurette')}</option>
-                </select>
-              </label>
-            )}
-          />
-
-          {/* Outside the panel: it is a statement about the procedure, not a
-              contribution to the budget, and the panel's list is a <dl> whose
-              only legal children are <dt>/<dd> pairs. */}
-          {uncOpen && budget?.overCapacity && (
-            <Warn>
-              {t('unc.uncDeliverCapacity', {
-                size: fmt(n(pipetteMl), 0),
-                kind: t(deliver === 'burette' ? 'unc.uncDeliverBurette' : 'unc.uncDeliverPipette'),
-                volume: fmt(budget.delivered.value, 1),
-              })}
-            </Warn>
+              <FieldControl kind="text" label={t('common.formula')} value={f.formula} onChange={set('formula')} hint={t('reagent.formulaHint')} fullWidth />
+              <FieldControl kind="number" label={t('reagent.percent')} value={f.percent} onChange={set('percent')} min="0" />
+              <FieldControl kind="number" label={t('reagent.density')} value={f.density} onChange={set('density')} min="0" hint={t('reagent.densityHint')} />
+            </>
           )}
-        </>
-      )}
-
-      {shown?.mode === 'normality' && (
-        <Result value={fmt(shown.normality, 4)} unit="N"
-          note={t('reagent.normalityNote', { n: nEq })}
-          worked={worked} workedLabel={t('common.worked')}
-          rows={[
-            [t('reagent.normality'), `${fmt(shown.normality, 4)} N`],
-            [t('reagent.equivalentWeight'), `${fmt(shown.equivalentWeight, 3)} g/eq`],
-          ]} />
-      )}
-
-      {shown?.mode === 'molality' && (
-        <Result value={fmtSci(shown.molality, 4)} unit="mol/kg"
-          note={t('reagent.molalityNote')}
-          worked={worked} workedLabel={t('common.worked')}
-          rows={[
-            [t('reagent.molality'), `${fmtSci(shown.molality, 4)} mol/kg`],
-            [t('reagent.moleFraction'), fmtSci(shown.moleFraction, 5)],
-            [t('reagent.solventMoles'), `${fmtSci(n(solventKg) * 55.51, 3)} mol`],
-          ]} />
-      )}
-
-      {shown?.mode === 'ionic' && (
-        <Result value={fmtSci(shown.ionicStrength, 4)} unit="mol/L"
-          note={t('reagent.ionicNote')}
-          worked={worked} workedLabel={t('common.worked')}
-          rows={[
-            [t('reagent.ionicStrength'), `${fmtSci(shown.ionicStrength, 4)} mol/L`],
-            [t('reagent.gammaMono'), fmt(shown.gammaMono, 4)],
-            [t('reagent.gammaDi'), fmt(shown.gammaDi, 4)],
-          ]} />
-      )}
-
-      {mode === 'ionic' && <Warn>{t('reagent.ionicWarning')}</Warn>}
-      {/* Only when the numbers above are actually shown, and only when the
-          fit has left its range — a warning on every ionic calculation would
-          be read once and then ignored. */}
-      {mode === 'ionic' && shown?.activityOutOfRange && (
-        <Warn>{t('reagent.activityOutOfRange', { max: '0.5' })}</Warn>
-      )}
-    </Card>
+          {f.mode === 'volume' && (
+            <>
+              <FieldControl kind="number" label={t('reagent.targetMolarity')} value={f.targetM} onChange={set('targetM')} min="0" />
+              <FieldControl kind="number" label={t('reagent.targetVolume')} value={f.targetV} onChange={set('targetV')} min="0" />
+            </>
+          )}
+          {f.mode === 'normality' && (
+            <>
+              <FieldControl kind="text" label={t('common.formula')} value={f.formula} onChange={set('formula')} hint={t('reagent.formulaHint')} fullWidth />
+              <FieldControl kind="number" label={t('reagent.molarity')} value={f.molarity} onChange={set('molarity')} min="0" />
+              <FieldControl kind="number" label={t('reagent.equivalents')} value={f.nEq} onChange={set('nEq')} min="1" step="1" hint={t('reagent.equivalentsHint')} />
+            </>
+          )}
+          {f.mode === 'molality' && (
+            <>
+              <FieldControl kind="number" label={t('reagent.molesSolute')} value={f.moles} onChange={set('moles')} min="0" hint={t('reagent.molesSoluteHint')} />
+              <FieldControl kind="number" label={t('reagent.solventMass')} value={f.solventKg} onChange={set('solventKg')} min="0" hint={t('reagent.solventMassHint')} />
+            </>
+          )}
+          {f.mode === 'ionic' && (
+            <FieldControl
+              kind="table" label={t('reagent.mode_ionic')} value={f.ions} onChange={set('ions')} fullWidth
+              columns={[{ key: 'conc', label: t('reagent.ionConc'), placeholder: '0.1' }, { key: 'charge', label: t('reagent.ionCharge'), placeholder: '1' }]}
+            />
+          )}
+        </div>
+      </WorkbenchForm>
+      <WorkbenchOutput>
+        {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
+        {card ? (
+          <ResultCard {...card} onSave={run} locale={locale}>
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+            {f.mode === 'volume' && uncOpen && (
+              <UncertaintyBudget
+                className="unc-panel" defaultOpen locale={locale} combinedRelative={budget?.relative ?? NaN}
+                sources={budget ? [
+                  { id: 'deliver', label: `${t(f.deliver === 'burette' ? 'unc.uncDeliverBurette' : 'unc.uncDeliverPipette')} · ${fmt(n(f.pipetteMl), 0)} mL`, value: budget.delivered.value, standardUnc: budget.pipette.unc, unit: 'mL' },
+                  { id: 'flask', label: t('unc.uncFlask'), value: n(f.targetV), standardUnc: budget.flask.unc, unit: 'mL' },
+                ] : []}
+                controls={
+                  <div className="lc-form-grid">
+                    <FieldControl kind="select" label={t('unc.uncDeliverInstrument')} value={f.deliver} onChange={set('deliver')} options={[{ value: 'pipette', label: t('unc.uncDeliverPipette') }, { value: 'burette', label: t('unc.uncDeliverBurette') }]} />
+                    <FieldControl kind="number" label={t(f.deliver === 'burette' ? 'unc.uncBuretteSize' : 'unc.uncPipetteSize')} value={f.pipetteMl} onChange={set('pipetteMl')} min="0.1" />
+                    <FieldControl kind="number" label={t('unc.uncFlaskSize')} value={f.flaskMl} onChange={set('flaskMl')} min="1" />
+                    <FieldControl kind="select" label={t('unc.uncGrade')} value={f.flaskGrade} onChange={set('flaskGrade')} options={[{ value: 'A', label: t('unc.uncGradeA') }, { value: 'B', label: t('unc.uncGradeB') }]} />
+                    <FieldControl kind="number" label={t('unc.uncTemp')} value={f.tempC} onChange={set('tempC')} fullWidth />
+                  </div>
+                }
+              />
+            )}
+          </ResultCard>
+        ) : !err && <div className="lc-empty"><ApparatusArt tab="reagent" size={56} /></div>}
+      </WorkbenchOutput>
+    </div>
   );
 }

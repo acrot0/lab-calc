@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/github/v/release/acrot0/lab-calc?style=flat-square&color=0f766e" alt="Release" />
     <img src="https://img.shields.io/github/actions/workflow/status/acrot0/lab-calc/ci.yml?style=flat-square" alt="CI" />
-    <img src="https://img.shields.io/badge/tests-2956%20passing-0f766e?style=flat-square" alt="Tests" />
+    <img src="https://img.shields.io/badge/tests-vitest%20%2B%20fast--check-0f766e?style=flat-square" alt="Tests" />
     <img src="https://img.shields.io/github/license/acrot0/lab-calc?style=flat-square" alt="MIT" />
     <img src="https://img.shields.io/badge/offline--first-PWA%20%7C%20Tauri%20%7C%20Android-334155?style=flat-square" alt="Platforms" />
   </p>
@@ -106,8 +106,7 @@
 |---|---|---|---|
 | **网页 / PWA** | 0（浏览器缓存） | 打开 <https://acrot0.github.io/lab-calc/>，在浏览器菜单选择「安装应用」 | 最轻量，手机、平板、电脑均可离线运行 |
 | **Android APK** | 3.6 MiB | 从 [Releases](https://github.com/acrot0/lab-calc/releases/latest) 下载 `lab-calc-<版本>.apk` | 离线分发或无 PWA 安装菜单的 Android 设备 |
-| **Windows 安装包（Tauri）** | 3.4 MiB | 下载 `Lab.Calc_<版本>_x64-setup.exe` | **推荐**，复用系统 WebView2，极小体积与低内存 |
-| **Windows 免安装（Electron）** | 122 MiB | 下载 `labcalc-v<版本>-win-x64.zip` 解压运行 | 缺失或禁用 WebView2 的老旧系统环境 |
+| **Windows 安装包（Tauri）** | ~3.4 MiB | 下载 `Lab.Calc_<版本>_x64-setup.exe` | **推荐**，复用系统 WebView2，极小体积与低内存 |
 
 **Android 正式签名指纹**（`CN=acrot0`，RSA 4096，有效期至 2056 年，可用 `apksigner verify --print-certs` 核验）：
 
@@ -122,14 +121,14 @@ SHA-1    B8:2E:6B:A6:7F:FB:8D:34:31:37:FE:50:C3:AD:26:F3:69:C0:DB:D1
 npm install
 npm run dev      # 启动开发服务器
 npm run build    # 构建纯静态产物到 dist/
-npm test         # 运行 2956 个测试（146 个测试文件）
-npm run verify   # 导入完整性 + 死导出 + 图标测量 + 许可 + 设计审计 + 文档数字核对 + 冒烟检查
+npm test         # 运行 Vitest 单元测试与 fast-check 性质测试
+npm run verify   # TypeScript 严检 + 单遍 AST 架构/许可/设计门禁 + 发版预检
 ```
 
 | 指标 | 状态 |
 |---|---|
-| **代码与测试** | 测试 2956 通过 / 146 文件 · 纯函数计算层（`src/calc/`）零 DOM/i18n 副作用 |
-| **多端与导出** | Web (PWA) · Windows (Tauri / Electron) · Android · Excel / CSV / Markdown / PDF / JSON / 期刊 SVG |
+| **代码与测试** | 纯 TypeScript 严格核心（`src/core/`）零 DOM/i18n/存储副作用 · Vitest + `fast-check` 性质测试 |
+| **多端与导出** | Web (PWA) · Windows (Tauri v2) · Android (ESM) · 流式 Excel / 防注入 CSV / Markdown / PDF / ECDSA 审计 JSON / 期刊 SVG |
 | **字体与图标** | [Geist](https://vercel.com/font) & [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL-1.1) · [Phosphor Icons](https://phosphoricons.com) (MIT) |
 
 ## 路线图与许可

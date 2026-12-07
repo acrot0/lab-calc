@@ -19,8 +19,9 @@
  */
 import { recordSummary } from './summaries.mjs';
 import { noteTags } from './history.mjs';
-import { molarMass, stockFromSolid } from '../calc/solution.mjs';
-import { convert, sharedDimension } from '../calc/units.mjs';
+import { molarMass } from '../core/formula';
+import { stockFromSolid } from '../core/aqueous';
+import { convert, sharedDimension } from '../core/units';
 import { fmt, fmtSci } from './format.mjs';
 
 /**

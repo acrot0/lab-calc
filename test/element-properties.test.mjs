@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { ELEMENT_PROPERTIES, propertiesOf } from '../src/calc/element-properties.mjs';
-import { ELEMENTS, elementBySymbol } from '../src/calc/elements.mjs';
+import { ELEMENT_PROPERTIES, propertiesOf } from '../src/core/elements';
+import { ELEMENTS, elementBySymbol } from '../src/core/elements';
 
 /**
  * These values come from PubChem, so the tests cannot re-derive them — the

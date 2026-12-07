@@ -140,7 +140,7 @@ describe('scaling a real record end to end', () => {
    * answer, which is the only place the mistake would show.
    */
   it('should double the mass and keep the concentration when doubling a batch', async () => {
-    const { stockFromSolid } = await import('../src/calc/solution.mjs');
+    const { stockFromSolid } = await import('../src/core/formula');
     const original = { formula: 'NaCl', molarity: 0.5, volumeMl: 500 };
     const before = stockFromSolid(original);
     const after = stockFromSolid(scaleInputs(original, 2));
@@ -153,7 +153,7 @@ describe('scaling a real record end to end', () => {
   });
 
   it('should halve the stock volume and keep the fold when halving a dilution', async () => {
-    const { dilution } = await import('../src/calc/solution.mjs');
+    const { dilution } = await import('../src/core/formula');
     const original = { stockConc: 1, targetConc: 0.1, targetVolumeMl: 500 };
     const before = dilution(original);
     const after = dilution(scaleInputs(original, 0.5));
@@ -166,7 +166,7 @@ describe('scaling a real record end to end', () => {
   });
 
   it('should keep a tenfold batch exactly tenfold', async () => {
-    const { stockFromSolid } = await import('../src/calc/solution.mjs');
+    const { stockFromSolid } = await import('../src/core/formula');
     const original = { formula: 'NaCl', molarity: 0.5, volumeMl: 500 };
     const after = stockFromSolid(scaleInputs(original, 10));
     expect(after.finalVolumeMl).toBe(5000);

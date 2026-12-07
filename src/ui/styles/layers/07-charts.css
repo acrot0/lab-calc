@@ -1,0 +1,138 @@
+/* ==========================================================================
+   Layer 07 — Scientific Charts (<SciPlot> & <PlotToolbar>)
+   --------------------------------------------------------------------------
+   100% tokenized — zero hardcoded #f8fafc or raw hex backgrounds.
+   Supports SVG-first (<= 800 pts) and high-DPI Canvas (> 800 pts) with
+   identical publication SVG export framing.
+   ========================================================================== */
+
+@layer charts {
+  .lc-plot-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-lg);
+    padding: var(--s4);
+  }
+
+  .lc-plot-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+    padding: var(--s2) var(--s3);
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-sm);
+  }
+
+  .lc-plot-toolbar-title {
+    font-size: var(--t-sm);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .lc-plot-toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1);
+  }
+
+  .lc-plot-stage {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+  }
+
+  .lc-plot-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+    touch-action: pan-y;
+  }
+
+  .lc-plot-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .lc-plot-axis-line {
+    stroke: var(--rule-strong);
+    stroke-width: 1.2;
+  }
+
+  .lc-plot-grid-line {
+    stroke: var(--grid-line);
+    stroke-width: 1;
+  }
+
+  .lc-plot-tick-label {
+    fill: var(--ink-muted);
+    font-family: var(--font-code);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lc-plot-axis-label {
+    fill: var(--ink-soft);
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .lc-plot-crosshair {
+    stroke: var(--accent);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+    pointer-events: none;
+  }
+
+  .lc-plot-readout {
+    position: absolute;
+    top: var(--s2);
+    right: var(--s2);
+    z-index: 5;
+    padding: var(--s1) var(--s2);
+    background: var(--surface-2);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-xs);
+    font-family: var(--font-code);
+    font-size: var(--t-xs);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  .lc-plot-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2) var(--s4);
+    padding-top: var(--s1);
+    font-size: var(--t-xs);
+    color: var(--ink-soft);
+  }
+
+  .lc-plot-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .lc-plot-legend-swatch {
+    width: 14px;
+    height: 3px;
+    border-radius: var(--r-full);
+    flex-shrink: 0;
+  }
+}

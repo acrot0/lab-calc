@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  evaluate, looksLikeExpression, tryEvaluate,
-} from '../src/calc/expression.mjs';
-import { UNITS } from '../src/calc/units.mjs';
+import { evaluate, looksLikeExpression, tryEvaluate } from '../src/core/expression';
+import { UNITS } from '../src/core/units';
 
 /** Evaluate and describe the result, or name the error code. */
 function ev(src) {

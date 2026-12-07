@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useRef } from 'react';
-import { DIMENSIONS, convert, sharedDimension } from '../../calc/units.mjs';
-import { evaluate } from '../../calc/expression.mjs';
+import { DIMENSIONS, convert, sharedDimension } from '../../core/units';
+import { evaluate } from '../../core/expression';
 import { Result, Err } from '../components/Fields.jsx';
 import { ArtBalance } from '../components/Illustrations.jsx';
 import { fmt } from '../format.mjs';

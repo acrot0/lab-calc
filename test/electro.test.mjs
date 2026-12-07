@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  FARADAY, R_GAS, nernst, nernstLine, cellFromHalfCells, STANDARD_POTENTIALS,
-} from '../src/calc/electro.mjs';
+import { FARADAY, R_GAS, nernst, nernstLine, cellFromHalfCells, STANDARD_POTENTIALS } from '../src/core/physical-electro';
 
 describe('constants', () => {
   it('should use the CODATA Faraday constant', () => {

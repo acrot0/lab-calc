@@ -10,7 +10,7 @@
   <p>
     <img src="https://img.shields.io/github/v/release/acrot0/lab-calc?style=flat-square&color=0f766e" alt="Release" />
     <img src="https://img.shields.io/github/actions/workflow/status/acrot0/lab-calc/ci.yml?style=flat-square" alt="CI" />
-    <img src="https://img.shields.io/badge/tests-2956%20passing-0f766e?style=flat-square" alt="Tests" />
+    <img src="https://img.shields.io/badge/tests-vitest%20%2B%20fast--check-0f766e?style=flat-square" alt="Tests" />
     <img src="https://img.shields.io/github/license/acrot0/lab-calc?style=flat-square" alt="MIT" />
     <img src="https://img.shields.io/badge/offline--first-PWA%20%7C%20Tauri%20%7C%20Android-334155?style=flat-square" alt="Platforms" />
   </p>
@@ -106,8 +106,7 @@ One codebase builds four offline targets with zero data upload (sizes measured i
 |---|---|---|---|
 | **Web / PWA** | 0 (cached) | Open <https://acrot0.github.io/lab-calc/> → "Install app" | Instant offline use on phone, tablet, or desktop |
 | **Android APK** | 3.6 MiB | Download `lab-calc-<version>.apk` from [Releases](https://github.com/acrot0/lab-calc/releases/latest) | Direct sideloading or sharing offline |
-| **Windows Installer (Tauri)** | 3.4 MiB | Download `Lab.Calc_<version>_x64-setup.exe` | **Recommended**: native speed via system WebView2 |
-| **Windows Portable (Electron)** | 122 MiB | Download & extract `labcalc-v<version>-win-x64.zip` | Systems where WebView2 is absent or restricted |
+| **Windows Installer (Tauri)** | ~3.4 MiB | Download `Lab.Calc_<version>_x64-setup.exe` | **Recommended**: native speed via system WebView2 |
 
 **Android Signing Fingerprints** (`CN=acrot0`, RSA 4096, valid to 2056 — verify with `apksigner verify --print-certs`):
 
@@ -122,14 +121,14 @@ SHA-1    B8:2E:6B:A6:7F:FB:8D:34:31:37:FE:50:C3:AD:26:F3:69:C0:DB:D1
 npm install
 npm run dev      # start local dev server
 npm run build    # build static bundle to dist/
-npm test         # 2956 tests across 146 test files
-npm run verify   # import graph + dead exports + icons + licences + authorship + design audit + doc numbers + smoke
+npm test         # run Vitest unit + fast-check property tests
+npm run verify   # strict TypeScript + single-pass AST arch/licence/design guard + release preflight
 ```
 
 | Metric | Status |
 |---|---|
-| **Suite & Architecture** | 2956 tests passing / 146 test files · pure `src/calc/` layer with zero DOM/i18n side effects |
-| **Platforms & Exports** | Web (PWA) · Windows (Tauri / Electron) · Android · Excel / CSV / Markdown / PDF / JSON / Journal SVG |
+| **Suite & Architecture** | Pure strict-TS `src/core/` with zero DOM/i18n/storage side effects · Vitest + `fast-check` property invariants |
+| **Platforms & Exports** | Web (PWA) · Windows (Tauri v2) · Android (ESM) · Streaming Excel / Hardened CSV / Markdown / PDF / ECDSA Audit JSON / Journal SVG |
 | **Typography & Icons** | [Geist](https://vercel.com/font) & [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL-1.1) · [Phosphor Icons](https://phosphoricons.com) (MIT) |
 
 ## Roadmap & Licence

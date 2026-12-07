@@ -79,7 +79,7 @@ export function maskedValue(text, progress) {
  * `deps` restarts the reveal; it should be the value being shown, so a second
  * calculation replays rather than snapping.
  */
-export function useNumberReveal(text, deps = [], {
+function useNumberReveal(text, deps = [], {
   duration = REVEAL_MS,
   enabled = true,
 } = {}) {

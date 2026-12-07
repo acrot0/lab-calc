@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  titrationCurve, findEquivalencePoint, weakAcidCurveParams, speciationCurve,
-} from '../src/calc/curve.mjs';
+import { titrationCurve, findEquivalencePoint, weakAcidCurveParams, speciationCurve } from '../src/core/equilibrium';
 
 /**
  * The titration curve is generated from the exact equilibrium treatment rather

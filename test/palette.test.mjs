@@ -4,7 +4,7 @@ import {
   sequentialColor, mixHex, hexToRgb, rgbToHex, relativeLuminance,
   contrastRatio, simulateCvd, CVD_KINDS, withAlpha,
 } from '../src/ui/palette.mjs';
-import { ELEMENT_CATEGORIES } from '../src/calc/elements.mjs';
+import { ELEMENT_CATEGORIES } from '../src/core/elements';
 
 /**
  * These tests are the reason the palette module exists. "Colourblind-safe" and

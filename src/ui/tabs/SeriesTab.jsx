@@ -1,386 +1,194 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { dilutionSeries, plateDilutionMap, plateMapToCsv } from '../../calc/buffer.mjs';
-import { NumField, Err, Worked } from '../components/Fields.jsx';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { dilutionSeries, plateDilutionMap, plateMapToCsv } from '../../core/aqueous';
+import { planPipetteTransfer, loadActivePipettes } from '../../core/bench';
+import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
+import { ApparatusArt } from '../components/Illustrations.jsx';
 import DilutionDiagram from '../components/diagrams/DilutionDiagram.jsx';
 import PlateMap from '../components/PlateMap.jsx';
+import ProcedureFlow from '../components/ProcedureFlow.jsx';
+import { Icons } from '../icons.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import { saveFile } from '../save-file.mjs';
-import Card from '../components/Card.jsx';
-import ProcedureFlow from '../components/ProcedureFlow.jsx';
-import TabEmpty from '../components/TabEmpty.jsx';
-import { ArtTubes } from '../components/Illustrations.jsx';
-import { Icons } from '../icons.jsx';
-import { planPipetteTransfer, loadActivePipettes } from '../../calc/pipette.mjs';
-import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 
-export default function SeriesTab({ onRecord, restored, theme = 'dark' }) {
-  const { t } = useI18n();
-  const [stock, setStock] = useState(restored?.stockConc != null ? String(restored.stockConc) : '1000');
-  const [factor, setFactor] = useState(restored?.factor != null ? String(restored.factor) : '10');
-  const [steps, setSteps] = useState(restored?.steps != null ? String(restored.steps) : '5');
-  const [vol, setVol] = useState(restored?.stepVolumeMl != null ? String(restored.stepVolumeMl) : '100');
+const makeInitial = (r) => ({
+  stock: r?.stockConc != null ? String(r.stockConc) : '1000',
+  factor: r?.factor != null ? String(r.factor) : '10',
+  steps: r?.steps != null ? String(r.steps) : '5',
+  vol: r?.stepVolumeMl != null ? String(r.stepVolumeMl) : '100',
+  replicates: '3', blankWells: '1', wellVolUl: '100', overagePct: '10', direction: 'across',
+});
+
+export default function SeriesTab({ onRecord, onSave, restored, resetSignal, theme = 'dark' }) {
+  const { t, locale } = useI18n();
+  const saveRecord = onRecord ?? onSave ?? (() => {});
+  const [f, setF] = useState(() => makeInitial(restored));
   const [submittedErr, setSubmittedErr] = useState(null);
-  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
-  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
-  const didMountRef = useRef(false);
-  const lastSavedStampRef = useRef('');
   const [showDiagram, setShowDiagram] = useState(false);
   const [showPlate, setShowPlate] = useState(false);
-  const [replicates, setReplicates] = useState('3');
-  const [blankWells, setBlankWells] = useState('1');
-  const [wellVolUl, setWellVolUl] = useState('100');
-  const [overagePct, setOveragePct] = useState('10');
-  const [direction, setDirection] = useState('across');
+  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
+  const mountedRef = useRef(false);
+  const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
 
-  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(() => {
-    if (!String(stock).trim() || !String(factor).trim() || !String(steps).trim() || !String(vol).trim()) return null;
-    const inputs = { stockConc: n(stock), factor: n(factor), steps: n(steps), stepVolumeMl: n(vol) };
-    return { inputs, outputs: dilutionSeries(inputs) };
-  }, [stock, factor, steps, vol]);
-
-  const out = liveResult?.outputs ?? null;
-  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
-
-  const plateState = useMemo(() => {
-    if (!showPlate || !out) return { plate: null, error: null };
-    try {
-      const plate = plateDilutionMap({
-        stockConc: n(stock),
-        factor: n(factor),
-        steps: n(steps),
-        wellVolumeUl: n(wellVolUl),
-        replicates: n(replicates),
-        blankWells: n(blankWells),
-        direction,
-        overagePct: n(overagePct),
-        activePipettes,
-      });
-      return { plate, error: null };
-    } catch (e) {
-      return { plate: null, error: errorMessage(e, t) };
-    }
-  }, [
-    showPlate,
-    out,
-    stock,
-    factor,
-    steps,
-    wellVolUl,
-    replicates,
-    blankWells,
-    direction,
-    overagePct,
-    activePipettes,
-    t,
-  ]);
-
-  function handleExportPlateCsv() {
-    if (!plateState.plate) return;
-    const blob = new Blob([plateMapToCsv(plateState.plate)], { type: 'text/csv;charset=utf-8' });
-    saveFile(blob, 'plate-map-96.csv', 'text/csv;charset=utf-8');
-  }
-
-  /*
-   * The series, shown as the recurrence it is.
-   *
-   * A table of tubes answers "what do I pipette", but not "why is tube 5 that
-   * number" — the answer is that each tube divides the previous one by the
-   * factor, and the last tube is the stock divided by factor^steps. Both are
-   * written out here so the pattern is visible rather than inferred.
-   */
-  const worked = useMemo(() => {
-    if (!out || out.length === 0) return null;
-    const f = n(factor);
-    const first = out[0];
-    const last = out[out.length - 1];
-    return [
-      { term: t('common.worked_SeriesFold'), value: '' },
-      {
-        term: t('series.colTube') + ' 1',
-        value: t('common.worked_SeriesStep', {
-          stock: fmtSci(n(stock), 4),
-          factor: fmtSci(f, 4),
-          c1: fmtSci(first.conc, 4),
-          take: fmt(first.stockVolumeMl, 3),
-          diluent: fmt(first.diluentVolumeMl, 3),
-        }),
-      },
-      {
-        term: t('series.colTube') + ' ' + last.step,
-        value: t('common.worked_SeriesLast', {
-          step: last.step,
-          stock: fmtSci(n(stock), 4),
-          factor: fmtSci(f, 4),
-          conc: fmtSci(last.conc, 4),
-        }),
-      },
-      {
-        term: 'Σ',
-        value: t('common.worked_SeriesTotal', {
-          factor: fmtSci(f, 4),
-          step: last.step,
-          fold: fmtSci(Math.pow(f, last.step), 4),
-        }),
-      },
-    ];
-  }, [out, stock, factor, t]);
+  useEffect(() => {
+    if (!mountedRef.current) { mountedRef.current = true; return; }
+    setF(makeInitial(null));
+    setSubmittedErr(null);
+  }, [resetSignal]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const syncAutoSave = () => setAutoSave(loadAutoSave());
-    const onStorage = (e) => {
-      if (!e.key || e.key === AUTO_SAVE_KEY) syncAutoSave();
-      if (!e.key || e.key === 'lab-calc:pipettes') setActivePipettes(loadActivePipettes());
-    };
-    const syncPipettes = (e) => {
-      setActivePipettes(Array.isArray(e?.detail) ? e.detail : loadActivePipettes());
-    };
-    window.addEventListener('lab-calc:autosave-change', syncAutoSave);
+    const syncPipettes = (e) => setActivePipettes(Array.isArray(e?.detail) ? e.detail : loadActivePipettes());
+    const onStorage = (e) => { if (!e.key || e.key === 'lab-calc:pipettes') setActivePipettes(loadActivePipettes()); };
     window.addEventListener('lab-calc:pipettes-change', syncPipettes);
     window.addEventListener('storage', onStorage);
     return () => {
-      window.removeEventListener('lab-calc:autosave-change', syncAutoSave);
       window.removeEventListener('lab-calc:pipettes-change', syncPipettes);
       window.removeEventListener('storage', onStorage);
     };
   }, []);
 
-  useEffect(() => { setSubmittedErr(null); }, [stock, factor, steps, vol]);
+  const live = useMemo(() => {
+    if (!String(f.stock).trim() || !String(f.factor).trim() || !String(f.steps).trim() || !String(f.vol).trim()) return { res: null, err: null };
+    try {
+      const inputs = { stockConc: n(f.stock), factor: n(f.factor), steps: n(f.steps), stepVolumeMl: n(f.vol) };
+      return { res: { inputs, outputs: dilutionSeries(inputs) }, err: null };
+    } catch (e) { return { res: null, err: errorMessage(e, t) }; }
+  }, [f.stock, f.factor, f.steps, f.vol, t]);
 
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    if (!autoSave || !liveResult?.outputs) return;
-    const stamp = JSON.stringify(liveResult.inputs);
-    if (stamp === lastSavedStampRef.current) return;
-    lastSavedStampRef.current = stamp;
-    onRecord({
-      kind: 'dilutionSeries',
-      inputs: liveResult.inputs,
-      outputs: { series: liveResult.outputs },
-      summary: recordSummary({ kind: 'dilutionSeries', inputs: liveResult.inputs, outputs: { series: liveResult.outputs } }, t),
-    });
-  }, [autoSave, liveResult, onRecord, t]);
+  const out = live.res?.outputs ?? null;
+  const err = submittedErr ?? live.err;
+
+  const plateState = useMemo(() => {
+    if (!showPlate || !out) return { plate: null, error: null };
+    try {
+      return {
+        plate: plateDilutionMap({
+          stockConc: n(f.stock), factor: n(f.factor), steps: n(f.steps), wellVolumeUl: n(f.wellVolUl),
+          replicates: n(f.replicates), blankWells: n(f.blankWells), direction: f.direction,
+          overagePct: n(f.overagePct), activePipettes,
+        }),
+        error: null,
+      };
+    } catch (e) { return { plate: null, error: errorMessage(e, t) }; }
+  }, [showPlate, out, f, activePipettes, t]);
+
+  const worked = useMemo(() => {
+    if (!out?.length) return [];
+    const fac = n(f.factor), first = out[0], last = out[out.length - 1];
+    return [
+      { term: t('common.worked_SeriesFold'), value: '' },
+      { term: `${t('series.colTube')} 1`, value: t('common.worked_SeriesStep', { stock: fmtSci(n(f.stock), 4), factor: fmtSci(fac, 4), c1: fmtSci(first.conc, 4), take: fmt(first.stockVolumeMl, 3), diluent: fmt(first.diluentVolumeMl, 3) }) },
+      { term: `${t('series.colTube')} ${last.step}`, value: t('common.worked_SeriesLast', { step: last.step, stock: fmtSci(n(f.stock), 4), factor: fmtSci(fac, 4), conc: fmtSci(last.conc, 4) }) },
+      { term: 'Σ', value: t('common.worked_SeriesTotal', { factor: fmtSci(fac, 4), step: last.step, fold: fmtSci(Math.pow(fac, last.step), 4) }) },
+    ];
+  }, [out, f.stock, f.factor, t]);
 
   function run() {
     try {
-      const inputs = { stockConc: n(stock), factor: n(factor), steps: n(steps), stepVolumeMl: n(vol) };
+      const inputs = { stockConc: n(f.stock), factor: n(f.factor), steps: n(f.steps), stepVolumeMl: n(f.vol) };
       const r = dilutionSeries(inputs);
-      triggerNow();
       setSubmittedErr(null);
-      lastSavedStampRef.current = JSON.stringify(inputs);
-      onRecord({
-        kind: 'dilutionSeries', inputs, outputs: { series: r },
-        summary: recordSummary({ kind: 'dilutionSeries', inputs, outputs: { series: r } }, t),
-      });
-    } catch (e) {
-      setSubmittedErr(errorMessage(e, t));
-    }
+      saveRecord({ kind: 'dilutionSeries', inputs, outputs: { series: r }, summary: recordSummary({ kind: 'dilutionSeries', inputs, outputs: { series: r } }, t) });
+    } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
+  function exportPlateCsv() {
+    if (!plateState.plate) return;
+    saveFile(new Blob([plateMapToCsv(plateState.plate)], { type: 'text/csv;charset=utf-8' }), 'plate-map-96.csv', 'text/csv;charset=utf-8');
+  }
+
+  const lastStep = out?.length ? out[out.length - 1] : null;
+  const noteParts = t('series.note').split(/<\/?em>/);
+
   return (
-    <Card>
-      <div className="row">
-        <NumField label={t('series.stockConc')} value={stock} onChange={setStock} min="0" />
-        <NumField label={t('series.factor')} value={factor} onChange={setFactor} min="1" hint={t('series.factorHint')} />
-      </div>
-      <div className="row">
-        <NumField label={t('series.steps')} value={steps} onChange={setSteps} min="1" step="1" />
-        <NumField label={t('series.stepVolume')} value={vol} onChange={setVol} min="0" />
-      </div>
-      <div className="row row-actions">
-        <button className="primary" onClick={run}>{t('common.calc')}</button>
-        <button className="link-btn" onClick={() => setShowDiagram((v) => !v)}>
-          {showDiagram ? t('diagram.hide') : t('diagram.show')}
-        </button>
-        <button
-          type="button"
-          className="link-btn"
-          aria-expanded={showPlate}
-          onClick={() => setShowPlate((v) => !v)}
-        >
-          {showPlate ? t('series.hidePlate') : t('series.showPlate')}
-        </button>
-        {/* The bench steps, drawn. Separate from the recurrence diagram above:
-            that one says why each tube is a tenth of the last, this one says
-            what to pipette, in what order. */}
-        <ProcedureFlow
-          kind="dilutionSeries"
-          inputs={{ stockConc: n(stock), factor: n(factor), steps: n(steps), stepVolumeMl: n(vol) }}
-          outputs={out ? { series: out } : null}
-          theme={theme}
-        />
-      </div>
-      {/* Driven by the fields above rather than by the result, so the shape can
-          be explored before committing to a calculation. */}
-      {showDiagram && (
-        <DilutionDiagram factor={n(factor)} steps={n(steps)} theme={theme} />
-      )}
-      {err && <Err>{err}</Err>}
-      {/* 440px — the largest gap of any tab. The row of tubes is what makes a
-          serial dilution different from the dilution tab next door: the number
-          of steps is the point, and the colour steps down while the level does
-          not. */}
-      {!out && <TabEmpty art={<ArtTubes />} hint={t('empty.series')} />}
-      {out && (
-        <div className="result">
-          {/* The note carries inline markup, so it is rendered as HTML rather
-              than as a translated string with an <em> baked into it. */}
-          <div className="result-note">
-            {t('series.note').split(/<\/?em>/).map((part, i) => (i === 1 ? <em key={i}>{part}</em> : part))}
-          </div>
-          <table className="series-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('series.colTube')}</th>
-                <th scope="col">{t('series.colConc')}</th>
-                <th scope="col">{t('series.colSource')}</th>
-                <th scope="col">{t('series.colTake')}</th>
-                <th scope="col">{t('series.colDiluent')}</th>
-                <th scope="col">{t('series.colPipette')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {out.map((s) => {
-                const pip = planPipetteTransfer(s.stockVolumeMl * 1000, activePipettes);
-                const decimals = pip && pip.stepUl < 0.1 ? 2 : 1;
-                return (
-                  <tr key={s.step}>
-                    <th scope="row">{s.step}</th>
-                    {/* A 1:100 series reaches 1e-16 by tube 8, and fmt would
-                        render that as 0 — a row claiming no solute at all. */}
-                    <td>{fmtSci(s.conc, 4)}</td>
-                    <td>{s.step === 1 ? t('series.stock') : t('series.fromTube', { n: s.step - 1 })}</td>
-                    <td>{fmt(s.stockVolumeMl, 2)} mL</td>
-                    <td>{fmt(s.diluentVolumeMl, 2)} mL</td>
-                    <td>
-                      {pip ? (
-                        <span
-                          className={`pipette-badge is-${pip.status}`}
-                          title={t(`pipette.status_${pip.status}`)}
-                        >
-                          {(pip.status === 'below_min' || pip.status === 'low_range') && (
-                            <Icons.warning aria-hidden="true" />
-                          )}
-                          {pip.status === 'multi_dispense'
-                            ? `${pip.pipette.label} ×${pip.splits} · ${pip.perSplitUl.toFixed(decimals)} µL`
-                            : `${pip.pipette.label} · ${pip.dialedUl.toFixed(decimals)} µL`}
-                        </span>
-                      ) : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {showPlate && (
-            <section
-              aria-label={t('series.plateTitle')}
-              style={{
-                marginTop: 'var(--s5)',
-                paddingTop: 'var(--s4)',
-                borderTop: '1px solid var(--border)',
-              }}
-            >
-              <h3
-                style={{
-                  margin: '0 0 var(--s3)',
-                  fontSize: 'var(--t-sm)',
-                  fontWeight: 600,
-                  color: 'var(--text)',
-                }}
-              >
-                {t('series.plateTitle')}
-              </h3>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))',
-                  gap: '0 var(--s3)',
-                }}
-              >
-                <NumField
-                  id="series-plate-replicates"
-                  label={t('series.plateReplicates')}
-                  value={replicates}
-                  onChange={setReplicates}
-                  min="1"
-                  step="1"
-                />
-                <NumField
-                  id="series-plate-blanks"
-                  label={t('series.plateBlankWells')}
-                  value={blankWells}
-                  onChange={setBlankWells}
-                  min="0"
-                  step="1"
-                />
-                <NumField
-                  id="series-plate-well-vol"
-                  label={t('series.plateWellVolume')}
-                  value={wellVolUl}
-                  onChange={setWellVolUl}
-                  min="0"
-                />
-                <NumField
-                  id="series-plate-overage"
-                  label={t('series.plateOverage')}
-                  value={overagePct}
-                  onChange={setOveragePct}
-                  min="0"
-                />
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: 'var(--s2)',
-                  marginBottom: 'var(--s2)',
-                }}
-              >
-                <span className="field-label" style={{ marginRight: 'var(--s1)' }}>
-                  {t('series.plateDirection')}
-                </span>
-                <div className="chip-row" role="group" aria-label={t('series.plateDirection')}>
-                  <button
-                    type="button"
-                    className={`chip${direction === 'across' ? ' is-on' : ''}`}
-                    aria-pressed={direction === 'across'}
-                    onClick={() => setDirection('across')}
-                  >
-                    {t('series.plateAcross')}
-                  </button>
-                  <button
-                    type="button"
-                    className={`chip${direction === 'down' ? ' is-on' : ''}`}
-                    aria-pressed={direction === 'down'}
-                    onClick={() => setDirection('down')}
-                  >
-                    {t('series.plateDown')}
-                  </button>
-                </div>
-              </div>
-              {plateState.error && <Err>{plateState.error}</Err>}
-              {plateState.plate && (
-                <PlateMap
-                  plate={plateState.plate}
-                  theme={theme}
-                  onExportCsv={handleExportPlateCsv}
-                />
-              )}
-            </section>
-          )}
-
-          <Worked steps={worked} label={t('common.worked')} />
+    <div className="lc-workbench" data-has-output={Boolean(out || err || showDiagram) ? 'true' : 'false'}>
+      <WorkbenchForm
+        title={t('tabs.series')} headerAction={<ApparatusArt tab="series" size={36} />}
+        actions={
+          <>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
+            <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setShowDiagram((v) => !v)}>{showDiagram ? t('diagram.hide') : t('diagram.show')}</button>
+            <button type="button" className="lc-btn lc-btn--ghost" aria-expanded={showPlate} onClick={() => setShowPlate((v) => !v)}>{showPlate ? t('series.hidePlate') : t('series.showPlate')}</button>
+            <ProcedureFlow kind="dilutionSeries" inputs={{ stockConc: n(f.stock), factor: n(f.factor), steps: n(f.steps), stepVolumeMl: n(f.vol) }} outputs={out ? { series: out } : null} theme={theme} />
+          </>
+        }
+      >
+        <div className="lc-form-grid">
+          <FieldControl kind="number" label={t('series.stockConc')} value={f.stock} onChange={set('stock')} min="0" />
+          <FieldControl kind="number" label={t('series.factor')} value={f.factor} onChange={set('factor')} min="1" hint={t('series.factorHint')} />
+          <FieldControl kind="number" label={t('series.steps')} value={f.steps} onChange={set('steps')} min="1" step="1" />
+          <FieldControl kind="number" label={t('series.stepVolume')} value={f.vol} onChange={set('vol')} min="0" />
         </div>
-      )}
-    </Card>
+      </WorkbenchForm>
+      <WorkbenchOutput>
+        {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
+        {showDiagram && <DilutionDiagram factor={n(f.factor)} steps={n(f.steps)} theme={theme} />}
+        {out && lastStep ? (
+          <ResultCard
+            title={`${t('tabs.series')} (${out.length})`} value={fmtSci(lastStep.conc, 4)} raw={lastStep.conc}
+            rows={[
+              { label: `${t('series.colTube')} 1`, value: fmtSci(out[0].conc, 4), raw: out[0].conc },
+              { label: `${t('series.colTube')} ${lastStep.step}`, value: fmtSci(lastStep.conc, 4), raw: lastStep.conc },
+              { label: t('series.colTake'), value: fmt(out[0].stockVolumeMl, 2), unit: 'mL', raw: out[0].stockVolumeMl },
+              { label: t('series.colDiluent'), value: fmt(out[0].diluentVolumeMl, 2), unit: 'mL', raw: out[0].diluentVolumeMl },
+            ]}
+            onSave={run} locale={locale}
+          >
+            <div className="result-note">{noteParts.map((part, i) => (i === 1 ? <em key={i}>{part}</em> : part))}</div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="series-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('series.colTube')}</th><th scope="col">{t('series.colConc')}</th>
+                    <th scope="col">{t('series.colSource')}</th><th scope="col">{t('series.colTake')}</th>
+                    <th scope="col">{t('series.colDiluent')}</th><th scope="col">{t('series.colPipette')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {out.map((s) => {
+                    const pip = planPipetteTransfer(s.stockVolumeMl * 1000, activePipettes);
+                    const dec = pip && pip.stepUl < 0.1 ? 2 : 1;
+                    return (
+                      <tr key={s.step}>
+                        <th scope="row">{s.step}</th>
+                        <td className="mono">{fmtSci(s.conc, 4)}</td>
+                        <td>{s.step === 1 ? t('series.stock') : t('series.fromTube', { n: s.step - 1 })}</td>
+                        <td className="mono">{fmt(s.stockVolumeMl, 2)} mL</td>
+                        <td className="mono">{fmt(s.diluentVolumeMl, 2)} mL</td>
+                        <td>
+                          {pip ? (
+                            <span className={`pipette-badge is-${pip.status}`} title={t(`pipette.status_${pip.status}`)}>
+                              {(pip.status === 'below_min' || pip.status === 'low_range') && <Icons.warning aria-hidden="true" />}
+                              {pip.status === 'multi_dispense' ? `${pip.pipette.label} ×${pip.splits} · ${pip.perSplitUl.toFixed(dec)} µL` : `${pip.pipette.label} · ${pip.dialedUl.toFixed(dec)} µL`}
+                            </span>
+                          ) : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {showPlate && (
+              <section aria-label={t('series.plateTitle')} style={{ marginTop: 'var(--s4)', paddingTop: 'var(--s4)', borderTop: '1px solid var(--border)' }}>
+                <div className="lc-form-grid">
+                  <FieldControl kind="number" id="series-plate-replicates" label={t('series.plateReplicates')} value={f.replicates} onChange={set('replicates')} min="1" step="1" />
+                  <FieldControl kind="number" id="series-plate-blanks" label={t('series.plateBlankWells')} value={f.blankWells} onChange={set('blankWells')} min="0" step="1" />
+                  <FieldControl kind="number" id="series-plate-well-vol" label={t('series.plateWellVolume')} value={f.wellVolUl} onChange={set('wellVolUl')} min="0" />
+                  <FieldControl kind="number" id="series-plate-overage" label={t('series.plateOverage')} value={f.overagePct} onChange={set('overagePct')} min="0" />
+                  <FieldControl kind="segmented" label={t('series.plateDirection')} value={f.direction} onChange={set('direction')} fullWidth options={[{ value: 'across', label: t('series.plateAcross') }, { value: 'down', label: t('series.plateDown') }]} />
+                </div>
+                {plateState.error && <div className="lc-banner lc-banner--err msg-err" role="alert">{plateState.error}</div>}
+                {plateState.plate && <PlateMap plate={plateState.plate} theme={theme} onExportCsv={exportPlateCsv} />}
+              </section>
+            )}
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+          </ResultCard>
+        ) : !err && !showDiagram && <div className="lc-empty"><ApparatusArt tab="series" size={56} /></div>}
+      </WorkbenchOutput>
+    </div>
   );
 }

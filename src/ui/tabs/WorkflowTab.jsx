@@ -1,10 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  WORKFLOW_PRESETS,
-  WORKFLOW_STEP_TYPES,
-  evaluateWorkflow,
-  scaleWorkflowSteps,
-} from '../../calc/workflow.mjs';
+import { WORKFLOW_PRESETS, WORKFLOW_STEP_TYPES, evaluateWorkflow, scaleWorkflowSteps } from '../../core/bench';
 import { NumField, TextField, Result, Warn, Err } from '../components/Fields.jsx';
 import BenchMode from '../components/BenchMode.jsx';
 import Card from '../components/Card.jsx';

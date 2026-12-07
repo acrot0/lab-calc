@@ -30,7 +30,7 @@
  * their way to `5.5`, which the parser's number rule does not take.
  */
 
-import { evaluate } from '../calc/expression.mjs';
+import { evaluate } from '../core/expression';
 
 /** A number written out, optionally with an exponent. `5.` is included. */
 const NUMERIC_LITERAL = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;

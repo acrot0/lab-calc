@@ -5,8 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
 import WeighTab from '../src/ui/tabs/WeighTab.jsx';
 import { memoryStore } from '../src/ui/history.mjs';
-import { molarMassUncertainty } from '../src/calc/uncertainty.mjs';
-import { glasswareUncertainty } from '../src/calc/instruments.mjs';
+import { molarMassUncertainty } from '../src/core/uncertainty';
+import { glasswareUncertainty } from '../src/core/uncertainty';
 
 /*
  * The uncertainty budget on the weigh-out tab.

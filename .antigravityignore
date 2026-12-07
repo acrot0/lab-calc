@@ -1,0 +1,3 @@
+# Exclude historical release chronicles from default agent retrieval
+CHANGELOG.md
+docs/releases/**

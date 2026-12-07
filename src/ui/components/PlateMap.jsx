@@ -4,7 +4,6 @@ import { Warn } from './Fields.jsx';
 import { fmt, fmtSci } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { paletteOf } from '../palettes.mjs';
 
 const ROW_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const COL_COUNT = 12;
@@ -75,8 +74,6 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
   const descId = useId();
   const [activeWellId, setActiveWellId] = useState(null);
 
-  const isLight = (paletteOf(theme)?.scheme ?? (theme === 'light' ? 'light' : 'dark')) === 'light';
-
   const concBounds = useMemo(() => {
     if (!plate?.wells) return { min: 0, max: 0 };
     let min = Infinity;
@@ -103,15 +100,16 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
   const logMax = concBounds.max > 0 ? Math.log10(concBounds.max) : 0;
   const logSpan = logMax - logMin;
 
-  const frameStroke = isLight ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.20)';
-  const frameFill = isLight ? '#ffffff' : 'rgba(255, 255, 255, 0.025)';
-  const trayStroke = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)';
-  const labelColor = isLight ? '#475569' : '#94a3b8';
-  const emptyStroke = isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.11)';
-  const blankFill = isLight ? 'rgba(100, 116, 139, 0.08)' : 'rgba(148, 163, 184, 0.10)';
-  const blankStroke = isLight ? 'rgba(100, 116, 139, 0.62)' : 'rgba(148, 163, 184, 0.56)';
-  const blankText = isLight ? '#475569' : '#cbd5e1';
-  const focusRingColor = isLight ? '#0f766e' : '#5eead4';
+  const frameStroke = 'var(--rule-strong)';
+  const frameFill = 'var(--surface)';
+  const trayStroke = 'var(--rule)';
+  const labelColor = 'var(--ink-soft)';
+  const emptyFill = 'var(--surface-2)';
+  const emptyStroke = 'var(--rule)';
+  const blankFill = 'var(--surface-3)';
+  const blankStroke = 'var(--ink-muted)';
+  const blankText = 'var(--ink-soft)';
+  const focusRingColor = 'var(--accent)';
 
   function roleLabel(role) {
     if (role === 'sample') return t('series.plateRoleSample');
@@ -212,33 +210,37 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
             const cy = GRID_TOP + rIdx * PITCH + PITCH / 2;
             const isActive = activeWellId === well.id;
 
-            let fill = 'transparent';
+            let fill = emptyFill;
+            let fillOpacity;
             let stroke = emptyStroke;
+            let strokeOpacity;
             let strokeDasharray;
             let strokeWidth = '1';
             let innerText = null;
             let innerTextColor = labelColor;
 
             if (well.role === 'sample') {
-              const tLog = logSpan > 0 && well.conc > 0
+              const rawLog = logSpan > 0 && well.conc > 0
                 ? (Math.log10(well.conc) - logMin) / logSpan
                 : 1;
-              const alpha = 0.16 + 0.76 * Math.max(0, Math.min(1, tLog));
-              const strokeAlpha = Math.min(1, 0.45 + alpha * 0.55);
+              const tLog = Math.max(0, Math.min(1, rawLog));
+              const isHighConc = tLog >= 0.5;
+              // Keep two WCAG-AA-safe opacity bands so step digits always clear >=4.5:1
+              // against both light and dark surfaces across all 11+ themes.
+              const alpha = isHighConc
+                ? 0.74 + 0.24 * ((tLog - 0.5) / 0.5)
+                : 0.14 + 0.22 * (tLog / 0.5);
+              const sAlpha = Math.min(1, 0.5 + tLog * 0.5);
 
-              fill = isLight
-                ? `rgba(15, 118, 110, ${alpha.toFixed(3)})`
-                : `rgba(45, 212, 191, ${alpha.toFixed(3)})`;
-              stroke = isLight
-                ? `rgba(15, 118, 110, ${strokeAlpha.toFixed(3)})`
-                : `rgba(94, 234, 212, ${strokeAlpha.toFixed(3)})`;
+              fill = 'var(--accent)';
+              fillOpacity = alpha.toFixed(3);
+              stroke = 'var(--accent)';
+              strokeOpacity = sAlpha.toFixed(3);
               strokeWidth = '1.2';
 
               if (well.stepIndex !== null && well.stepIndex !== undefined) {
                 innerText = String(well.stepIndex + 1);
-                innerTextColor = alpha > 0.52
-                  ? (isLight ? '#ffffff' : '#042f2e')
-                  : (isLight ? '#0f524c' : '#ccfbf1');
+                innerTextColor = isHighConc ? 'var(--accent-ink)' : 'var(--ink)';
               }
             } else if (well.role === 'blank') {
               fill = blankFill;
@@ -277,12 +279,23 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
                     data-export-ignore="true"
                   />
                 )}
+                {well.role === 'sample' && (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={WELL_R}
+                    fill="var(--surface-2)"
+                    stroke="none"
+                  />
+                )}
                 <circle
                   cx={cx}
                   cy={cy}
                   r={WELL_R}
                   fill={fill}
+                  fillOpacity={fillOpacity}
                   stroke={stroke}
+                  strokeOpacity={strokeOpacity}
                   strokeWidth={strokeWidth}
                   strokeDasharray={strokeDasharray}
                 />
@@ -316,16 +329,16 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
             minHeight: '42px',
             marginTop: 'var(--s2)',
             padding: 'var(--s2) var(--s3)',
-            border: '1px solid var(--border)',
+            border: '1px solid var(--rule)',
             borderRadius: 'var(--r-sm)',
             background: 'var(--surface-2)',
             fontSize: 'var(--t-xs)',
             fontVariantNumeric: 'tabular-nums',
-            color: 'var(--text-mid)',
+            color: 'var(--ink-soft)',
           }}
         >
           {!activeWell ? (
-            <span style={{ color: 'var(--text-dim)' }}>{t('series.plateInspectHint')}</span>
+            <span style={{ color: 'var(--ink-muted)' }}>{t('series.plateInspectHint')}</span>
           ) : (
             <>
               <span
@@ -334,7 +347,7 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
                   alignItems: 'center',
                   gap: '6px',
                   fontWeight: 600,
-                  color: 'var(--text)',
+                  color: 'var(--ink)',
                 }}
               >
                 <strong style={{ fontFamily: 'var(--font-num)', color: 'var(--accent)' }}>
@@ -344,7 +357,7 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
               </span>
               <span>
                 {t('series.plateInspectConc')}:{' '}
-                <strong style={{ color: 'var(--text)', fontFamily: 'var(--font-num)' }}>
+                <strong style={{ color: 'var(--ink)', fontFamily: 'var(--font-num)' }}>
                   {activeWell.role === 'sample' && activeWell.conc != null
                     ? fmtSci(activeWell.conc, 4)
                     : '—'}
@@ -352,19 +365,19 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
               </span>
               <span>
                 {t('series.plateInspectDiluent')}:{' '}
-                <strong style={{ color: 'var(--text)', fontFamily: 'var(--font-num)' }}>
+                <strong style={{ color: 'var(--ink)', fontFamily: 'var(--font-num)' }}>
                   {fmt(activeWell.diluentUl, 1)} µL
                 </strong>
               </span>
               <span>
                 {t('series.plateInspectStock')}:{' '}
-                <strong style={{ color: 'var(--text)', fontFamily: 'var(--font-num)' }}>
+                <strong style={{ color: 'var(--ink)', fontFamily: 'var(--font-num)' }}>
                   {fmt(activeWell.initialStockUl, 1)} µL
                 </strong>
               </span>
               <span>
                 {t('series.plateInspectTransfer')}:{' '}
-                <strong style={{ color: 'var(--text)', fontFamily: 'var(--font-num)' }}>
+                <strong style={{ color: 'var(--ink)', fontFamily: 'var(--font-num)' }}>
                   {fmt(activeWell.transferOutUl, 1)} µL
                 </strong>
               </span>
@@ -385,7 +398,7 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
         style={{
           marginTop: 'var(--s3)',
           padding: 'var(--s3) var(--s4)',
-          border: '1px solid var(--border-strong)',
+          border: '1px solid var(--rule-strong)',
           borderRadius: 'var(--r-md)',
           background: 'var(--surface-2)',
           display: 'flex',

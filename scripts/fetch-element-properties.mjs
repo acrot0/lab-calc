@@ -70,7 +70,7 @@ function oxidationStates(v) {
  * because editing it would be undone by the next run of this script.
  */
 async function correctedYears() {
-  const { DISCOVERY } = await import('../src/calc/element-discovery.mjs');
+  const { DISCOVERY } = await import('../src/core/elements');
   return new Map(DISCOVERY.map((d) => [d.number, d.year]));
 }
 

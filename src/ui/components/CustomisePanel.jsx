@@ -1,13 +1,25 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { useTheme } from '../ThemeContext.jsx';
 import {
-  RADIUS_STEPS, DENSITY_STEPS, MOTION_STEPS,
-  overridesToJson, overridesFromJson, describeOverrides,
+  RADIUS_STEPS, MOTION_STEPS,
+  overridesToJson, overridesFromJson,
 } from '../custom-theme.mjs';
 import { PALETTES } from '../palettes.mjs';
 import { saveFile, SAVE_FAILED } from '../save-file.mjs';
+import { preferencesStore, usePreferenceSelector } from '../state/preferences-store';
+
+const CANONICAL_DENSITY_STEPS = [
+  { id: 'compact' },
+  { id: 'comfortable' },
+  { id: 'spacious' },
+];
+
+function mapLegacyDensity(id) {
+  if (id === 'compact' || id === 'spacious' || id === 'comfortable') return id;
+  return 'comfortable';
+}
 
 /*
  * The customisation panel.
@@ -53,7 +65,7 @@ import { saveFile, SAVE_FAILED } from '../save-file.mjs';
  * `label` field is gone from the model — one table, resolved by the mechanism
  * every other string in the app uses.
  */
-function StepRow({ label, labelKey, steps, value, fallback, onChange, onClear }) {
+function StepRow({ label, labelKey, steps, value, fallback, onChange, onClear, keySep = '_' }) {
   const { t } = useI18n();
   return (
     <div className="settings-row">
@@ -71,7 +83,7 @@ function StepRow({ label, labelKey, steps, value, fallback, onChange, onClear })
               aria-pressed={on}
               onClick={() => (s.id === fallback ? onClear() : onChange(s.id))}
             >
-              {t(`${labelKey}_${s.id}`)}
+              {t(`${labelKey}${keySep}${s.id}`)}
             </button>
           );
         })}
@@ -83,14 +95,30 @@ function StepRow({ label, labelKey, steps, value, fallback, onChange, onClear })
 export default function CustomisePanel() {
   const { t, locale } = useI18n();
   const { overrides, setOverride, resetOverrides, resolved } = useTheme();
+  const density = usePreferenceSelector((s) => s.density);
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState(null);
   const fileRef = useRef(null);
 
-  const desc = describeOverrides(overrides, locale);
+  // Migrate any legacy `--density` override into the single canonical preferences store
+  // so `:root` never carries conflicting `--s*`/`--t-*` overrides alongside `--density-space`/`--density-type`.
+  useEffect(() => {
+    if (overrides && '--density' in overrides) {
+      preferencesStore.setDensity(mapLegacyDensity(overrides['--density']));
+      setOverride('--density', null);
+    }
+  }, [overrides, setOverride]);
+
+  const themeOverrideCount = Object.keys(overrides ?? {}).filter((k) => k !== '--density').length;
+  const customCount = themeOverrideCount + (density !== 'comfortable' ? 1 : 0);
 
   async function doExport() {
-    const json = overridesToJson(overrides, { palette: resolved });
+    const cleanOverrides = { ...overrides };
+    delete cleanOverrides['--density'];
+    if (density !== 'comfortable') {
+      cleanOverrides['--density'] = density;
+    }
+    const json = overridesToJson(cleanOverrides, { palette: resolved });
     const result = await saveFile(json, `lab-calc-theme-${resolved}.json`, 'application/json');
     if (result === SAVE_FAILED) setNotice({ kind: 'err', text: t('app.customImportErr_saveFailed') });
   }
@@ -104,7 +132,15 @@ export default function CustomisePanel() {
       // Replace rather than merge: an imported theme is a complete set, and
       // merging would leave the user's previous accent behind a new one.
       resetOverrides();
-      for (const [key, value] of Object.entries(result.overrides)) setOverride(key, value);
+      let importedDensity = 'comfortable';
+      for (const [key, value] of Object.entries(result.overrides)) {
+        if (key === '--density') {
+          importedDensity = mapLegacyDensity(value);
+        } else {
+          setOverride(key, value);
+        }
+      }
+      preferencesStore.setDensity(importedDensity);
       // The file records which palette it was tuned against, and an accent
       // chosen for a dark palette can be unreadable on a light one. Said rather
       // than enforced: the user may know exactly what they are doing.
@@ -114,6 +150,11 @@ export default function CustomisePanel() {
       setNotice({ kind: 'ok', text: t('app.customImportOk', { n: Object.keys(result.overrides).length }) + extra });
     }
     if (fileRef.current) fileRef.current.value = '';
+  }
+
+  function handleDensityChange(nextDensity) {
+    if (overrides && '--density' in overrides) setOverride('--density', null);
+    preferencesStore.setDensity(nextDensity);
   }
 
   return (
@@ -126,7 +167,7 @@ export default function CustomisePanel() {
       >
         <span className="settings-label">{t('app.customTitle')}</span>
         <span className="settings-current">
-          {desc.count > 0 ? t('app.customCount', { n: desc.count }) : t('app.customNone')}
+          {customCount > 0 ? t('app.customCount', { n: customCount }) : t('app.customNone')}
         </span>
         <Icons.caret size={ICON_SIZE.inline} className="caret" aria-hidden="true" />
       </button>
@@ -160,9 +201,9 @@ export default function CustomisePanel() {
             onChange={(v) => setOverride('--radius', v)} onClear={() => setOverride('--radius', null)}
           />
           <StepRow
-            label={t('app.customDensity')} labelKey="app.density" steps={DENSITY_STEPS}
-            value={overrides['--density']} fallback="default"
-            onChange={(v) => setOverride('--density', v)} onClear={() => setOverride('--density', null)}
+            label={t('app.customDensity')} labelKey="density" keySep="." steps={CANONICAL_DENSITY_STEPS}
+            value={density} fallback="comfortable"
+            onChange={handleDensityChange} onClear={() => handleDensityChange('comfortable')}
           />
           <StepRow
             label={t('app.customMotion')} labelKey="app.motion" steps={MOTION_STEPS}
@@ -178,7 +219,7 @@ export default function CustomisePanel() {
           )}
 
           <div className="custom-actions">
-            <button type="button" className="link-btn" onClick={doExport} disabled={desc.count === 0}>
+            <button type="button" className="link-btn" onClick={doExport} disabled={customCount === 0}>
               <Icons.download size={ICON_SIZE.inline} aria-hidden="true" />
               {t('app.customExport')}
             </button>
@@ -194,11 +235,15 @@ export default function CustomisePanel() {
               aria-label={t('app.customImport')}
               onChange={(e) => doImport(e.target.files?.[0])}
             />
-            {desc.count > 0 && (
+            {customCount > 0 && (
               <button
                 type="button"
                 className="link-btn custom-reset"
-                onClick={() => { resetOverrides(); setNotice({ kind: 'ok', text: t('app.customResetDone') }); }}
+                onClick={() => {
+                  resetOverrides();
+                  preferencesStore.setDensity('comfortable');
+                  setNotice({ kind: 'ok', text: t('app.customResetDone') });
+                }}
               >
                 {t('app.customReset')}
               </button>

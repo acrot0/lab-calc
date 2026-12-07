@@ -28,6 +28,9 @@ tauri-plugin-log = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+
 [profile.release]
 # Optimise the native desktop shell for minimal installer footprint and fast
 # cold startup: size-optimised LLVM codegen, whole-program LTO dead-code

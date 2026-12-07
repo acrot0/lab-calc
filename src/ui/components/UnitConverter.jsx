@@ -1,7 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import {
-  DIMENSIONS, UNITS, convert, unitsOf, unitLabel,
-} from '../../calc/units.mjs';
+import { DIMENSIONS, UNITS, convert, unitsOf, unitLabel } from '../../core/units';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';

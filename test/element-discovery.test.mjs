@@ -14,9 +14,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { DISCOVERY, ERA_KINDS, discoveryOf } from '../src/calc/element-discovery.mjs';
-import { ELEMENT_PROPERTIES, propertiesOf } from '../src/calc/element-properties.mjs';
-import { ELEMENTS, elementBySymbol } from '../src/calc/elements.mjs';
+import { DISCOVERY, ERA_KINDS, discoveryOf } from '../src/core/elements';
+import { ELEMENT_PROPERTIES, propertiesOf } from '../src/core/elements';
+import { ELEMENTS, elementBySymbol } from '../src/core/elements';
 
 const byNumber = (z) => discoveryOf(z);
 

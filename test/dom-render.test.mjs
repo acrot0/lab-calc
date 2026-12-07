@@ -442,9 +442,9 @@ describe('element detail panel', () => {
      * element would miss it.
      */
     const { default: ElementDetail } = await import('../src/ui/components/ElementDetail.jsx');
-    const { ELEMENTS, periodOf, isFBlock } = await import('../src/calc/elements.mjs');
-    const { propertiesOf } = await import('../src/calc/element-properties.mjs');
-    const { electronConfig } = await import('../src/calc/config.mjs');
+    const { ELEMENTS, periodOf, isFBlock } = await import('../src/core/elements');
+    const { propertiesOf } = await import('../src/core/elements');
+    const { electronConfig } = await import('../src/core/elements');
 
     const failures = [];
     for (const el of ELEMENTS) {

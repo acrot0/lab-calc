@@ -1,7 +1,7 @@
 import { hasProcedure, capabilityFor } from './procedure.mjs';
-import { CalcError } from '../calc/errors.mjs';
-import { stockFromSolid, dilution } from '../calc/solution.mjs';
-import { bufferRecipe, dilutionSeries } from '../calc/buffer.mjs';
+import { CalcError } from '../core/errors';
+import { stockFromSolid, dilution } from '../core/aqueous';
+import { bufferRecipe, dilutionSeries } from '../core/aqueous';
 
 /*
  * Batch scaling: re-make a saved preparation at another size.

@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  weakAcidPh,
-  weakBasePh,
-  equivalenceVolume,
-  percentToMolarity,
-  molarityToPercent,
-  preparePercentSolution,
-} from '../src/calc/titration.mjs';
+import { weakAcidPh, weakBasePh, equivalenceVolume, percentToMolarity, molarityToPercent, preparePercentSolution } from '../src/core/aqueous';
 
 /**
  * Reference values are textbook cases with published answers, not outputs of

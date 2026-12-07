@@ -68,7 +68,7 @@ describe('fmtMeasured', () => {
   it('should agree with the pair the engine rounds to', async () => {
     // The property that matters: the rendered text is the rounded pair, not a
     // re-rounded one. A second rounding is where the last digit drifts.
-    const { roundPair } = await import('../src/calc/uncertainty.mjs');
+    const { roundPair } = await import('../src/core/uncertainty');
     for (const [v, u] of [[5.843721, 0.0012], [0.10237, 0.04], [1234.5678, 12], [0.0004563, 0.000012]]) {
       const pair = roundPair({ value: v, unc: u });
       const { text } = fmtMeasured(v, u);
@@ -117,7 +117,7 @@ describe('the result panel\'s precision agreement', () => {
    * uncertainty allows — never a separately-rounded coarse one.
    */
   it('should put the value at the uncertainty\'s decimal place, not a fixed 3', async () => {
-    const { roundPair } = await import('../src/calc/uncertainty.mjs');
+    const { roundPair } = await import('../src/core/uncertainty');
     const value = 14.6099;
     const unc = 0.00017;
     const pair = roundPair({ value, unc });
@@ -139,7 +139,7 @@ describe('the result panel\'s precision agreement', () => {
      * The place is the uncertainty's last significant figure, so dividing both
      * by that power of ten must land on integers.
      */
-    const { roundPair } = await import('../src/calc/uncertainty.mjs');
+    const { roundPair } = await import('../src/core/uncertainty');
     const cases = [[14.6099, 0.00017], [5.843721, 0.0012], [0.10237, 0.04], [14.6099, 0.05], [1234.5678, 12]];
     for (const [v, u] of cases) {
       const pair = roundPair({ value: v, unc: u });
@@ -156,7 +156,7 @@ describe('the result panel\'s precision agreement', () => {
     // The case the old assumption was written for: a coarse uncertainty lands
     // on fewer figures than fmtSci(x, 3), so the two happened to match and the
     // bug stayed hidden. Both must still agree here.
-    const { roundPair } = await import('../src/calc/uncertainty.mjs');
+    const { roundPair } = await import('../src/core/uncertainty');
     const value = 14.6099;
     const unc = 0.05;
     const pair = roundPair({ value, unc });

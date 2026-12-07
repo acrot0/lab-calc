@@ -1,13 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  FLASK_TOLERANCE_ML, PIPETTE_TOLERANCE_ML, BURETTE_TOLERANCE_ML,
-  rectangularStandardUncertainty, toleranceFor, glasswareUncertainty,
-  weighingUncertainty, instrumentUncertainty, INSTRUMENT_KINDS,
-  spectrophotometerUncertainty, cuvetteUncertainty,
-  SPECTROPHOTOMETER_ACCURACY_A, CUVETTE_PATH_TOLERANCE_MM,
-  nucleicAcidInstrumentUncertainty,
-  PEDESTAL_RELATIVE_ACCURACY, CUVETTE_RELATIVE_REPRODUCIBILITY,
-} from '../src/calc/instruments.mjs';
+import { FLASK_TOLERANCE_ML, PIPETTE_TOLERANCE_ML, BURETTE_TOLERANCE_ML, rectangularStandardUncertainty, toleranceFor, glasswareUncertainty, weighingUncertainty, instrumentUncertainty, INSTRUMENT_KINDS, spectrophotometerUncertainty, cuvetteUncertainty, SPECTROPHOTOMETER_ACCURACY_A, CUVETTE_PATH_TOLERANCE_MM, nucleicAcidInstrumentUncertainty, PEDESTAL_RELATIVE_ACCURACY, CUVETTE_RELATIVE_REPRODUCIBILITY } from '../src/core/uncertainty';
 
 /*
  * Instrument tolerances, and the uncertainty they put on a volume or a mass.

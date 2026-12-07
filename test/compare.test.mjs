@@ -3,8 +3,8 @@ import {
   COMPARE_KEYS, compareAxes, compareSeries, radarPoint, radarRuns, pathOf, scaleOf,
   SERIES_COLORS, seriesColor,
 } from '../src/ui/compare.mjs';
-import { ELEMENTS, elementBySymbol } from '../src/calc/elements.mjs';
-import { propertiesOf } from '../src/calc/element-properties.mjs';
+import { ELEMENTS, elementBySymbol } from '../src/core/elements';
+import { propertiesOf } from '../src/core/elements';
 import { contrastRatio } from '../src/ui/palette.mjs';
 
 /** The function the tab passes in; kept in one place so the tests use the

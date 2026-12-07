@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  normalizeAcid,
-  titrationCurve,
-  findEquivalencePoint,
-  equivalenceVolumes,
-} from '../src/calc/curve.mjs';
+import { normalizeAcid, titrationCurve, findEquivalencePoint, equivalenceVolumes } from '../src/core/equilibrium';
 
 /**
  * Reference values are hand-computed from the chemistry, not read off this

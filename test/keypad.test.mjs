@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DIGIT_KEYS, FN_PAGES, MEMORY_KEYS, UNIT_KEYS, ZONE, allKeys,
 } from '../src/ui/components/calculator-keys.mjs';
-import { isExpressionFragment, evaluate } from '../src/calc/expression.mjs';
+import { isExpressionFragment, evaluate } from '../src/core/expression';
 import { readFileSync } from 'node:fs';
 
 /*

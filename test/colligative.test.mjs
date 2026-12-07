@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  SOLVENTS,
-  DILUTE_LIMIT,
-  R_GAS,
-  colligative,
-  osmoticPressure,
-  molarMassFromFreezingPoint,
-} from '../src/calc/colligative.mjs';
+import { SOLVENTS, DILUTE_LIMIT, R_GAS, colligative, osmoticPressure, molarMassFromFreezingPoint } from '../src/core/physical-electro';
 
 /**
  * Reference values are hand-computed from the constants in the tables, which

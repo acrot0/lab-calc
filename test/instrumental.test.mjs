@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  AAS_LINEAR_MAX, capacityFactor, characteristicConcentration, detectionLimit,
-  detectionStatus, hplcMethodTransfer, innerFilterCorrection, plateHeight,
-  quantumYield, resolution, selectivity, theoreticalPlates, withinAasRange,
-} from '../src/calc/instrumental.mjs';
+import { AAS_LINEAR_MAX, capacityFactor, characteristicConcentration, detectionLimit, detectionStatus, hplcMethodTransfer, innerFilterCorrection, plateHeight, quantumYield, resolution, selectivity, theoreticalPlates, withinAasRange } from '../src/core/spectro-calib';
 
 /*
  * The reference values are the published figures of merit and hand

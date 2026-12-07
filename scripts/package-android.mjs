@@ -2,8 +2,7 @@
 /**
  * Package the app as an Android APK.
  *
- * A hand-written script over the Capacitor + Gradle toolchain, for the same
- * reason `package-desktop.mjs` is hand-written over Electron's: the steps are
+ * A hand-written script over the Capacitor + Gradle toolchain: the steps are
  * few and the toolchain's own wrappers add more configuration surface than the
  * work needs. What this does is set the environment Gradle expects, run the
  * build, and verify the artefact — the last part being the one that matters,
@@ -125,42 +124,32 @@ step(`Android SDK: ${ANDROID_HOME}`);
 
 if (!NO_BUILD) {
   /*
-   * `--mode desktop` for the same reason the Electron build uses it: a WebView
-   * refuses module scripts over its local origin, and a split bundle dies on
-   * its first dynamic `import()` with a blank screen. See vite.config.js.
+   * Build with `--mode android`: native ES-module code splitting over
+   * Capacitor's `https://localhost` secure origin, with Service Worker disabled
+   * (`__NO_SW__ = true`) because all assets are packaged locally inside the APK.
    */
-  step('构建前端（desktop 模式，单文件）…');
-  execFileSync('npm', ['run', 'build', '--', '--mode', 'desktop'], {
+  step('构建前端（android 模式，原生 ESM 分包）…');
+  execFileSync('npm', ['run', 'build', '--', '--mode', 'android'], {
     cwd: ROOT, stdio: 'inherit', shell: true,
   });
 }
 
 const distIndex = path.join(ROOT, 'dist', 'index.html');
 if (!fs.existsSync(distIndex)) {
-  die('dist/index.html 不存在。先跑 npm run build，或去掉 --no-build。');
+  die('dist/index.html 不存在。先跑 npm run build -- --mode android，或去掉 --no-build。');
 }
 
-/**
- * Refuse a bundle the WebView cannot run.
- *
- * The same two checks the desktop packager makes, for the same reason, and
- * duplicated rather than shared because the two scripts fail at different
- * points and a shared helper would have to be imported across a boundary that
- * otherwise does not exist. If this ever diverges from the desktop check, one
- * of the two platforms is broken and the other is fine — which is exactly the
- * state that is hard to notice.
- */
+const distHtml = fs.readFileSync(distIndex, 'utf8');
+if (!/<script[^>]+type="module"/i.test(distHtml)) {
+  die('dist/index.html 缺少 type="module" 入口脚本 —— android 模式应输出原生 ESM。');
+}
+
 const distAssets = fs.readdirSync(path.join(ROOT, 'dist', 'assets'));
 const entry = distAssets.find((f) => /^index-.*\.js$/.test(f));
 if (!entry) die('dist/assets 里没有 index-*.js 入口。');
-const entrySrc = fs.readFileSync(path.join(ROOT, 'dist', 'assets', entry), 'utf8');
-if (/import\.meta/.test(entrySrc)) {
-  die('入口 bundle 含 import.meta —— WebView 里是语法错误，会白屏。');
-}
-if (/\bimport\s*\(/.test(entrySrc)) {
-  die('入口 bundle 含动态 import() —— WebView 里会被拒绝。');
-}
-step(`入口 bundle 可作普通脚本运行（${entry}）`);
+const entrySize = fs.statSync(path.join(ROOT, 'dist', 'assets', entry)).size;
+if (entrySize === 0) die(`入口 bundle 为空（${entry}）。`);
+step(`入口 ESM bundle 校验通过（${entry}，${(entrySize / 1024).toFixed(1)} KB）`);
 
 // -------------------------------------------------------------- 3. sync
 
@@ -237,6 +226,7 @@ try {
    */
   execFileSync(gradlew, [
     task, '--no-daemon',
+    `-PappVersionName=${pkgVersion}`,
     `-PappVersion=${pkgVersion}`,
     `-PappVersionCode=${androidVersionCode(pkgVersion)}`,
   ], {

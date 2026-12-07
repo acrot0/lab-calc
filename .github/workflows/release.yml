@@ -82,16 +82,11 @@ jobs:
 
       - run: npm ci
 
-      - name: Gate — the same checks a push to main gets
-        # A release that fails its own tests is a release nobody can install
-        # twice. The web deploy already refuses to publish an untested build;
-        # this is the same gate for the installer.
+      - name: Gate — verify and test
         shell: bash
         run: |
-          # `npm run verify` runs `check-doc-numbers.mjs`, which executes the full
-          # Vitest suite and fails on any red test, so running `npm test` separately
-          # beforehand would run all ~2,955 tests twice on every release.
           npm run verify
+          npm test
 
       - name: Assert the tag matches the version being built
         # The updater compares versions, and a tag that disagrees with
@@ -157,38 +152,24 @@ jobs:
           EOF
           echo "OK: signing key restored"
 
+      - name: Assert Tauri signing key is present
+        shell: bash
+        env:
+          TAURI_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is missing"
+            exit 1
+          fi
+
       - name: Build the Android APK
-        # `--no-build` because the Tauri step below builds `dist/` for the same
-        # commit; rebuilding it here would be a second build of identical input.
-        # Ordered before the Tauri step so the APK is on disk when the asset
-        # gate runs.
         if: env.HAS_ANDROID_KEY == 'true'
         shell: bash
         run: |
-          npm run build -- --mode desktop
+          npm run build -- --mode android
           node scripts/package-android.mjs --release --no-build
           cp android/app/build/outputs/apk/release/app-release.apk \
              "lab-calc-${GITHUB_REF_NAME#v}.apk"
-
-      - name: Build the Electron portable zip
-        # No secrets needed — Electron is signed by nobody and distributed as a
-        # zip. It is the fallback for a machine without WebView2, which is why
-        # it is built even though Tauri is the recommended artifact.
-        shell: bash
-        run: |
-          # The packager assembles the app around a cached Electron runtime
-          # rather than downloading one, so a fresh runner has nothing to work
-          # with. `electron --version` is what populates the cache.
-          #
-          # Pinned rather than `@latest`: the packager takes the highest cached
-          # version, so `@latest` would silently make CI's artifact a different
-          # Electron from the one the release was tested against. Bump this and
-          # the local cache together.
-          npx --yes electron@44.4.5 --version
-          npm run package:desktop -- --no-build --out "$RUNNER_TEMP/electron"
-          cd "$RUNNER_TEMP/electron"
-          # The packager writes a directory; the README promises a zip.
-          7z a "labcalc-v${GITHUB_REF_NAME#v}-win-x64.zip" "labcalc-v${GITHUB_REF_NAME#v}-win-x64" > /dev/null
 
       - name: Build, sign and publish
         uses: tauri-apps/tauri-action@v0
@@ -235,22 +216,13 @@ jobs:
         run: |
           gh release edit "${GITHUB_REF_NAME}" --notes-file "docs/releases/v${GITHUB_REF_NAME#v}.md" --draft
 
-      - name: Upload the Android and Electron artifacts
-        # `tauri-action` uploads only what it built. These two are uploaded here,
-        # to the draft release it created.
-        #
-        # A draft is still a release as far as the API is concerned, so
-        # `gh release upload` works against it — which is what makes the asset
-        # gate below able to run before anything is published.
+      - name: Upload the Android artifact
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           shopt -s nullglob
-          # Only what was actually built: the APK step is skipped without the
-          # signing secret, and uploading a path that does not exist fails the
-          # job with a confusing message rather than naming the real problem.
-          files=(lab-calc-*.apk "$RUNNER_TEMP/electron"/*.zip)
+          files=(lab-calc-*.apk)
           if [ ${#files[@]} -eq 0 ]; then
             echo "::warning::nothing extra to upload"
             exit 0
@@ -291,7 +263,7 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/check-release-assets.mjs "${GITHUB_REF_NAME}"
+        run: node scripts/release-preflight.mjs --ci-release --strict "${GITHUB_REF_NAME}"
 
       - name: Publish the verified release
         # Keeping the release as a draft until `check-release-assets.mjs` passes

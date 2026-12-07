@@ -1,16 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import {
-  molarMass,
-  parseFormula,
-  massForMolarity,
-  dilution,
-  stockFromSolid,
-  hydrateConvert,
-  serializeRecord,
-  summarizeRecord,
-  ATOMIC_WEIGHTS,
-} from '../src/calc/solution.mjs';
-import { ELEMENTS } from '../src/calc/elements.mjs';
+import { molarMass, parseFormula, ATOMIC_WEIGHTS } from '../src/core/formula';
+import { massForMolarity, dilution, stockFromSolid, hydrateConvert, serializeRecord, summarizeRecord } from '../src/core/aqueous';
+import { ELEMENTS } from '../src/core/elements';
 
 /**
  * Reference values below were computed by hand from IUPAC 2021 atomic weights

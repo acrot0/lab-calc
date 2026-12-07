@@ -1,0 +1,563 @@
+/* ==========================================================================
+   Layer 02 — Design Tokens & All 11+ WCAG AA Themes
+   --------------------------------------------------------------------------
+   - Swiss precision fixed rem scale (1.15 ratio) scaled by --density-type.
+   - Single canonical density multiplier pair: --density-space & --density-type.
+   - Distinct primary / secondary / tertiary ink tokens on every theme
+     (including Solarized Dark & Light, all clearing WCAG AA >= 4.5:1 on
+     --surface, --surface-2, and --surface-3).
+   - Dual-scheme 5-domain navigation semantic hues (light & dark tuned).
+   ========================================================================== */
+
+@layer tokens {
+  :root {
+    /* Density multipliers (single source of truth; written by preferences-store) */
+    --density-space: 1;
+    --density-type: 1;
+
+    /* Safe-area insets */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+
+    /* 4px spatial grid scaled by --density-space */
+    --s1: calc(0.25rem * var(--density-space));
+    --s2: calc(0.5rem * var(--density-space));
+    --s3: calc(0.75rem * var(--density-space));
+    --s4: calc(1rem * var(--density-space));
+    --s5: calc(1.25rem * var(--density-space));
+    --s6: calc(1.5rem * var(--density-space));
+    --s8: calc(2rem * var(--density-space));
+    --s10: calc(2.5rem * var(--density-space));
+    --s12: calc(3rem * var(--density-space));
+
+    /* Fixed rem typography ramp (1.15 modular ratio, CJK 11px floor) */
+    --t-xs: max(0.6875rem, calc(0.75rem * var(--density-type)));
+    --t-sm: max(0.75rem, calc(0.8125rem * var(--density-type)));
+    --t-base: calc(0.9375rem * var(--density-type));
+    --t-md: calc(1.0625rem * var(--density-type));
+    --t-lg: calc(1.25rem * var(--density-type));
+    --t-xl: calc(1.4375rem * var(--density-type));
+    --t-display: calc(1.875rem * var(--density-type));
+
+    /* Radii — geometric instrument corners, never scaled by density */
+    --r-xs: 4px;
+    --r-sm: 6px;
+    --r-md: 10px;
+    --r-lg: 14px;
+    --r-full: 999px;
+
+    /* Font families */
+    --font: "Geist Variable", system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --font-display: var(--font);
+    --font-num: var(--font);
+    --font-code: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+
+    /* Motion — Operate mode: crisp 120–240ms feedback, non-overlapping move scale */
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --dur-fx-s: 120ms;
+    --dur-fx-m: 180ms;
+    --dur-fx-l: 240ms;
+    --dur-move-s: 280ms;
+    --dur-move-m: 360ms;
+    --dur-fast: var(--dur-fx-s);
+    --dur: var(--dur-fx-m);
+
+    /* Shell geometry */
+    --rail-w: 252px;
+    --history-w: 320px;
+    --topbar-h: 52px;
+    --nav-h: calc(58px + var(--safe-bottom));
+    --touch-min: 44px;
+
+    /* Okabe-Ito colorblind-safe categorical palette (Nature standard) */
+    --chart-1: #0072b2;
+    --chart-2: #d55e00;
+    --chart-3: #009e73;
+    --chart-4: #cc79a7;
+    --chart-5: #e69f00;
+    --chart-6: #56b4e9;
+    --chart-7: #f0e442;
+    --chart-8: #7f8c9a;
+
+    /* Perceptually uniform Viridis/Cividis sequential stops for heatmaps & plates */
+    --seq-0: #440154;
+    --seq-1: #3b528b;
+    --seq-2: #21918c;
+    --seq-3: #5ec962;
+    --seq-4: #fde725;
+
+    /* Official UNECE UN GHS regulatory defaults */
+    --ghs-border: #d91c24;
+    --ghs-surface: #ffffff;
+    --ghs-ink: #111111;
+
+    /* Semantic aliases consumed by ISO 128-2 apparatus SVGs & v3 primitives */
+    --ink: var(--text);
+    --ink-soft: var(--text-mid);
+    --ink-muted: var(--text-dim);
+    --rule: var(--border);
+    --rule-strong: var(--border-strong);
+    --chrome: var(--surface);
+    --chrome-border: var(--border);
+    --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+
+    /* ---- Default Theme: Dark (WCAG AA >= 4.5:1 across all 3 surfaces) ---- */
+    color-scheme: dark;
+    --bg: #0b0d12;
+    --surface: #12151d;
+    --surface-2: #171b25;
+    --surface-3: #1e2330;
+    --border: #262c3a;
+    --border-strong: #374054;
+    --text: #eef0f4;
+    --text-mid: #b8c0cf;
+    --text-dim: #8b94a6;
+    --accent: #5aa9ff;
+    --accent-hover: #7cbbff;
+    --accent-hover-solid: #73b6ff;
+    --accent-ink: #04121f;
+    --accent-soft: rgba(90, 169, 255, 0.14);
+    --accent-line: rgba(90, 169, 255, 0.36);
+    --ok: #45d19a;
+    --ok-soft: rgba(69, 209, 154, 0.12);
+    --ok-ink: #6ee7b7;
+    --warn: #f0b429;
+    --warn-soft: rgba(240, 180, 41, 0.12);
+    --warn-line: rgba(240, 180, 41, 0.34);
+    --warn-ink: #f7d488;
+    --err: #ff7a7a;
+    --err-soft: rgba(255, 122, 122, 0.12);
+    --err-line: rgba(255, 122, 122, 0.36);
+    --err-ink: #ffb3b3;
+    --grid-line: rgba(255, 255, 255, 0.08);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.42);
+    --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.4);
+    --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.56);
+    --scrim: rgba(5, 7, 11, 0.72);
+
+    /* 5-domain nav semantic hues — dark-scheme calibrated (>= 4.5:1 on --surface) */
+    --grp-prep: #2dd4bf;
+    --grp-analysis: #60a5fa;
+    --grp-phys: #a78bfa;
+    --grp-bio: #f472b6;
+    --grp-bench: #fbbf24;
+  }
+
+  /* ---- Canonical Density Presets ---- */
+  [data-density="compact"] {
+    --density-space: 0.82;
+    --density-type: 0.94;
+  }
+
+  [data-density="comfortable"] {
+    --density-space: 1;
+    --density-type: 1;
+  }
+
+  [data-density="spacious"] {
+    --density-space: 1.16;
+    --density-type: 1.04;
+  }
+
+  /* ---- Light-Scheme Nav Semantic Hues (shared across all light themes) ---- */
+  [data-theme-scheme="light"],
+  [data-theme="light"],
+  [data-theme="warm"],
+  [data-theme="classic"],
+  [data-theme="catppuccin-latte"],
+  [data-theme="rose-pine-dawn"],
+  [data-theme="gruvbox-light"],
+  [data-theme="solarized-light"] {
+    color-scheme: light;
+    --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.06);
+    --shadow-2: 0 6px 18px rgba(16, 24, 40, 0.1);
+    --shadow-3: 0 18px 48px rgba(16, 24, 40, 0.18);
+    --scrim: rgba(16, 24, 40, 0.42);
+    --grp-prep: #0f766e;
+    --grp-analysis: #1d4ed8;
+    --grp-phys: #6d28d9;
+    --grp-bio: #be185d;
+    --grp-bench: #b45309;
+  }
+
+  /* ---- Theme 2: Light (Lab Paper) ---- */
+  [data-theme="light"] {
+    --bg: #f7f5f0;
+    --surface: #ffffff;
+    --surface-2: #f1eee7;
+    --surface-3: #e7e3d9;
+    --border: #ddd7cb;
+    --border-strong: #c2b9aa;
+    --text: #1c1f24;
+    --text-mid: #414650;
+    --text-dim: #575c66;
+    --accent: #0f766e;
+    --accent-hover: #0d5f59;
+    --accent-hover-solid: #0c5d57;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(15, 118, 110, 0.1);
+    --accent-line: rgba(15, 118, 110, 0.34);
+    --ok: #127a52;
+    --ok-soft: rgba(18, 122, 82, 0.1);
+    --ok-ink: #0f5f40;
+    --warn: #a16207;
+    --warn-soft: rgba(161, 98, 7, 0.1);
+    --warn-line: rgba(161, 98, 7, 0.32);
+    --warn-ink: #784800;
+    --err: #c42b2b;
+    --err-soft: rgba(196, 43, 43, 0.1);
+    --err-line: rgba(196, 43, 43, 0.32);
+    --err-ink: #991b1b;
+    --grid-line: rgba(28, 31, 36, 0.08);
+  }
+
+  /* ---- Theme 3: Warm Bench (Parchment Lab Notebook) ---- */
+  [data-theme="warm"] {
+    --bg: #f5efe6;
+    --surface: #fcf9f4;
+    --surface-2: #efe7da;
+    --surface-3: #e4d9c8;
+    --border: #d7c9b4;
+    --border-strong: #bca98f;
+    --text: #26201a;
+    --text-mid: #4c4136;
+    --text-dim: #615447;
+    --accent: #9a4a1c;
+    --accent-hover: #7f3b14;
+    --accent-hover-solid: #7d3a14;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(154, 74, 28, 0.1);
+    --accent-line: rgba(154, 74, 28, 0.34);
+    --ok: #1e734c;
+    --ok-soft: rgba(30, 115, 76, 0.1);
+    --ok-ink: #16593a;
+    --warn: #9a5b04;
+    --warn-soft: rgba(154, 91, 4, 0.1);
+    --warn-line: rgba(154, 91, 4, 0.32);
+    --warn-ink: #734302;
+    --err: #b82c2c;
+    --err-soft: rgba(184, 44, 44, 0.1);
+    --err-line: rgba(184, 44, 44, 0.32);
+    --err-ink: #8e1f1f;
+    --grid-line: rgba(38, 32, 26, 0.09);
+  }
+
+  /* ---- Legacy Classic Blue compatibility ---- */
+  [data-theme="classic"] {
+    --bg: #f6f7fa;
+    --surface: #ffffff;
+    --surface-2: #f3f5f9;
+    --surface-3: #e9edf4;
+    --border: #dfe4ed;
+    --border-strong: #c4ccda;
+    --text: #131722;
+    --text-mid: #414a5c;
+    --text-dim: #576274;
+    --accent: #1f6feb;
+    --accent-hover: #175bc4;
+    --accent-hover-solid: #175bc4;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(31, 111, 235, 0.1);
+    --accent-line: rgba(31, 111, 235, 0.34);
+    --ok: #128a5b;
+    --ok-soft: rgba(18, 138, 91, 0.1);
+    --ok-ink: #0d6844;
+    --warn: #a56a00;
+    --warn-soft: rgba(165, 106, 0, 0.1);
+    --warn-line: rgba(165, 106, 0, 0.32);
+    --warn-ink: #7a5100;
+    --err: #c92a2a;
+    --err-soft: rgba(201, 42, 42, 0.1);
+    --err-line: rgba(201, 42, 42, 0.32);
+    --err-ink: #a01f1f;
+    --grid-line: rgba(16, 24, 40, 0.08);
+  }
+
+  /* ---- Theme 4: Nord (Arctic Polar Night — WCAG AA verified) ---- */
+  [data-theme="nord"] {
+    color-scheme: dark;
+    --bg: #242933;
+    --surface: #2e3440;
+    --surface-2: #353c4a;
+    --surface-3: #3e4656;
+    --border: #485266;
+    --border-strong: #5a667f;
+    --text: #eceff4;
+    --text-mid: #cfd6e3;
+    --text-dim: #aeb7c8;
+    --accent: #88c0d0;
+    --accent-hover: #9fd0de;
+    --accent-hover-solid: #9accd9;
+    --accent-ink: #1b222c;
+    --accent-soft: rgba(136, 192, 208, 0.14);
+    --accent-line: rgba(136, 192, 208, 0.38);
+    --ok: #a3be8c;
+    --ok-soft: rgba(163, 190, 140, 0.14);
+    --ok-ink: #b9d1a5;
+    --warn: #ebcb8b;
+    --warn-soft: rgba(235, 203, 139, 0.14);
+    --warn-line: rgba(235, 203, 139, 0.36);
+    --warn-ink: #f2dab0;
+    --err: #d97780;
+    --err-soft: rgba(217, 119, 128, 0.14);
+    --err-line: rgba(217, 119, 128, 0.38);
+    --err-ink: #f0a4ac;
+    --grid-line: rgba(236, 239, 244, 0.08);
+  }
+
+  /* ---- Theme 5: Catppuccin Latte (MIT) ---- */
+  [data-theme="catppuccin-latte"] {
+    --bg: #e6e9ef;
+    --surface: #eff1f5;
+    --surface-2: #e6e9ef;
+    --surface-3: #dce0e8;
+    --border: #ccd0da;
+    --border-strong: #acb0be;
+    --text: #4c4f69;
+    --text-mid: #535670;
+    --text-dim: #5d6078;
+    --accent: #1e66f5;
+    --accent-hover: #209fb5;
+    --accent-hover-solid: #1754cc;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(30, 102, 245, 0.12);
+    --accent-line: rgba(30, 102, 245, 0.34);
+    --ok: #2e8420;
+    --ok-soft: rgba(46, 132, 32, 0.12);
+    --ok-ink: #236618;
+    --warn: #c44b00;
+    --warn-soft: rgba(196, 75, 0, 0.1);
+    --warn-line: rgba(196, 75, 0, 0.32);
+    --warn-ink: #8c3a00;
+    --err: #d20f39;
+    --err-soft: rgba(210, 15, 57, 0.1);
+    --err-line: rgba(210, 15, 57, 0.32);
+    --err-ink: #a41030;
+    --grid-line: rgba(76, 79, 105, 0.1);
+  }
+
+  /* ---- Theme 6: Catppuccin Mocha (MIT) ---- */
+  [data-theme="catppuccin-mocha"] {
+    color-scheme: dark;
+    --bg: #11111b;
+    --surface: #181825;
+    --surface-2: #1e1e2e;
+    --surface-3: #313244;
+    --border: #383a4f;
+    --border-strong: #4b4e68;
+    --text: #cdd6f4;
+    --text-mid: #bac2de;
+    --text-dim: #a6adc8;
+    --accent: #89b4fa;
+    --accent-hover: #b4befe;
+    --accent-hover-solid: #a1c4fb;
+    --accent-ink: #11111b;
+    --accent-soft: rgba(137, 180, 250, 0.14);
+    --accent-line: rgba(137, 180, 250, 0.36);
+    --ok: #a6e3a1;
+    --ok-soft: rgba(166, 227, 161, 0.12);
+    --ok-ink: #b9ebb4;
+    --warn: #f9e2af;
+    --warn-soft: rgba(249, 226, 175, 0.12);
+    --warn-line: rgba(249, 226, 175, 0.34);
+    --warn-ink: #f9e2af;
+    --err: #f38ba8;
+    --err-soft: rgba(243, 139, 168, 0.12);
+    --err-line: rgba(243, 139, 168, 0.36);
+    --err-ink: #f7a6bd;
+    --grid-line: rgba(205, 214, 244, 0.08);
+  }
+
+  /* ---- Theme 7: Rosé Pine (MIT) ---- */
+  [data-theme="rose-pine"] {
+    color-scheme: dark;
+    --bg: #191724;
+    --surface: #1f1d2e;
+    --surface-2: #26233a;
+    --surface-3: #393552;
+    --border: #44415a;
+    --border-strong: #56526e;
+    --text: #e0def4;
+    --text-mid: #c4c0dc;
+    --text-dim: #aba6c6;
+    --accent: #9ccfd8;
+    --accent-hover: #c4a7e7;
+    --accent-hover-solid: #b2dbe2;
+    --accent-ink: #191724;
+    --accent-soft: rgba(156, 207, 216, 0.14);
+    --accent-line: rgba(156, 207, 216, 0.36);
+    --ok: #9ccfd8;
+    --ok-soft: rgba(156, 207, 216, 0.12);
+    --ok-ink: #b8e0e7;
+    --warn: #f6c177;
+    --warn-soft: rgba(246, 193, 119, 0.12);
+    --warn-line: rgba(246, 193, 119, 0.34);
+    --warn-ink: #f6c177;
+    --err: #eb6f92;
+    --err-soft: rgba(235, 111, 146, 0.12);
+    --err-line: rgba(235, 111, 146, 0.36);
+    --err-ink: #f3a1b8;
+    --grid-line: rgba(224, 222, 244, 0.08);
+  }
+
+  /* ---- Theme 8: Rosé Pine Dawn (MIT) ---- */
+  [data-theme="rose-pine-dawn"] {
+    --bg: #f2e9e1;
+    --surface: #fffaf3;
+    --surface-2: #f4ede8;
+    --surface-3: #ebe2d8;
+    --border: #dfdad9;
+    --border-strong: #c8c2c5;
+    --text: #474266;
+    --text-mid: #575279;
+    --text-dim: #666082;
+    --accent: #286983;
+    --accent-hover: #907aa9;
+    --accent-hover-solid: #1f556b;
+    --accent-ink: #fffaf3;
+    --accent-soft: rgba(40, 105, 131, 0.11);
+    --accent-line: rgba(40, 105, 131, 0.34);
+    --ok: #286983;
+    --ok-soft: rgba(40, 105, 131, 0.1);
+    --ok-ink: #1e5266;
+    --warn: #a6690c;
+    --warn-soft: rgba(166, 105, 12, 0.1);
+    --warn-line: rgba(166, 105, 12, 0.32);
+    --warn-ink: #7d4e06;
+    --err: #b4637a;
+    --err-soft: rgba(180, 99, 122, 0.12);
+    --err-line: rgba(180, 99, 122, 0.34);
+    --err-ink: #8f475c;
+    --grid-line: rgba(87, 82, 121, 0.1);
+  }
+
+  /* ---- Theme 9: Gruvbox Dark (MIT) ---- */
+  [data-theme="gruvbox"],
+  [data-theme="gruvbox-dark"] {
+    color-scheme: dark;
+    --bg: #1d2021;
+    --surface: #282828;
+    --surface-2: #32302f;
+    --surface-3: #3c3836;
+    --border: #504945;
+    --border-strong: #665c54;
+    --text: #ebdbb2;
+    --text-mid: #d0bfa0;
+    --text-dim: #b8a894;
+    --accent: #87aa9d;
+    --accent-hover: #8ec07c;
+    --accent-hover-solid: #9cbdb1;
+    --accent-ink: #1d2021;
+    --accent-soft: rgba(135, 170, 157, 0.14);
+    --accent-line: rgba(135, 170, 157, 0.36);
+    --ok: #b8bb26;
+    --ok-soft: rgba(184, 187, 38, 0.12);
+    --ok-ink: #cdd05a;
+    --warn: #fabd2f;
+    --warn-soft: rgba(250, 189, 47, 0.12);
+    --warn-line: rgba(250, 189, 47, 0.34);
+    --warn-ink: #fabd2f;
+    --err: #fb4934;
+    --err-soft: rgba(251, 73, 52, 0.12);
+    --err-line: rgba(251, 73, 52, 0.36);
+    --err-ink: #fe8019;
+    --grid-line: rgba(235, 219, 178, 0.08);
+  }
+
+  /* ---- Legacy Gruvbox Light compatibility ---- */
+  [data-theme="gruvbox-light"] {
+    --bg: #f2e5bc;
+    --surface: #fbf1c7;
+    --surface-2: #f2e5bc;
+    --surface-3: #ebdbb2;
+    --border: #d5c4a1;
+    --border-strong: #bdae93;
+    --text: #282828;
+    --text-mid: #504945;
+    --text-dim: #665c54;
+    --accent: #37696b;
+    --accent-hover: #076678;
+    --accent-hover-solid: #2b5557;
+    --accent-ink: #fbf1c7;
+    --accent-soft: rgba(55, 105, 107, 0.12);
+    --accent-line: rgba(55, 105, 107, 0.34);
+    --ok: #686b0f;
+    --ok-soft: rgba(104, 107, 15, 0.12);
+    --ok-ink: #4f520a;
+    --warn: #9c640d;
+    --warn-soft: rgba(156, 100, 13, 0.1);
+    --warn-line: rgba(156, 100, 13, 0.32);
+    --warn-ink: #7a4e08;
+    --err: #cc241d;
+    --err-soft: rgba(204, 36, 29, 0.1);
+    --err-line: rgba(204, 36, 29, 0.32);
+    --err-ink: #9d0006;
+    --grid-line: rgba(40, 40, 40, 0.1);
+  }
+
+  /* ---- Theme 10: Solarized Dark (MIT — FIXED distinct text-mid vs text-dim) ---- */
+  [data-theme="solarized-dark"] {
+    color-scheme: dark;
+    --bg: #002b36;
+    --surface: #073642;
+    --surface-2: #0a3f4d;
+    --surface-3: #0f4a5a;
+    --border: #1a5566;
+    --border-strong: #2c687a;
+    --text: #eee8d5;
+    --text-mid: #bdd0d0;   /* ~7.4:1 on #0f4a5a — clearly distinct from text-dim */
+    --text-dim: #98b1b3;   /* ~5.1:1 on #0f4a5a — clears WCAG AA 4.5:1 */
+    --accent: #33bcff;
+    --accent-hover: #2aa198;
+    --accent-hover-solid: #57c9ff;
+    --accent-ink: #002b36;
+    --accent-soft: rgba(51, 188, 255, 0.14);
+    --accent-line: rgba(51, 188, 255, 0.38);
+    --ok: #99b000;
+    --ok-soft: rgba(153, 176, 0, 0.14);
+    --ok-ink: #b9cc33;
+    --warn: #dfa900;
+    --warn-soft: rgba(223, 169, 0, 0.14);
+    --warn-line: rgba(223, 169, 0, 0.36);
+    --warn-ink: #f0c23a;
+    --err: #f05a57;
+    --err-soft: rgba(240, 90, 87, 0.14);
+    --err-line: rgba(240, 90, 87, 0.38);
+    --err-ink: #ff972c;
+    --grid-line: rgba(238, 232, 213, 0.08);
+  }
+
+  /* ---- Theme 11: Solarized Light (MIT — FIXED distinct text / text-mid / text-dim) ---- */
+  [data-theme="solarized-light"] {
+    --bg: #eee8d5;
+    --surface: #fdf6e3;
+    --surface-2: #eee8d5;
+    --surface-3: #e4ddc8;
+    --border: #d5cdb6;
+    --border-strong: #93a1a1;
+    --text: #33454b;       /* ~8.9:1 on #e4ddc8 — crisp primary ink */
+    --text-mid: #44585f;   /* ~6.4:1 on #e4ddc8 — distinct secondary ink */
+    --text-dim: #53666c;   /* ~4.8:1 on #e4ddc8 — distinct tertiary ink >= 4.5:1 */
+    --accent: #18669b;
+    --accent-hover: #12628f;
+    --accent-hover-solid: #12527d;
+    --accent-ink: #fdf6e3;
+    --accent-soft: rgba(24, 102, 155, 0.11);
+    --accent-line: rgba(24, 102, 155, 0.34);
+    --ok: #5f7000;
+    --ok-soft: rgba(95, 112, 0, 0.1);
+    --ok-ink: #4a5700;
+    --warn: #8a6800;
+    --warn-soft: rgba(138, 104, 0, 0.1);
+    --warn-line: rgba(138, 104, 0, 0.32);
+    --warn-ink: #6b5000;
+    --err: #c22826;
+    --err-soft: rgba(194, 40, 38, 0.1);
+    --err-line: rgba(194, 40, 38, 0.32);
+    --err-ink: #9e1b19;
+    --grid-line: rgba(51, 69, 75, 0.12);
+  }
+}

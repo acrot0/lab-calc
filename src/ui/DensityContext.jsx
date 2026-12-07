@@ -41,7 +41,7 @@ export function DensityProvider({ store, children }) {
  * with the gaps set by the current multiplier. At a glance the button shows
  * what it controls, which a fixed glyph could not.
  */
-export function DensityToggle() {
+function DensityToggle() {
   const ctx = useContext(Ctx);
   const density = ctx?.density ?? DEFAULT_DENSITY;
   const cycle = ctx?.cycle ?? (() => {});

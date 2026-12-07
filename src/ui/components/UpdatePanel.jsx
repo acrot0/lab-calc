@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import {
@@ -49,37 +49,71 @@ export default function UpdatePanel() {
     supported: typeof __TAURI_UPDATER__ !== 'undefined' && __TAURI_UPDATER__,
   }));
   const [busy, setBusy] = useState(false);
+  const pendingUpdateRef = useRef(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
-  const onEvent = useCallback((next) => setState(next), []);
+  const releaseCachedUpdate = useCallback(() => {
+    const cached = pendingUpdateRef.current;
+    pendingUpdateRef.current = null;
+    if (cached && typeof cached.close === 'function') {
+      Promise.resolve(cached.close()).catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => () => {
+    releaseCachedUpdate();
+  }, [releaseCachedUpdate]);
+
+  const onEvent = useCallback((next) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
 
   const check = useCallback(async () => {
     setBusy(true);
     try {
+      releaseCachedUpdate();
       const updater = await loadUpdater();
-      await runUpdateCheck({ updater, state, onEvent });
-    } catch (e) {
-      onEvent(reduceUpdate(state, { type: 'failed', code: 'unknown' }));
+      const cachingUpdater = {
+        ...updater,
+        check: async () => {
+          const found = await updater.check();
+          pendingUpdateRef.current = found ?? null;
+          return found;
+        },
+      };
+      await runUpdateCheck({ updater: cachingUpdater, state: stateRef.current, onEvent });
+    } catch {
+      onEvent(reduceUpdate(stateRef.current, { type: 'failed', code: 'unknown' }));
     } finally {
       setBusy(false);
     }
-  }, [state, onEvent]);
+  }, [onEvent, releaseCachedUpdate]);
 
   const install = useCallback(async () => {
     setBusy(true);
     try {
-      const { check: checkFn } = await loadUpdater();
-      const update = await checkFn();
+      let update = pendingUpdateRef.current;
       if (!update) {
-        onEvent(reduceUpdate(state, { type: 'checkNone' }));
+        const { check: checkFn } = await loadUpdater();
+        update = await checkFn();
+        pendingUpdateRef.current = update ?? null;
+      }
+      if (!update) {
+        onEvent(reduceUpdate(stateRef.current, { type: 'checkNone' }));
         return;
       }
-      await runUpdateInstall({ update, state, onEvent });
-    } catch (e) {
-      onEvent(reduceUpdate(state, { type: 'failed', code: 'unknown' }));
+      const finalState = await runUpdateInstall({ update, state: stateRef.current, onEvent });
+      if (finalState?.status === 'ready') {
+        releaseCachedUpdate();
+      }
+    } catch {
+      onEvent(reduceUpdate(stateRef.current, { type: 'failed', code: 'unknown' }));
     } finally {
       setBusy(false);
     }
-  }, [state, onEvent]);
+  }, [onEvent, releaseCachedUpdate]);
 
   const relaunch = useCallback(async () => {
     try {
@@ -89,9 +123,9 @@ export default function UpdatePanel() {
       // A failed relaunch leaves the new version installed and the old process
       // running. Saying so is more useful than a second error message, and the
       // user can close the window themselves.
-      onEvent(reduceUpdate(state, { type: 'failed', code: 'permission' }));
+      onEvent(reduceUpdate(stateRef.current, { type: 'failed', code: 'permission' }));
     }
-  }, [state, onEvent]);
+  }, [onEvent]);
 
   // Nothing to render on a build that cannot update itself.
   if (!state.supported) return null;

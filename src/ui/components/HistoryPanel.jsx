@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { filterHistory, visibleEntries, replayInputs, noteTags, allNoteTags, filterByTags } from '../history.mjs';
 import { filterByGroup, groupCounts, ungroupedCount, ALL_GROUPS } from '../groups.mjs';
@@ -8,7 +9,8 @@ import {
   downloadCsv, downloadMarkdown, downloadSealedBundle, downloadXlsx, parseBundle, detailColumns, exportPreview,
   bundlePreview, formatBytes, localStamp, toSealedBundle,
 } from '../export.mjs';
-import { verifyBundle, shortDigest } from '../audit-seal.mjs';
+import { shortDigest } from '../audit-seal.mjs';
+import { verifyRawBundle as verifyCryptographicBundle } from '../../export/bundle';
 import { SAVE_FAILED, SAVE_VIA_SHARE } from '../save-file.mjs';
 import EntryMeta from './EntryMeta.jsx';
 import ColumnPicker from './ColumnPicker.jsx';
@@ -18,6 +20,40 @@ import { recordSummary } from '../summaries.mjs';
 import { SCALE_FACTORS, scaleKind, preservedKeys } from '../scale-inputs.mjs';
 import { fieldLabel } from '../field-labels.mjs';
 import { ArtEmptyHistory, ArtEmptySearch } from './Illustrations.jsx';
+
+const TAMPER_REASON_TEXT = {
+  zh: {
+    hashMismatch: '数据载荷 SHA-256 摘要与封签不一致（文件内容已被修改）',
+    invalidSignature: 'ECDSA P-256 数字签名验证失败',
+    missingSignatureMaterial: 'v2 封签缺少签名或公钥材料',
+    signatureVerificationError: '签名验证过程出现异常',
+    malformedIntegrity: '完整性封签字段格式损坏',
+    invalidSha256: '封签中的 SHA-256 摘要格式无效',
+    unsupportedAlgorithm: '不支持的封签算法声明',
+    unsupportedSealVersion: '不支持的封签版本号',
+    unserializable: '备份数据无法规范化校验',
+    invalidJson: '备份文件 JSON 结构损坏',
+    notObject: '备份文件根节点不是有效对象',
+  },
+  en: {
+    hashMismatch: 'Payload SHA-256 digest does not match seal (file contents were modified)',
+    invalidSignature: 'ECDSA P-256 cryptographic signature verification failed',
+    missingSignatureMaterial: 'v2 seal is missing signature or public key material',
+    signatureVerificationError: 'Cryptographic signature verification threw an error',
+    malformedIntegrity: 'Integrity seal metadata is malformed',
+    invalidSha256: 'Integrity seal contains an invalid SHA-256 digest',
+    unsupportedAlgorithm: 'Unsupported seal algorithm identifier',
+    unsupportedSealVersion: 'Unsupported seal version',
+    unserializable: 'Backup payload could not be canonicalized for verification',
+    invalidJson: 'Backup JSON payload is corrupt',
+    notObject: 'Backup root payload is not an object',
+  },
+};
+
+function describeTamperReason(reason, locale) {
+  const table = locale === 'en' ? TAMPER_REASON_TEXT.en : TAMPER_REASON_TEXT.zh;
+  return table[reason] ?? (locale === 'en' ? `Integrity failure (${reason || 'unknown'})` : `完整性校验异常（${reason || '未知原因'}）`);
+}
 
 /*
  * The zero-history feature tour.
@@ -140,6 +176,7 @@ export default function HistoryPanel({
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState(null);
   const [verifyBanner, setVerifyBanner] = useState(null);
+  const [tamperBlocked, setTamperBlocked] = useState(null);
   const [trashOpen, setTrashOpen] = useState(false);
   /*
    * Two-step confirmation for the destructive actions.
@@ -172,15 +209,7 @@ export default function HistoryPanel({
    * union. A Set rather than an array so toggling is membership, not splice.
    */
   const [tagFilter, setTagFilter] = useState(() => new Set());
-  /*
-   * How many rows are mounted. The full history caps at 500, and a search or
-   * filter narrows it long before then — but "all records" on a phone mounts
-   * 500 interactive rows at once (annotation editor, tag buttons, two-step
-   * delete per row). Rendering the first page and growing it on demand is the
-   * pagination answer for "a few hundred items"; virtualisation is the tool
-   * for thousands and this list never reaches them.
-   */
-  const [page, setPage] = useState(50);
+  const listScrollRef = useRef(null);
   const fileRef = useRef(null);
   const verifyFileRef = useRef(null);
   // Which fields the data view carries. `null` means all of them — see the
@@ -251,10 +280,32 @@ export default function HistoryPanel({
     [inGroup, tagFilter],
   );
   const shown = useMemo(() => filterHistory(inTags, query), [inTags, query]);
-  const visibleRows = useMemo(() => shown.slice(0, page), [shown, page]);
   const counts = useMemo(() => groupCounts(live), [live]);
   const ungrouped = useMemo(() => ungroupedCount(live), [live]);
   const tags = useMemo(() => allNoteTags(live), [live]);
+
+  const rowVirtualizer = useVirtualizer({
+    count: shown.length,
+    getScrollElement: () => listScrollRef.current,
+    estimateSize: () => 88,
+    overscan: 8,
+    useFlushSync: false,
+    initialRect: { width: 320, height: 640 },
+    observeElementRect: (instance, cb) => {
+      const el = instance.scrollElement;
+      if (!el) return undefined;
+      const report = () => {
+        const rect = el.getBoundingClientRect();
+        // Keep initialRect in non-layout test environments (jsdom reports 0x0).
+        if (rect.height > 0) cb({ width: rect.width, height: rect.height });
+      };
+      report();
+      if (typeof ResizeObserver === 'undefined') return undefined;
+      const ro = new ResizeObserver(report);
+      ro.observe(el);
+      return () => ro.disconnect();
+    },
+  });
 
   function toggleTag(tag) {
     setTagFilter((prev) => {
@@ -388,16 +439,7 @@ export default function HistoryPanel({
    * search box would be data loss with no warning.
    */
   async function verifyRawBundle(rawText) {
-    let parsedObj = null;
-    try {
-      parsedObj = JSON.parse(rawText);
-    } catch {
-      return null;
-    }
-    if (!parsedObj || typeof parsedObj !== 'object' || Array.isArray(parsedObj)) {
-      return null;
-    }
-    const verification = await verifyBundle(parsedObj);
+    const verification = await verifyCryptographicBundle(rawText);
     setVerifyBanner(verification);
     return verification;
   }
@@ -423,30 +465,47 @@ export default function HistoryPanel({
     await verifyBackupFile(file);
   }
 
+  function commitImport(result) {
+    const source = allEntries ?? entries;
+    if (result.entries.length === 0) {
+      setNotice({ kind: 'err', text: t('history.importErr_empty') });
+      return;
+    }
+    const before = source.length;
+    onImport(result.entries);
+    onImportExtras?.(result);
+    // The count reported is what the merge actually kept, not what the file
+    // held — otherwise importing the same file twice claims new records.
+    const dup = before + result.entries.length - new Set(
+      [...source, ...result.entries].map((e) => e.id),
+    ).size;
+    const key = dup > 0 ? 'history.importDup' : 'history.importOk';
+    const extra = result.dropped > 0 ? t('history.importDropped', { dropped: result.dropped }) : '';
+    setNotice({ kind: 'ok', text: t(key, { n: result.entries.length - dup, dup }) + extra });
+  }
+
   async function doImport(file) {
     if (!file) return;
     const rawText = await file.text();
     const result = parseBundle(rawText);
-    const source = allEntries ?? entries;
     if (!result.ok) {
       setVerifyBanner(null);
+      setTamperBlocked(null);
       setNotice({ kind: 'err', text: t(`history.importErr_${result.code}`) });
     } else {
-      await verifyRawBundle(rawText);
-      if (result.entries.length === 0) {
-        setNotice({ kind: 'err', text: t('history.importErr_empty') });
+      const verification = await verifyRawBundle(rawText);
+      // Hard-block tampered bundles by default (P0 #17): never silently import altered records.
+      if (verification?.status === 'tampered') {
+        setTamperBlocked({ result, verification, acknowledged: false });
+        setNotice({
+          kind: 'err',
+          text: locale === 'en'
+            ? `Import blocked: backup failed integrity verification (${describeTamperReason(verification.reason, locale)}).`
+            : `已拦截导入：备份文件未通过完整性校验（${describeTamperReason(verification.reason, locale)}）。`,
+        });
       } else {
-        const before = source.length;
-        onImport(result.entries);
-        onImportExtras?.(result);
-        // The count reported is what the merge actually kept, not what the file
-        // held — otherwise importing the same file twice claims new records.
-        const dup = before + result.entries.length - new Set(
-          [...source, ...result.entries].map((e) => e.id),
-        ).size;
-        const key = dup > 0 ? 'history.importDup' : 'history.importOk';
-        const extra = result.dropped > 0 ? t('history.importDropped', { dropped: result.dropped }) : '';
-        setNotice({ kind: 'ok', text: t(key, { n: result.entries.length - dup, dup }) + extra });
+        setTamperBlocked(null);
+        commitImport(result);
       }
     }
     if (fileRef.current) fileRef.current.value = '';
@@ -655,54 +714,158 @@ export default function HistoryPanel({
         </div>
       )}
 
-      {verifyBanner && (
-        <div
-          className={`audit-verify-badge is-${verifyBanner.status === 'invalid' ? 'tampered' : verifyBanner.status}`}
-          role={verifyBanner.status === 'tampered' || verifyBanner.status === 'invalid' ? 'alert' : 'status'}
-        >
-          <span className="audit-verify-icon" aria-hidden="true">
-            {verifyBanner.status === 'valid' && <Icons.check size={ICON_SIZE.inline} />}
-            {(verifyBanner.status === 'tampered' || verifyBanner.status === 'invalid') && (
-              <Icons.warning size={ICON_SIZE.inline} />
-            )}
-            {verifyBanner.status === 'unsigned' && <Icons.notice size={ICON_SIZE.inline} />}
-          </span>
-          <div className="audit-verify-body">
-            {verifyBanner.status === 'valid' && (
-              <>
-                <strong>{t('history.sealValid', { shortCode: verifyBanner.shortCode })}</strong>
-                <span className="audit-verify-meta">
-                  {[
-                    verifyBanner.algorithm,
-                    verifyBanner.sealedAt ? localStamp(verifyBanner.sealedAt, locale) : null,
-                    verifyBanner.appVersion ? `v${verifyBanner.appVersion}` : null,
-                  ].filter(Boolean).join(' · ')}
-                </span>
-              </>
-            )}
-            {verifyBanner.status === 'tampered' && (
-              <strong>
-                {t('history.sealTampered', {
-                  expected: shortDigest(verifyBanner.expected) || verifyBanner.expected,
-                  actual: verifyBanner.shortCode || verifyBanner.actual,
-                })}
-              </strong>
-            )}
-            {verifyBanner.status === 'unsigned' && (
-              <span>{t('history.sealUnsigned')}</span>
-            )}
-            {verifyBanner.status === 'invalid' && (
-              <strong>{t('history.sealInvalid')}</strong>
-            )}
-          </div>
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => setVerifyBanner(null)}
-            aria-label={t('history.dismiss')}
+      {verifyBanner && (() => {
+        const isOk = verifyBanner.status === 'verified'
+          || verifyBanner.status === 'legacy-verified'
+          || verifyBanner.status === 'valid';
+        const isBad = verifyBanner.status === 'tampered' || verifyBanner.status === 'invalid';
+        const badgeMod = isOk ? 'valid' : isBad ? 'tampered' : verifyBanner.status;
+        return (
+          <div
+            className={`audit-verify-badge is-${badgeMod}`}
+            role={isBad ? 'alert' : 'status'}
           >
-            <Icons.close size={ICON_SIZE.inline} aria-hidden="true" />
-          </button>
+            <span className="audit-verify-icon" aria-hidden="true">
+              {isOk && <Icons.check size={ICON_SIZE.inline} />}
+              {isBad && <Icons.warning size={ICON_SIZE.inline} />}
+              {verifyBanner.status === 'unsigned' && <Icons.notice size={ICON_SIZE.inline} />}
+            </span>
+            <div className="audit-verify-body">
+              {isOk && (
+                <>
+                  <strong>{t('history.sealValid', { shortCode: verifyBanner.shortCode })}</strong>
+                  <span className="audit-verify-meta">
+                    {[
+                      verifyBanner.status === 'verified'
+                        ? (locale === 'en' ? 'v2 ECDSA P-256' : 'v2 ECDSA P-256 签名有效')
+                        : verifyBanner.status === 'legacy-verified'
+                          ? (locale === 'en' ? 'Legacy SHA-256 verified' : '旧版 SHA-256 校验通过')
+                          : null,
+                      verifyBanner.algorithm,
+                      verifyBanner.sealedAt ? localStamp(verifyBanner.sealedAt, locale) : null,
+                      verifyBanner.appVersion ? `v${verifyBanner.appVersion}` : null,
+                    ].filter(Boolean).join(' · ')}
+                  </span>
+                </>
+              )}
+              {verifyBanner.status === 'tampered' && (
+                <>
+                  <strong>
+                    {verifyBanner.expected
+                      ? t('history.sealTampered', {
+                        expected: shortDigest(verifyBanner.expected) || verifyBanner.expected,
+                        actual: verifyBanner.shortCode || shortDigest(verifyBanner.actual) || verifyBanner.actual || '—',
+                      })
+                      : describeTamperReason(verifyBanner.reason, locale)}
+                  </strong>
+                  {verifyBanner.reason && (
+                    <span className="audit-verify-meta">
+                      {describeTamperReason(verifyBanner.reason, locale)}
+                    </span>
+                  )}
+                </>
+              )}
+              {verifyBanner.status === 'unsigned' && (
+                <span>{t('history.sealUnsigned')}</span>
+              )}
+              {verifyBanner.status === 'invalid' && (
+                <strong>{t('history.sealInvalid')}</strong>
+              )}
+            </div>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => setVerifyBanner(null)}
+              aria-label={t('history.dismiss')}
+            >
+              <Icons.close size={ICON_SIZE.inline} aria-hidden="true" />
+            </button>
+          </div>
+        );
+      })()}
+
+      {tamperBlocked && (
+        <div
+          className="tamper-block-alert"
+          role="alert"
+          style={{
+            marginTop: 'var(--s2)',
+            padding: 'var(--s3)',
+            borderRadius: 'var(--r-md)',
+            border: '1px solid var(--err-line)',
+            background: 'var(--err-soft)',
+            color: 'var(--ink)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--s2)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s2)', fontWeight: 700, color: 'var(--err)' }}>
+            <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />
+            <span>
+              {locale === 'en'
+                ? 'Security Alert: Tampered Backup Blocked'
+                : '安全警报：已阻止导入疑似篡改的备份'}
+            </span>
+          </div>
+          <p style={{ margin: 0, fontSize: 'var(--t-xs)', color: 'var(--ink-soft)' }}>
+            {describeTamperReason(tamperBlocked.verification?.reason, locale)}
+          </p>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'flex-start',
+              gap: 'var(--s2)',
+              fontSize: 'var(--t-xs)',
+              cursor: 'pointer',
+              color: 'var(--ink)',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={tamperBlocked.acknowledged}
+              onChange={(e) => setTamperBlocked((prev) => (
+                prev ? { ...prev, acknowledged: e.target.checked } : null
+              ))}
+              style={{ marginTop: 2, accentColor: 'var(--err)' }}
+            />
+            <span>
+              {locale === 'en'
+                ? 'I understand this backup failed cryptographic integrity verification and may contain altered laboratory records.'
+                : '我已知晓该备份未通过加密完整性校验，其中实验记录可能已被篡改。'}
+            </span>
+          </label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s2)', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setTamperBlocked(null);
+                setNotice({
+                  kind: 'ok',
+                  text: locale === 'en' ? 'Tampered backup import cancelled.' : '已取消导入未通过校验的备份。',
+                });
+              }}
+            >
+              {locale === 'en' ? 'Cancel import' : '取消导入'}
+            </button>
+            <button
+              type="button"
+              className="link-btn"
+              disabled={!tamperBlocked.acknowledged}
+              style={{
+                color: tamperBlocked.acknowledged ? 'var(--err)' : 'var(--ink-muted)',
+                fontWeight: 600,
+              }}
+              onClick={() => {
+                const pending = tamperBlocked.result;
+                setTamperBlocked(null);
+                commitImport(pending);
+              }}
+            >
+              {locale === 'en' ? 'Force import anyway' : '确认风险并强制导入'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -814,99 +977,121 @@ export default function HistoryPanel({
             : t('history.groupEmpty')}
         </div>
       ) : (
-        <div className="history-list">
-          {visibleRows.map((e) => {
-            const summary = recordSummary(e, t);
-            return (
-              <div className="history-item" key={e.id}>
-                <div className="body">
-                  <div className="summary">{summary}</div>
-                  <div className="when">{new Date(e.at).toLocaleString()}</div>
-                  {typeof e.note === 'string' && e.note.trim() !== '' && (
-                    <div className="history-note">
-                      {noteTags(e.note).length === 0
-                        ? e.note
-                        : e.note.split(/(#[\w\u4e00-\u9fff-]+)/g).map((part, i) => {
-                          const m = part.match(/^#(.+)$/);
-                          if (!m || !/[^\p{P}\p{S}]/u.test(m[1])) return part;
-                          const tag = m[1];
-                          const on = tagFilter.has(tag);
-                          return (
-                            <button
-                              type="button"
-                              key={i}
-                              className={`note-tag${on ? ' is-on' : ''}`}
-                              aria-pressed={on}
-                              title={t('history.tagToggle')}
-                              onClick={() => toggleTag(tag)}
-                            >
-                              #{tag}
-                            </button>
-                          );
-                        })}
-                    </div>
-                  )}
-                  {onMeta && (
-                    <EntryMeta
-                      entry={e} onSave={onMeta} onNote={onNote}
-                      groups={groups} onGroupChange={onSetRecordGroup}
-                    />
-                  )}
-                </div>
-                <button
-                  className="icon-btn"
-                  title={t('history.replay')}
-                  aria-label={`${t('history.replay')}: ${summary}`}
-                  onClick={() => onReplay(e)}
-                >
-                  <Icons.replay size={ICON_SIZE.inline} aria-hidden="true" />
-                </button>
-                {/*
-                  Batch scaling, on the records it means something for.
-
-                  Gated on `scaleKind`, which reads the same recipe registry the
-                  procedure steps use: a kind that has bench steps is one a
-                  person makes with their hands, and those are exactly the ones
-                  another batch size is meaningful for. A Nernst potential is a
-                  property of a cell, so it gets no button rather than a button
-                  that produces a meaningless record.
-                */}
-                {onScale && scaleKind(e.kind) && (
-                  <ScaleMenu entry={e} summary={summary} onScale={onScale} />
-                )}
-                <button
-                  className="icon-btn"
-                  title={t('history.remove')}
-                  aria-label={`${t('history.remove')}: ${summary}`}
-                  onClick={() => {
-                    if (confirming !== e.id) {
-                      armConfirm(e.id);
-                      return;
-                    }
-                    disarmConfirm();
-                    onRemove(e.id);
-                    // One record at a time, so the message names it rather than
-                    // counting. "Undo" with no object is the version of this
-                    // that gets clicked wrongly a second time.
-                    undo.offer(t('history.undoRemoved'), () => onRestore(e.id));
+        <div
+          ref={listScrollRef}
+          className="history-list"
+          style={{
+            overflowY: 'auto',
+            maxHeight: 'min(65vh, 560px)',
+            position: 'relative',
+          }}
+        >
+          <div
+            style={{
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const e = shown[virtualRow.index];
+              if (!e) return null;
+              const summary = recordSummary(e, t);
+              return (
+                <div
+                  key={e.id}
+                  data-index={virtualRow.index}
+                  ref={rowVirtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${virtualRow.start}px)`,
                   }}
                 >
-                  {confirming === e.id
-                    ? <span className="confirm-text">{t('history.confirmDel')}</span>
-                    : <Icons.remove size={ICON_SIZE.inline} aria-hidden="true" />}
-                </button>
-              </div>
-            );
-          })}
-          {shown.length > visibleRows.length && (
-            <button
-              type="button"
-              className="link-btn history-more"
-              onClick={() => setPage((n) => n + 100)}
-            >
-              {t('history.more', { n: shown.length - visibleRows.length })}
-            </button>
-          )}
+                  <div className="history-item">
+                    <div className="body">
+                      <div className="summary">{summary}</div>
+                      <div className="when">{new Date(e.at).toLocaleString()}</div>
+                      {typeof e.note === 'string' && e.note.trim() !== '' && (
+                        <div className="history-note">
+                          {noteTags(e.note).length === 0
+                            ? e.note
+                            : e.note.split(/(#[\w\u4e00-\u9fff-]+)/g).map((part, i) => {
+                              const m = part.match(/^#(.+)$/);
+                              if (!m || !/[^\p{P}\p{S}]/u.test(m[1])) return part;
+                              const tag = m[1];
+                              const on = tagFilter.has(tag);
+                              return (
+                                <button
+                                  type="button"
+                                  key={i}
+                                  className={`note-tag${on ? ' is-on' : ''}`}
+                                  aria-pressed={on}
+                                  title={t('history.tagToggle')}
+                                  onClick={() => toggleTag(tag)}
+                                >
+                                  #{tag}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      )}
+                      {onMeta && (
+                        <EntryMeta
+                          entry={e} onSave={onMeta} onNote={onNote}
+                          groups={groups} onGroupChange={onSetRecordGroup}
+                        />
+                      )}
+                    </div>
+                    <button
+                      className="icon-btn"
+                      title={t('history.replay')}
+                      aria-label={`${t('history.replay')}: ${summary}`}
+                      onClick={() => onReplay(e)}
+                    >
+                      <Icons.replay size={ICON_SIZE.inline} aria-hidden="true" />
+                    </button>
+                    {/*
+                      Batch scaling, on the records it means something for.
+
+                      Gated on `scaleKind`, which reads the same recipe registry the
+                      procedure steps use: a kind that has bench steps is one a
+                      person makes with their hands, and those are exactly the ones
+                      another batch size is meaningful for. A Nernst potential is a
+                      property of a cell, so it gets no button rather than a button
+                      that produces a meaningless record.
+                    */}
+                    {onScale && scaleKind(e.kind) && (
+                      <ScaleMenu entry={e} summary={summary} onScale={onScale} />
+                    )}
+                    <button
+                      className="icon-btn"
+                      title={t('history.remove')}
+                      aria-label={`${t('history.remove')}: ${summary}`}
+                      onClick={() => {
+                        if (confirming !== e.id) {
+                          armConfirm(e.id);
+                          return;
+                        }
+                        disarmConfirm();
+                        onRemove(e.id);
+                        // One record at a time, so the message names it rather than
+                        // counting. "Undo" with no object is the version of this
+                        // that gets clicked wrongly a second time.
+                        undo.offer(t('history.undoRemoved'), () => onRestore(e.id));
+                      }}
+                    >
+                      {confirming === e.id
+                        ? <span className="confirm-text">{t('history.confirmDel')}</span>
+                        : <Icons.remove size={ICON_SIZE.inline} aria-hidden="true" />}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

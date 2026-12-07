@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  STANDARD_RECIPES,
-  CUSTOM_RECIPES_KEY,
-  scaleRecipe,
-  loadCustomRecipes,
-  addCustomRecipe,
-  removeCustomRecipe,
-} from '../src/calc/recipes.mjs';
+import { STANDARD_RECIPES, CUSTOM_RECIPES_KEY, scaleRecipe, loadCustomRecipes, addCustomRecipe, removeCustomRecipe } from '../src/core/aqueous';
 
 function createMemoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));

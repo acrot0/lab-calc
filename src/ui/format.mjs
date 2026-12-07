@@ -1,4 +1,4 @@
-import { roundPair } from '../calc/uncertainty.mjs';
+import { roundPair } from '../core/uncertainty';
 
 /**
  * Shared display helpers for the UI layer.

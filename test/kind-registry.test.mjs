@@ -4,7 +4,7 @@ import path from 'node:path';
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
 import { KIND_TO_TAB } from '../src/ui/history.mjs';
-import { formulaOf } from '../src/calc/data/formulas.mjs';
+import { formulaOf } from '../src/core/formula';
 import { toMarkdown } from '../src/ui/export.mjs';
 
 /*

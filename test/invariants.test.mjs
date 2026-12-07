@@ -1,19 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { fitFourPL, interpolateFourPL } from '../src/calc/reagent.mjs';
-import {
-  INHIBITION_MODELS,
-  evalInhibitionRate,
-  fitEnzymeInhibition,
-  chengPrusoff,
-} from '../src/calc/kinetics.mjs';
-import { hplcMethodTransfer } from '../src/calc/instrumental.mjs';
-import { hydrateConvert } from '../src/calc/solution.mjs';
-import { oligoTm } from '../src/calc/bio.mjs';
-import {
-  WORKFLOW_PRESETS,
-  evaluateWorkflow,
-  scaleWorkflowSteps,
-} from '../src/calc/workflow.mjs';
+import { fitFourPL, interpolateFourPL } from '../src/core/spectro-calib';
+import { INHIBITION_MODELS, evalInhibitionRate, fitEnzymeInhibition, chengPrusoff } from '../src/core/kinetics';
+import { hplcMethodTransfer } from '../src/core/spectro-calib';
+import { hydrateConvert } from '../src/core/aqueous';
+import { oligoTm } from '../src/core/molbio';
+import { WORKFLOW_PRESETS, evaluateWorkflow, scaleWorkflowSteps } from '../src/core/bench';
 
 /**
  * Deterministic Mulberry32 PRNG so property-based scientific invariant checks

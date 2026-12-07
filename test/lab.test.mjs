@@ -1,17 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  AVOGADRO,
-  NUCLEOTIDE_MASS,
-  COUNTABLE_MIN,
-  COUNTABLE_MAX,
-  moleConvert,
-  cfuPerMl,
-  nucleicAcid,
-  masterMix,
-  inVivoFormulation,
-  SDS_PAGE_RANGES,
-  sdsPageGel,
-} from '../src/calc/lab.mjs';
+import { AVOGADRO, NUCLEOTIDE_MASS, COUNTABLE_MIN, COUNTABLE_MAX, moleConvert, cfuPerMl, nucleicAcid, masterMix, inVivoFormulation, SDS_PAGE_RANGES, sdsPageGel } from '../src/core/molbio';
 
 /**
  * Reference values are hand-computed and cross-checked against the published

@@ -92,3 +92,24 @@ Standard atomic weights follow IUPAC 2021. Physical constants (Avogadro's
 number, the gas constant, the Faraday constant) follow CODATA 2018. These are
 facts rather than creative works and are not copyrightable, but the edition is
 named so a future reader can check a value against its source.
+
+---
+
+## Bioicons (CC0-1.0 subset)
+
+- **Source:** https://github.com/duerrsimon/bioicons (strictly under `static/icons/cc-0/`)
+- **Licence:** **CC0-1.0** (Public Domain Dedication)
+- **Used in:** `src/ui/assets/apparatus.tsx` (generated via `scripts/import-svg-asset.mjs`, provenance and SHA-256 recorded in `src/ui/assets/manifest.json`)
+- **What was taken:** selected CC0 wet-lab apparatus SVGs (`freezer_tube.svg`, `agarose-gel.svg`, `96-well-plate-2d.svg`, `chromatography.svg`, `bottle-transparent-protected-2d.svg`), normalized to ISO 128-2 stroke weights and theme CSS custom properties. All `cc-by`, `cc-by-sa`, and GPL paths are excluded by the pipeline's license guard.
+
+## UN GHS Hazard Pictograms (`@ghs-hazard-pictograms/assets`)
+
+- **Source:** https://github.com/karlnorling/ghs-hazard-pictograms (UNECE Globally Harmonized System of Classification and Labelling of Chemicals)
+- **Licence:** **UN Public Domain** (regulatory pictograms) / **MIT** (SVG packaging by Karl Norling)
+- **Used in:** `src/ui/assets/ghs.tsx` (generated via `scripts/import-svg-asset.mjs`, SHA-256 recorded in `src/ui/assets/manifest.json`)
+- **What was taken:** all nine official UN GHS hazard pictograms (`GHS01`–`GHS09`), preserving official UNECE diamond proportions and regulatory color roles with monochrome thermal-label CSS variable overrides.
+
+## Runtime UI libraries
+
+- **`@base-ui/react`** — MIT License, Copyright (c) Material-UI SAS (https://github.com/mui/base-ui). Used for accessible Dialog, Popover, Tooltip, Tabs, and Menu primitives in `src/ui/primitives/Overlays.tsx`.
+- **`@tanstack/react-virtual`** — MIT License, Copyright (c) Tanner Linsley (https://github.com/TanStack/virtual). Used for virtualized history ledger rendering.

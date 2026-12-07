@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { electronConfig } from '../src/calc/config.mjs';
-import { ELEMENTS, elementBySymbol } from '../src/calc/elements.mjs';
+import { electronConfig } from '../src/core/elements';
+import { ELEMENTS, elementBySymbol } from '../src/core/elements';
 
 /** Count the electrons a config string accounts for, core included. */
 const CORE_Z = { He: 2, Ne: 10, Ar: 18, Kr: 36, Xe: 54, Rn: 86 };

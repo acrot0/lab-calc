@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { ApparatusIcon, APPARATUS_REGISTRY } from '../assets/apparatus';
 
 /**
  * Hand-drawn SVG illustrations for empty states and the notice panel.
@@ -93,7 +94,7 @@ export function ArtEmptyHistory() {
 
       {/* The book: page block, then the ruled lines on top. */}
       <rect x="12" y="24" width="42" height="56" rx="3.5" fill="var(--surface-3)" />
-      <rect x="12" y="24" width="42" height="56" rx="3.5" stroke="var(--text-dim)" strokeOpacity="0.45" />
+      <rect x="12" y="24" width="42" height="56" rx="3.5" stroke="var(--text-dim)" strokeOpacity="0.45" strokeWidth="1.2" />
       <rect x="15" y="27" width="36" height="50" rx="2" fill="var(--text-dim)" opacity="0.06" />
       <path d="M21 24v56" stroke="var(--text-dim)" strokeOpacity="0.35" strokeWidth="1.2" />
 
@@ -385,7 +386,7 @@ export function ArtConvert() {
  *
  * The ring is at the point the flask is filled to, so the liquid stops there.
  */
-export function ArtFlask() {
+function ArtFlask() {
   const u = useGradientId();
   return (
     <Art size={72}>
@@ -399,9 +400,9 @@ export function ArtFlask() {
 
       <ellipse cx="48" cy="85" rx="14" ry="2.6" fill="var(--text-dim)" opacity="0.13" />
 
-      {/* Pear-shaped body: flat base, widest at a third up, drawing in to the neck. */}
+      {/* Pear-shaped body: flat base, widest at a third up, drawing in to a slender neck extending past the y=33.5 ring. */}
       <path
-        d="M45.1 14h5.8v16.3c0 3.2 4.5 5.6 7.3 12.2 2 4.7 0.2 8.6-0.2 12.9-0.5 5-0.4 9.6-0.4 12.6H37.6c0-3 0.1-7.6-0.4-12.6-0.4-4.3-2.2-8.2-0.2-12.9 2.8-6.6 7.3-9 7.3-12.2V14Z"
+        d="M45.1 14h5.8v23c0 3.2 4.3 5.4 7.1 11.4 1.8 3.9 0.4 7.8 0 11.6-0.4 3.4-0.4 6-0.4 8H38.4c0-2 0-4.6-0.4-8-0.4-3.8-1.8-7.7 0-11.6 2.8-6 7.1-8.2 7.1-11.4V14Z"
         fill={`url(#${u}-body)`}
         stroke="var(--accent)"
         strokeOpacity="0.6"
@@ -409,16 +410,16 @@ export function ArtFlask() {
         strokeLinejoin="round"
       />
 
-      {/* Liquid, filled to the ring. Bright band at the surface reads as a level. */}
+      {/* Liquid, filled cleanly to the Class A graduation ring at y=33.5. */}
       <path
-        d="M38.1 68.6c0-3 0.1-7.6-0.4-12.6-0.2-2-0.7-3.9-1-5.5h22.6c-0.3 1.6-0.8 3.5-1 5.5-0.5 5-0.4 9.6-0.4 12.6Z"
+        d="M45.5 33.5h5v3.5c0 3.3 4.1 5.5 6.8 11.4 1.7 3.7 0.4 7.5 0 11.2-0.4 3.2-0.4 5.7-0.4 7.6H39.1c0-1.9 0-4.4-0.4-7.6-0.4-3.7-1.7-7.5 0-11.2 2.7-5.9 6.8-8.1 6.8-11.4V33.5Z"
         fill="var(--accent)"
         opacity="0.42"
       />
-      <path d="M36.7 50.5h22.6" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M45.4 33.5h5.2" stroke="var(--accent)" strokeWidth="1.2" strokeLinecap="round" />
 
-      {/* The single graduation ring, in the neck. */}
-      <path d="M45.4 33.5h5.2" stroke="var(--text-dim)" strokeOpacity="0.7" strokeWidth="1.2" strokeLinecap="round" />
+      {/* The single graduation ring, etched across the neck at y=33.5 matching the meniscus. */}
+      <path d="M44.2 33.5h7.6" stroke="var(--text-dim)" strokeOpacity="0.7" strokeWidth="1.2" strokeLinecap="round" />
 
       {/* Stopper, drawn as a shallow trapezoid: a flask at rest is stoppered. */}
       <path
@@ -431,7 +432,7 @@ export function ArtFlask() {
       />
 
       {/* Neck glint — the detail that says glass rather than shape. */}
-      <path d="M46.3 20v10" stroke="white" strokeOpacity="0.45" strokeWidth="0.6" strokeLinecap="round" />
+      <path d="M46.3 18v11" stroke="white" strokeOpacity="0.45" strokeWidth="0.6" strokeLinecap="round" />
     </Art>
   );
 }
@@ -457,7 +458,7 @@ export function ArtFlask() {
  * The first tube is the darkest because it holds the stock. The last is nearly
  * clear, which is what the far end of a five-step 10× series looks like.
  */
-export function ArtTubes() {
+function ArtTubes() {
   const u = useGradientId();
   const TUBES = [
     { x: 20, level: 54, opacity: 0.75 },
@@ -526,5 +527,57 @@ export function ArtTubes() {
         </g>
       ))}
     </Art>
+  );
+}
+
+/**
+ * Canonical mapping from calculator/tool tab IDs to ISO 128-2 wet-lab apparatus assets.
+ * Allows any tab empty state or header to render crisp domain-appropriate vector apparatus.
+ */
+const TAB_APPARATUS_MAP = {
+  dashboard: 'reagentBottle',
+  weigh: 'balance',
+  dilute: 'pipette',
+  buffer: 'phElectrode',
+  series: 'plate96',
+  ph: 'phElectrode',
+  percent: 'reagentBottle',
+  curve: 'phElectrode',
+  kinetics: 'plate96',
+  reagent: 'reagentBottle',
+  spectro: 'cuvette',
+  lab: 'centrifuge',
+  colligative: 'reagentBottle',
+  convert: 'balance',
+  reaction: 'reagentBottle',
+  electro: 'galvanicCell',
+  elements: 'reagentBottle',
+  bio: 'pcrTube',
+  gel: 'gel',
+  uncertainty: 'balance',
+  stats: 'plate96',
+  analytical: 'hplcColumn',
+  physical: 'cuvette',
+  inventory: 'reagentBottle',
+  timers: 'microtube',
+  workflow: 'pipette',
+};
+
+/**
+ * ISO 128-2 apparatus art bridge for tab empty states and tool headers.
+ * Accepts either a direct `ApparatusId` (`name="pipette"`) or a tab id (`tab="spectro"`).
+ */
+export function ApparatusArt({ name, tab, size = 64, title, className = '', ...rest }) {
+  const key = name && name in APPARATUS_REGISTRY
+    ? name
+    : (TAB_APPARATUS_MAP[name ?? tab] ?? 'reagentBottle');
+  return (
+    <ApparatusIcon
+      name={key}
+      size={size}
+      title={title}
+      className={`art apparatus-art${className ? ` ${className}` : ''}`}
+      {...rest}
+    />
   );
 }

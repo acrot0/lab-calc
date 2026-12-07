@@ -48,8 +48,17 @@ android {
          * No default: if the property is missing the build fails loudly rather
          * than quietly shipping code 1 again.
          */
-        versionCode project.hasProperty('appVersionCode') ? project.appVersionCode.toInteger() : 0
-        versionName project.hasProperty('appVersion') ? project.appVersion : "0.0.0"
+        if (!project.hasProperty('appVersionCode')) {
+            throw new GradleException('Missing required Gradle property -PappVersionCode (e.g. -PappVersionCode=20001).')
+        }
+        def resolvedVersionName = project.hasProperty('appVersionName')
+            ? project.property('appVersionName')
+            : (project.hasProperty('appVersion') ? project.property('appVersion') : null)
+        if (!resolvedVersionName || resolvedVersionName.toString().trim().isEmpty()) {
+            throw new GradleException('Missing required Gradle property -PappVersionName (e.g. -PappVersionName=2.0.1).')
+        }
+        versionCode project.property('appVersionCode').toString().toInteger()
+        versionName resolvedVersionName.toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

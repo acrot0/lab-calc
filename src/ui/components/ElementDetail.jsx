@@ -1,8 +1,26 @@
 import React from 'react';
-import { categoryOf, blockOf } from '../../calc/elements.mjs';
-import { discoveryOf } from '../../calc/element-discovery.mjs';
+import { categoryOf, blockOf } from '../../core/elements';
+import { discoveryOf } from '../../core/elements';
 import { fmt, fmtSci } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
+import { BohrAtom } from '../assets/bohr-atom';
+
+/** Aggregate subshell occupancies `{ n, l, count }` into principal shell counts `[K, L, M, ...]`. */
+function shellCountsFromConfig(cfg) {
+  if (!cfg || !Array.isArray(cfg.shells) || cfg.shells.length === 0) return [];
+  let maxN = 0;
+  for (const sub of cfg.shells) {
+    if (sub && typeof sub.n === 'number' && sub.n > maxN) maxN = sub.n;
+  }
+  if (maxN <= 0) return [];
+  const counts = new Array(maxN).fill(0);
+  for (const sub of cfg.shells) {
+    if (sub && typeof sub.n === 'number' && sub.n >= 1 && typeof sub.count === 'number') {
+      counts[sub.n - 1] += sub.count;
+    }
+  }
+  return counts;
+}
 
 /**
  * An era as a sentence, e.g. "before 5000 BC" or "c. AD 300".
@@ -34,6 +52,7 @@ export default function ElementDetail({ element, chemPeriod, onDetachedRow, conf
   const cat = categoryOf(selected);
   const blk = blockOf(selected);
   const disc = discoveryOf(selected.number);
+  const shellCounts = shellCountsFromConfig(cfg);
 
   return (
     <div className="result" role="status" aria-live="polite">
@@ -141,8 +160,55 @@ export default function ElementDetail({ element, chemPeriod, onDetachedRow, conf
         </div>
       </div>
 
-      <div className="hint">
-        {t('elements.config')} <code className="cfg">{cfg.shorthand}</code>
+      <div
+        className="element-config-block"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 'var(--s4)',
+          marginTop: 'var(--s3)',
+          padding: 'var(--s3)',
+          borderRadius: 'var(--r-md)',
+          border: '1px solid var(--rule)',
+          background: 'var(--surface-2)',
+        }}
+      >
+        {shellCounts.length > 0 && (
+          <BohrAtom
+            shells={shellCounts}
+            symbol={selected.symbol}
+            atomicNumber={selected.number}
+            size={136}
+          />
+        )}
+        <div style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--s1)' }}>
+          <div className="hint" style={{ margin: 0 }}>
+            {t('elements.config')} <code className="cfg">{cfg.shorthand}</code>
+          </div>
+          {cfg.full && cfg.full !== cfg.shorthand && (
+            <div
+              className="hint"
+              style={{ margin: 0, fontFamily: 'var(--font-code)', fontSize: 'var(--t-xs)', color: 'var(--ink-soft)' }}
+            >
+              {cfg.full}
+            </div>
+          )}
+          {shellCounts.length > 0 && (
+            <div
+              className="hint"
+              style={{
+                margin: 0,
+                fontFamily: 'var(--font-code)',
+                fontSize: 'var(--t-xs)',
+                fontVariantNumeric: 'tabular-nums',
+                color: 'var(--ink-soft)',
+              }}
+            >
+              {shellCounts.join(' · ')}
+            </div>
+          )}
+        </div>
       </div>
       <div className="hint">
         {t('elements.massSourceNote', {

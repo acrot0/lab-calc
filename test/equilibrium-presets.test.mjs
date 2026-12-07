@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { speciate } from '../src/calc/equilibrium.mjs';
-import { EQUILIBRIUM_PRESETS, presetById } from '../src/calc/equilibrium-presets.mjs';
+import { speciate } from '../src/core/equilibrium';
+import { EQUILIBRIUM_PRESETS, presetById } from '../src/core/equilibrium';
 
 /**
  * The built-in systems, checked against their own stated expectations.

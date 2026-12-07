@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  R_GAS, arrhenius, concentrationAt, crossoverTemperature, degreeOfDissociation,
-  equilibriumConstant, eutectic, fitOrder, gibbsEnergy, halfLife, kohlrausch,
-  liquidusAt, molarConductivity, ostwaldDilutionLaw,
-} from '../src/calc/physical.mjs';
+import { R_GAS, arrhenius, concentrationAt, crossoverTemperature, degreeOfDissociation, equilibriumConstant, eutectic, fitOrder, gibbsEnergy, halfLife, kohlrausch, liquidusAt, molarConductivity, ostwaldDilutionLaw } from '../src/core/physical-electro';
 
 /** Synthetic rate constants from a known Ea and A, so the fit can be checked. */
 function arrheniusData({ tempsC, EaJ, A }) {

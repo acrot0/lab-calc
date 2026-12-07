@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  describe as describeStats, dixon, dixonCritical, fTest, grubbs,
-  linearFit, meanConfidenceInterval, rsd, tQuantile, tTest,
-} from '../src/calc/stats.mjs';
+import { describe as describeStats, dixon, dixonCritical, fTest, grubbs, linearFit, meanConfidenceInterval, rsd, tQuantile, tTest } from '../src/core/stats-dist';
 
 /*
  * Every critical value asserted here is a published figure, so these tests

@@ -1,14 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  PIPETTES,
-  ALL_PIPETTE_IDS,
-  PIPETTE_STORAGE_KEY,
-  DEFAULT_ACTIVE_PIPETTES,
-  loadActivePipettes,
-  saveActivePipettes,
-  planPipetteTransfer,
-  planAutoSerialDilution,
-} from '../src/calc/pipette.mjs';
+import { PIPETTES, ALL_PIPETTE_IDS, PIPETTE_STORAGE_KEY, DEFAULT_ACTIVE_PIPETTES, loadActivePipettes, saveActivePipettes, planPipetteTransfer, planAutoSerialDilution } from '../src/core/bench';
 
 describe('PIPETTES and DEFAULT_ACTIVE_PIPETTES', () => {
   it('should freeze the catalog and each pipette specification', () => {

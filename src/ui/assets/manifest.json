@@ -1,0 +1,335 @@
+{
+  "generatedAt": "2026-12-07T07:25:01.808Z",
+  "pipeline": "scripts/import-svg-asset.mjs",
+  "isoStrokeLadder": [
+    0.6,
+    1.2,
+    2.4,
+    3.6
+  ],
+  "apparatus": [
+    {
+      "id": "pipette",
+      "label": {
+        "zh": "移液器",
+        "en": "Micropipette"
+      },
+      "source": "local-iso128-geometry",
+      "upstreamUrl": null,
+      "license": "MIT",
+      "author": "Lab Calc ISO 128-2 Geometry",
+      "sha256": "9b03aea22328eb16e1d121c5def7b5c46811c5a2c3b46a692b0d5ce8d114eaa0",
+      "viewBox": "0 0 64 64",
+      "bytes": 508
+    },
+    {
+      "id": "microtube",
+      "label": {
+        "zh": "离心管",
+        "en": "Microcentrifuge Tube"
+      },
+      "source": "upstream-bioicons",
+      "upstreamUrl": "https://raw.githubusercontent.com/duerrsimon/bioicons/main/static/icons/cc-0/General_items/FGC/freezer_tube.svg",
+      "license": "CC0-1.0",
+      "author": "FGC (Bioicons)",
+      "sha256": "440f74b2d61901f0c9babf3d886df8121f24b13a964752548e1dfc4e7e46e073",
+      "viewBox": "0 0 13.57 51.51",
+      "bytes": 2051
+    },
+    {
+      "id": "gel",
+      "label": {
+        "zh": "琼脂糖凝胶",
+        "en": "Agarose Gel"
+      },
+      "source": "upstream-bioicons",
+      "upstreamUrl": "https://raw.githubusercontent.com/duerrsimon/bioicons/main/static/icons/cc-0/Microbiology/OpenClipart/agarose-gel.svg",
+      "license": "CC0-1.0",
+      "author": "OpenClipart (Bioicons)",
+      "sha256": "710424a0a1ceed7b15d6ed70cd30a0827e2f9107b1f16978220e740e7aac174c",
+      "viewBox": "0 0 154.56 262.53",
+      "bytes": 4306
+    },
+    {
+      "id": "plate96",
+      "label": {
+        "zh": "96 孔板",
+        "en": "96-Well Microplate"
+      },
+      "source": "upstream-bioicons",
+      "upstreamUrl": "https://raw.githubusercontent.com/duerrsimon/bioicons/main/static/icons/cc-0/Microbiology/OpenClipart/96-well-plate-2d.svg",
+      "license": "CC0-1.0",
+      "author": "OpenClipart (Bioicons)",
+      "sha256": "5bc2f00029ffc35957abeedad41bff95091b4f6dd5d345614b591a11d6512e6d",
+      "viewBox": "0 0 521.4 338.63",
+      "bytes": 37148
+    },
+    {
+      "id": "centrifuge",
+      "label": {
+        "zh": "离心机转子",
+        "en": "Centrifuge Rotor"
+      },
+      "source": "local-iso128-geometry",
+      "upstreamUrl": null,
+      "license": "MIT",
+      "author": "Lab Calc ISO 128-2 Geometry",
+      "sha256": "ad4983481a54aadfb9d4140bdee8f92bc9473019851974f8f63fac36f41db354",
+      "viewBox": "0 0 64 64",
+      "bytes": 896
+    },
+    {
+      "id": "pcrTube",
+      "label": {
+        "zh": "PCR 八联管",
+        "en": "PCR Microtube"
+      },
+      "source": "local-iso128-geometry",
+      "upstreamUrl": null,
+      "license": "MIT",
+      "author": "Lab Calc ISO 128-2 Geometry",
+      "sha256": "76deb2d53a4fead2d0967405224cd39b64049b0bd34d277c2633400d145db2f9",
+      "viewBox": "0 0 64 64",
+      "bytes": 650
+    },
+    {
+      "id": "hplcColumn",
+      "label": {
+        "zh": "HPLC 色谱柱",
+        "en": "HPLC Column"
+      },
+      "source": "upstream-bioicons",
+      "upstreamUrl": "https://raw.githubusercontent.com/duerrsimon/bioicons/main/static/icons/cc-0/Lab_apparatus/Graham-Delafield/chromatography.svg",
+      "license": "CC0-1.0",
+      "author": "Graham Delafield (Bioicons)",
+      "sha256": "4bfa5d80bc28e00ee7efca80d5db273e3318cd9f024d4ac17b16761cd36df4fb",
+      "viewBox": "0 0 750 750",
+      "bytes": 13990
+    },
+    {
+      "id": "phElectrode",
+      "label": {
+        "zh": "pH 复合电极",
+        "en": "pH Glass Electrode"
+      },
+      "source": "local-iso128-geometry",
+      "upstreamUrl": null,
+      "license": "MIT",
+      "author": "Lab Calc ISO 128-2 Geometry",
+      "sha256": "82cf3d3af062387b885b8b2e45541044e472610ba482da5783d6c05214734163",
+      "viewBox": "0 0 64 64",
+      "bytes": 815
+    },
+    {
+      "id": "cuvette",
+      "label": {
+        "zh": "石英比色皿",
+        "en": "Quartz Cuvette"
+      },
+      "source": "local-iso128-geometry",
+      "upstreamUrl": null,
+      "license": "MIT",
+      "author": "Lab Calc ISO 128-2 Geometry",
+      "sha256": "d6e6074e9fe04651c0147530f69514bdb33eb2eb7615a82d73e83d4c60f3f9ce",
+      "viewBox": "0 0 64 64",
+      "bytes": 776
+    },
+    {
+      "id": "galvanicCell",
+      "label": {
+        "zh": "原电池",
+        "en": "Galvanic Cell"
+      },
+      "source": "local-iso128-geometry",
+      "upstreamUrl": null,
+      "license": "MIT",
+      "author": "Lab Calc ISO 128-2 Geometry",
+      "sha256": "41fa97d9399c0fb21b7abb4bce340a5c474362bea1808760d658744d788f7b0e",
+      "viewBox": "0 0 64 64",
+      "bytes": 1170
+    },
+    {
+      "id": "balance",
+      "label": {
+        "zh": "分析天平",
+        "en": "Analytical Balance"
+      },
+      "source": "local-iso128-geometry",
+      "upstreamUrl": null,
+      "license": "MIT",
+      "author": "Lab Calc ISO 128-2 Geometry",
+      "sha256": "e50412ed296183bc78222932cb8512268831ee65c003af2f8e8072d387a50a4f",
+      "viewBox": "0 0 64 64",
+      "bytes": 741
+    },
+    {
+      "id": "reagentBottle",
+      "label": {
+        "zh": "试剂瓶",
+        "en": "Reagent Bottle"
+      },
+      "source": "upstream-bioicons",
+      "upstreamUrl": "https://raw.githubusercontent.com/duerrsimon/bioicons/main/static/icons/cc-0/Chemistry/OpenClipart/bottle-transparent-protected-2d.svg",
+      "license": "CC0-1.0",
+      "author": "OpenClipart (Bioicons)",
+      "sha256": "558bfb0cd1c65eac10553afb29c1eef5e5c6d63bbe043d0574ee8a3755390c83",
+      "viewBox": "0 0 40.679 103.704",
+      "bytes": 5917
+    }
+  ],
+  "ghs": [
+    {
+      "code": "GHS01",
+      "name": {
+        "zh": "爆炸物",
+        "en": "Explosive"
+      },
+      "signal": {
+        "zh": "危险",
+        "en": "Danger"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/physical_hazards_pictograms/ghs01_explosive/GHS-pictogram-explos.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "7daedecc22828389b734a0735a0e207f483184b1e4e3446e8b009df9ebff1c43",
+      "viewBox": "0 0 579 579",
+      "bytes": 17517
+    },
+    {
+      "code": "GHS02",
+      "name": {
+        "zh": "易燃",
+        "en": "Flammable"
+      },
+      "signal": {
+        "zh": "危险 / 警告",
+        "en": "Danger / Warning"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/physical_hazards_pictograms/ghs02_flammable/GHS-pictogram-flamme.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "e812ae23f6139af28167cab0a6ad131c116677121b785098a57213c281e03752",
+      "viewBox": "0 0 579 579",
+      "bytes": 733
+    },
+    {
+      "code": "GHS03",
+      "name": {
+        "zh": "氧化性",
+        "en": "Oxidizing"
+      },
+      "signal": {
+        "zh": "危险 / 警告",
+        "en": "Danger / Warning"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/physical_hazards_pictograms/ghs03_oxidizing/GHS-pictogram-rondflam.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "aab8cd9f2f842a499768ef1ac58a7ae2947e0a0b9ce9835167d4da1b45320904",
+      "viewBox": "0 0 579 579",
+      "bytes": 2932
+    },
+    {
+      "code": "GHS04",
+      "name": {
+        "zh": "加压气体",
+        "en": "Compressed Gas"
+      },
+      "signal": {
+        "zh": "警告",
+        "en": "Warning"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/physical_hazards_pictograms/ghs04_compressedgas/GHS-pictogram-bottle.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "5792f474c746302f73d075a91cf5eb5872fa4de1e2068b02f44537177746aeae",
+      "viewBox": "0 0 579 579",
+      "bytes": 2142
+    },
+    {
+      "code": "GHS05",
+      "name": {
+        "zh": "腐蚀性",
+        "en": "Corrosive"
+      },
+      "signal": {
+        "zh": "危险",
+        "en": "Danger"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/physical_and_health_hazard_pictograms/ghs05_corrosive/GHS-pictogram-acid.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "e70b57e57cb7a53ef97b8b0f9d7d143674293b6bb1338991dfebdfd5848097c0",
+      "viewBox": "0 0 735 735",
+      "bytes": 7741
+    },
+    {
+      "code": "GHS06",
+      "name": {
+        "zh": "急性毒性",
+        "en": "Acute Toxicity"
+      },
+      "signal": {
+        "zh": "危险",
+        "en": "Danger"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/health_hazards_pictograms/ghs06_toxic/GHS-pictogram-skull.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "8f84bcbb0e09d83011afda408e001cb9fc15603dba4a47a673b55db867ba4394",
+      "viewBox": "0 0 735 735",
+      "bytes": 5854
+    },
+    {
+      "code": "GHS07",
+      "name": {
+        "zh": "刺激/有害",
+        "en": "Irritant / Harmful"
+      },
+      "signal": {
+        "zh": "警告",
+        "en": "Warning"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/health_hazards_pictograms/ghs07_healthhazard_hazardoustoozonelayer/GHS-pictogram-exclam.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "0774fa5f0b69944b5732df42195310513745f1835222b7c6fe51dfb8cffa7372",
+      "viewBox": "0 0 5790 5790",
+      "bytes": 674
+    },
+    {
+      "code": "GHS08",
+      "name": {
+        "zh": "健康危害",
+        "en": "Health Hazard"
+      },
+      "signal": {
+        "zh": "危险 / 警告",
+        "en": "Danger / Warning"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/health_hazards_pictograms/ghs08_serioushealthhazard/GHS-pictogram-silhouette.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "a9d7063bf811a5a8462b6aef95b9e1cfff7cf4799242104a9ecae365c0483029",
+      "viewBox": "0 0 919 919",
+      "bytes": 9485
+    },
+    {
+      "code": "GHS09",
+      "name": {
+        "zh": "环境危害",
+        "en": "Environment"
+      },
+      "signal": {
+        "zh": "警告",
+        "en": "Warning"
+      },
+      "source": "upstream-unece-ghs",
+      "upstreamUrl": "https://raw.githubusercontent.com/karlnorling/ghs-hazard-pictograms/main/packages/@ghs-hazard-pictograms/assets/assets/environmental_hazards_pictograms/ghs09_hazardoustotheenvironment/GHS-pictogram-pollu.svg",
+      "license": "UN-Public-Domain / MIT",
+      "sha256": "ac03bb8aa044e841ffb84c1d1e7a2453c2553475750a2b97bd2bdac891071d19",
+      "viewBox": "0 0 735 735",
+      "bytes": 1495
+    }
+  ]
+}

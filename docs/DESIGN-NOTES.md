@@ -1,96 +1,24 @@
-# 工程与交互设计取舍 · Engineering & UX Design Notes
+# Engineering & UX Design Notes
 
-本文档记录 Lab Calc 在化学文法、数值显示、动效防错、可视化编译与零依赖架构上的核心工程取舍。这些决策大多源于真实湿实验防错或可测性约束。
+Why Lab Calc v3 makes non-obvious scientific and visual trade-offs. (Machine-checked rules—types, imports, pure-core isolation, ISO 128-2 stroke ladder, theme token purity, SPDX licences, and property invariants—live in `tsconfig.json`, `scripts/arch-guard.mjs`, and `test/props/`, not here.)
 
----
+## 1. Scientific Judgment Calls
+- **Fail-closed formula grammar (`src/core/formula.ts`)**: Reject unknown elements (`Xx2O`), zero/overflow multipliers (`0H2O`), or impossible operations (`diluteUp`) rather than returning plausible wrong numbers.
+- **Elements beat organic shorthands**: `Pr`, `Ac`, `Ar`, `Ts`, `Am` are intentionally never expanded as organic groups because they are valid element symbols; element boundaries are enforced before shorthand expansion (`SnBu4 → Sn(C4H9)4`).
+- **Explicit periodic categories (`src/core/elements.ts`)**: Metal/nonmetal boundaries cross p-block groups diagonally (13/118 errors if inferred from group/period), so categories come from an explicit membership table.
+- **Explicit unit disambiguation (`src/core/units.ts`)**: `A` (ampere/angstrom), `C` (coulomb/celsius), `N` (newton/normality), and `ppm` are arbitrated explicitly in `EXPR_PREFERRED` and contextual `within`.
 
-## 1. 严格化学式文法与零静默容错（`src/calc/solution.mjs`）
+## 2. Anti-Misread Instrument UX
+- **Tabular Geist vs. JetBrains Mono**: Pure monospace decimal points are visually thin (`14.61` misreads as `14 61` at bench speed). Numeric readouts use Tabular Geist (`font-variant-numeric: tabular-nums`); JetBrains Mono is reserved for formulas, SMILES, raw paste tables, and instrument badges.
+- **Unbounded physical quantities use `fmtSci`**: Mass, moles, and concentration have no lower bound (`5.844e-8 g` truncated to `0` misleads a chemist into skipping a reagent). Values outside `[1e-3, 1e5]` switch automatically to Unicode-superscript scientific notation.
+- **Mask-reveal motion (`<RevealValue>`)**: Never count up from 0 or scramble digits—intermediate frames would display fake valid masses. Only digits mask with `·` while sign, decimal point, exponent, and unit remain visible from frame 0.
+- **Evidence-based color**: Categorical plots use theme-adapted Okabe-Ito (`≥4.5:1`); continuous maps use viridis; rainbow ramps are banned. Missing measurements (e.g., 22 elements lacking density) render unfilled rather than pinned to zero.
+- **Charts earn their slot**: Only render plots that reveal structure a single number cannot (curvature across `Km`, residual bias, precipitation boundaries, distribution skewness). All plots route through `<SciPlot>` with Nature/ACS millimeter SVG export.
 
-计算器对输入采取「宁可明确拒绝并说明原因，也不返回看似合理的错误数值」原则：
+## 3. Illustration & Mobile Ergonomics
+- **ISO 128-2 drafting grammar**: Apparatus illustrations (`src/ui/assets/apparatus.tsx`, `Illustrations.jsx`) use orthogonal engineering geometry on a 4:2:1 stroke ladder (`2.4 / 1.2 / 0.6`, focus `3.6`) with CSS theme variables—never sketch doodles or hardcoded fills. UN GHS pictograms (`src/ui/assets/ghs.tsx`) follow UNECE regulatory diamond specs with thermal monochrome print mode.
+- **Phone ergonomics (`<640px`)**: Bottom nav holds 3–5 user-ordered destinations shared with the desktop rail; touch targets stay `≥44px`; coarse-pointer calculator drawer uses its own keypad so the OS soft keyboard never covers live readouts.
 
-- **未知元素立即报错**：例如 `Xx2O` 直接报错，而不跳过 `Xx` 只计算 `O₂` 的质量。
-- **拒绝隐含零值或空段**：`Na0Cl`（下标为 0）、`Ca()2`（空括号）、`H2O·5`（水合点后无化学式）、`NaCl.`（尾点）等畸形输入均显式抛出带诊断码的错误，避免返回 `Cl` 或 `NaCl` 的伪正常结果。
-- **禁止不可能的物理操作**：
-  - 稀释模块在目标浓度高于母液浓度时拒绝计算（`diluteUp`）；
-  - 单位换算拒绝跨量纲请求（如 `1 g → mL` 缺乏密度信息，`convert` 直接抛出 `incompatibleUnits`）。
-
----
-
-## 2. 同位素与有机简写的化学优先解析（`src/calc/shorthand.mjs`）
-
-化学式解析器在计数前执行受控展开，优先级遵循「元素符号优先于有机简写」：
-
-- **同位素识别**：`D2O` 按重水（**20.027**）而非普通水（**18.015**）计算；`DMSO-d6` 中的 `-d6` 将 6 个氢原子替换为氘，解析为 $\mathrm{C_2D_6OS}$。
-- **常见有机简写**：支持 `Me`、`Ph`、`Boc`、`TBS` 等常见基团展开。
-- **歧义符号保护**：`Pr`、`Ac`、`Ar`、`Ts`、`Am` **故意不作有机简写展开**——它们同时是镨、锕、氩、鿬、镅的合法元素符号。将 `Pr2O3` 误读为丙基会静默破坏一个正确无机化学式的摩尔质量，因此元素读法始终优先。
-
----
-
-## 3. 元素类别采用显式成员表，不从网格推导（`src/calc/elements.mjs`）
-
-从周期表的族号与周期号推导元素类别看似简洁，但与化学事实不符：碳、氮、氧、磷、硫与锡、铅同处 14–16 族，砹位于 17 族，金属与非金属的分界线是一条**斜穿** p 区的阶梯线。实测按行列规则推算会导致 **118 个元素中有 13 个分类错误**。
-
-因此，元素类别由显式成员表维护；`categoryOf` 遇到未归类元素时直接抛出异常，而不回退到默认值。
-
----
-
-## 4. 单位歧义显式仲裁表（`src/calc/units.mjs`）
-
-现实单位符号存在固有冲突（例如 `A` 既是安培又是埃 `Å`，`C` 既是库仑又是摄氏度，`N` 既是牛顿又是当量浓度，`ppm` 既可指质量浓度又可指无量纲比例）。
-
-系统通过 `EXPR_PREFERRED` 在单一位置显式声明表达式求值器的默认解析，而单位换算器在用户选定维度后可通过 `within` 上下文参数或 `sharedDimension(a, b)` 精确消歧。若注册表中新增了冲突符号而未在 `EXPR_PREFERRED` 声明，模块加载时立即抛错，防止依赖声明顺序产生隐蔽错误。
-
----
-
-## 5. 数字排版：Tabular Geist 与 `fmtSci` 无下界分离（`src/ui/format.mjs`）
-
-### 5.1 小数点防误读
-
-纯等宽字体中的小数点偏细偏淡，快速扫读实验数据时 `14.61` 容易误看成 `14 61`。读数界面需优先保证小数点饱满且等宽对齐（`tabular-nums`），而等宽字体保留给化学式输入、SMILES、原始数据粘贴与快捷键帽。
-
-### 5.2 无下界物理量强制走 `fmtSci`
-
-`fmt` 固定小数位适用于存在天然下界的量（如摩尔质量、原子半径、百分比、摄氏温度、$R^2$）。然而**质量、物质的量、浓度没有下界**——例如配制 1 mL $1\ \mu\text{M}$ NaCl 溶液仅需 **$5.844 \times 10^{-8}\text{ g}$**，固定小数位的 `fmt` 会将其截断显示为 `0`，在实验台上 `0` 意味着「无需称量」而非「微量」。
-
-为此，系统在常规区间 $[10^{-3}, 10^5]$ 内保持 `fmtSci` 与 `fmt` 完全一致，超出区间则自动渲染为带 Unicode 上标的 `尾数×10ⁿ`；`test/ui-strings.test.mjs` 会静态扫描 UI 组件，确保所有无下界字段均使用 `fmtSci`（仅当某字段在特定上下文确有下界时，通过调用点 `Bounded:` 注释显式登记）。
-
----
-
-## 6. 反错读数字揭示动效（`src/ui/number-reveal.mjs`）
-
-主结果数字切换时不采用「从 0 滚动递增」或「随机数字乱码」动画：对于称量质量或移液体积而言，滚动动画的每一帧都会短暂展示一个**看似合法却完全错误的数值**，一旦用户在动画途中截图或录屏逐帧回看，极易造成实验误操作。
-
-`useNumberReveal`（默认 `REVEAL_MS = 260` ms）采用掩码揭示策略：
-
-- 仅将阿拉伯数字字符替换为中点 `·`，**符号、小数点、科学计数法指数与单位从第一帧即完整可见**（例如 `-212.982 kJ/mol` 起始帧显示为 `-···.··· kJ/mol`）；
-- 从左到右按数字位顺序依次揭示真实字符，既保留仪器读数落定的节奏感，又杜绝任何中间帧产生伪数值。
-
----
-
-## 7. 地层沉淀式品牌标（`src/ui/components/BrandMark.jsx`）
-
-应用标志没有使用泛化的单液面烧瓶与气泡，而是将烧瓶内液体绘制为**由下至上逐层沉淀的地层带**（最多 5 层，透明度从底层的 `0.28` 递增至顶层的 `0.96`），对应「每次计算自动留存为不可变记录」的核心产品定位。
-
-图标以内联 SVG 实现并直接继承主题 CSS 变量，以尖锐折角与全站圆角卡片形成视觉区分，无需额外图片请求即可自适应全部 10+ 主题配色的深浅双模式。
-
----
-
-## 8. 诊断型图表与独立步骤流程图
-
-### 8.1 图表准入标准
-
-仅有结论会被图像改变的页面才提供可展开图表（滴定曲线、标准曲线与残差、酶动力学曲线、酸碱形态分布、Nernst 直线、投料量-产量折线），判断标准是**「图能说出而单个数字说不出的信息」**（例如酶动力学底物点是否真正跨过 $K_m$、残差是否存在系统性弯曲、过量投料何处拐平）。
-
-### 8.2 依赖顺序流程图（`src/ui/procedure-flow.mjs`）
-
-称量配制、稀释、缓冲液、梯度稀释四个配液模块在出数后可展开自上而下的方框流程图，左侧色条按步骤类型（称量、转移、调节）着色，显式表达文本编号列表容易忽略的**前后强依赖顺序**，并支持一键导出为配色内联的独立 SVG。
-
----
-
-## 9. 纯计算层隔离、自动留存与零依赖导出
-
-- **纯函数计算层（`src/calc/`）**：完全脱离 DOM、React、i18n 与存储依赖，所有输入校验在入口快速失败，保证算术逻辑可直接对照手工推导单元测试（全库 2,700+ 测试）。
-- **派生双语摘要（`src/ui/summaries.mjs`）**：历史记录仅持久化 `kind`、`inputs`、`outputs`、`at` 与可选的 `meta`/`note`/`groupId`，展示文本在渲染期按当前语言动态生成，切换中英文后历史台账同步追溯更新。
-- **墓碑软删除与容错存储**：删除记录写入 `deletedAt` 墓碑并支持回收站与即时撤销；在 `localStorage` 不可用（如隐私模式或配额耗尽）时自动降级为内存存储并保持计算功能完整可用。
-- **零外部依赖 `.xlsx` 编译器（`src/ui/xlsx.mjs`）**：手写最小 ZIP 容器与 OOXML 工作簿生成器，不引入数百 KB 的第三方表格库即可导出按输入输出分列的真实 Excel 文件。
-- **样式内联式期刊矢量 SVG 编译（`src/ui/svg-export.mjs`）**：实时提取 DOM 计算样式并内联写入独立 XML SVG，提供 **Nature Single (89 mm)**、**Nature Double (183 mm)**、**ACS Single (84 mm)**、**ACS Double (178 mm)** 等物理毫米版心预设，可直接拖入 Illustrator、Origin 或论文排版软件。
+## 4. Local-First Integrity
+- **Append-only ledger (`src/runtime/ledger.ts`)**: IndexedDB hash chain + non-extractable ECDSA P-256 key (`extractable: false`), degrading transparently to SHA-256 hash-only on insecure HTTP LAN origins. Legacy `localStorage` keys remain frozen on migration for instant rollback (`?storage=legacy`).
+- **Bilingual derived summaries**: History stores structured `kind/inputs/outputs/at/meta`; display text derives at render time so switching Chinese/English retroactively updates the entire ledger.

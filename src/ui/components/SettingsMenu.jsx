@@ -4,13 +4,20 @@ import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { ThemePicker, labelOf, useTheme } from '../ThemeContext.jsx';
 import { IconStyleToggle } from '../IconStyleContext.jsx';
-import { DensityToggle } from '../DensityContext.jsx';
 import { LocaleSelect } from './LocaleSelect.jsx';
 import { SHORTCUTS } from '../shortcuts.mjs';
 import CustomisePanel from './CustomisePanel.jsx';
 import FieldsPanel from './FieldsPanel.jsx';
-import { loadAutoSave, saveAutoSave } from '../use-live-calc.mjs';
-import { ALL_PIPETTE_IDS, loadActivePipettes, saveActivePipettes } from '../../calc/pipette.mjs';
+import { saveAutoSave } from '../use-live-calc.mjs';
+import { ALL_PIPETTE_IDS, loadActivePipettes, saveActivePipettes } from '../../core/bench';
+import { preferencesStore, usePreferenceSelector } from '../state/preferences-store';
+
+const CANONICAL_DENSITIES = ['comfortable', 'compact', 'spacious'];
+
+function nextCanonicalDensity(current) {
+  const idx = CANONICAL_DENSITIES.indexOf(current);
+  return CANONICAL_DENSITIES[(idx + 1) % CANONICAL_DENSITIES.length];
+}
 
 /*
  * The update control is loaded on demand, and only when this build can use it.
@@ -55,10 +62,20 @@ export default function SettingsMenu({ open, onOpenChange }) {
   const [selfOpen, setSelfOpen] = useState(false);
   // Closed by default: see the note on the theme block below.
   const [themeOpen, setThemeOpen] = useState(false);
-  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const autoSave = usePreferenceSelector((s) => s.autoSave);
+  const density = usePreferenceSelector((s) => s.density);
   const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
-  const { preference, resolved } = useTheme();
+  const { preference, overrides, setOverride } = useTheme();
   const { locale } = useI18n();
+  // Ensure legacy `--density` token overrides never clash with canonical `--density-space`/`--density-type`.
+  useEffect(() => {
+    if (overrides && '--density' in overrides) {
+      const legacy = overrides['--density'];
+      const mapped = legacy === 'compact' || legacy === 'spacious' ? legacy : 'comfortable';
+      preferencesStore.setDensity(mapped);
+      setOverride('--density', null);
+    }
+  }, [overrides, setOverride]);
   // "System" is shown as itself rather than as the palette it currently means:
   // the setting the user chose is "follow the system", and showing the concrete
   // colour would make the choice look like it had changed on its own.
@@ -133,12 +150,19 @@ export default function SettingsMenu({ open, onOpenChange }) {
 
   function toggleAutoSave() {
     const next = !autoSave;
-    setAutoSave(next);
+    preferencesStore.setAutoSave(next);
     saveAutoSave(undefined, next);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('lab-calc:autosave-change', { detail: next }));
     }
   }
+
+  function cycleDensity() {
+    if (overrides && '--density' in overrides) setOverride('--density', null);
+    preferencesStore.setDensity(nextCanonicalDensity(density));
+  }
+
+  const densityGap = density === 'compact' ? 1.5 : density === 'spacious' ? 4.5 : 3;
 
   function togglePipette(id) {
     const isOn = activePipettes.includes(id);
@@ -199,7 +223,27 @@ export default function SettingsMenu({ open, onOpenChange }) {
           </div>
           <div className="settings-row">
             <span className="settings-label">{t('app.setDensity')}</span>
-            <DensityToggle />
+            <button
+              type="button"
+              className="control"
+              onClick={cycleDensity}
+              title={t('density.switch')}
+            >
+              <svg width={ICON_SIZE.control} height={ICON_SIZE.control} viewBox="0 0 16 16" aria-hidden="true">
+                {[0, 1, 2].map((i) => (
+                  <rect
+                    key={i}
+                    x="2"
+                    y={3 + i * (densityGap + 1.6)}
+                    width="12"
+                    height="1.6"
+                    rx="0.8"
+                    fill="currentColor"
+                  />
+                ))}
+              </svg>
+              <span className="control-label">{t(`density.${density}`)}</span>
+            </button>
           </div>
           <p className="settings-note">{t('app.densityNote')}</p>
           <div className="settings-row">

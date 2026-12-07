@@ -14,17 +14,16 @@ export default defineConfig({
    * build was fine because vite.config.js has the plugin; only the test run
    * disagreed with it, which is the worst way for a difference to exist.
    */
-  plugins: [react()],
+  plugins: [react() as any],
   test: {
     // Standalone config so this project does not inherit the workspace-level
     // vitest settings from the parent directory.
-    include: ['test/**/*.test.mjs'],
+    include: ['test/**/*.test.{mjs,ts,tsx}'],
     pool: 'forks',
   },
   define: {
-    // The locale files interpolate the app version, which the build injects.
-    // Without this the test run fails on an undefined identifier rather than
-    // testing anything — so the same value is read here from the same place.
     __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version),
+    __NO_SW__: false,
+    __TAURI_UPDATER__: false,
   },
 });

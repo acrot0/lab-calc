@@ -1,13 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  fitMichaelisMenten,
-  batchInitialRates,
-  INHIBITION_MODELS,
-  evalInhibitionRate,
-  fitEnzymeInhibition,
-  chengPrusoff,
-} from '../src/calc/kinetics.mjs';
-import { CalcError } from '../src/calc/errors.mjs';
+import { fitMichaelisMenten, batchInitialRates, INHIBITION_MODELS, evalInhibitionRate, fitEnzymeInhibition, chengPrusoff } from '../src/core/kinetics';
+import { CalcError } from '../src/core/errors';
 
 function makeInhibitionDataset(model, params, substrates, inhibitors, noiseFn = null) {
   const pts = [];

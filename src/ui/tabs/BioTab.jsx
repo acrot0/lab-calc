@@ -1,207 +1,148 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import {
-  EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc,
-  seedingVolume, doublingTime, centrifuge, kFactor,
-  michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, primerPairTm,
-  proteinParams, qpcrRelative, gibsonAssembly,
-} from '../../calc/bio.mjs';
-import { loadActivePipettes } from '../../calc/pipette.mjs';
-import { NumField, Result, Warn, Err } from '../components/Fields.jsx';
-import { UncertaintyPanel, Contribution } from '../components/UncertaintyPanel.jsx';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc, seedingVolume, doublingTime, centrifuge, kFactor, michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, primerPairTm, proteinParams, qpcrRelative, gibsonAssembly } from '../../core/molbio';
+import { loadActivePipettes } from '../../core/bench';
+import { nucleicAcidInstrumentUncertainty } from '../../core/uncertainty';
+import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
+import { ApparatusArt } from '../components/Illustrations.jsx';
+import KineticsPlot from '../components/KineticsPlot.jsx';
+import { Icons } from '../icons.jsx';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
-import Card from '../components/Card.jsx';
-import { Icons } from '../icons.jsx';
-import KineticsPlot from '../components/KineticsPlot.jsx';
-import { nucleicAcidInstrumentUncertainty } from '../../calc/instruments.mjs';
-import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
 import { BioPrimerFields, BioPrimerResults } from './bio/BioPrimerSection.jsx';
 import { DEFAULT_PROTEIN_SEQ, BioProteinFields, BioProteinResults } from './bio/BioProteinSection.jsx';
 import { DEFAULT_QPCR_SAMPLES, BioQpcrFields, BioQpcrResults } from './bio/BioQpcrSection.jsx';
 import { DEFAULT_GIBSON_INSERTS, BioGibsonFields, BioGibsonResults } from './bio/BioGibsonSection.jsx';
 
-/**
- * Molecular biology: the nine calculations a wet lab does every day.
- *
- * Grouped into one tab with a mode selector rather than nine tabs. The rail is
- * already fifteen entries and a sixteenth would make it a menu; these also
- * share inputs — a dilution is the same dilution whether the answer wanted was
- * a volume or a concentration — so switching mode keeps what was typed.
- *
- * Each mode names its own units on every field, because that is where the
- * errors are: a concentration in ng/µL and one in µg/mL differ by a thousand,
- * and a field that does not say which is a field that gets both.
- */
-const MODES = [
-  'nucleic', 'purity', 'dilution', 'oligo', 'seeding', 'doubling',
-  'centrifuge', 'kinetics', 'ligation', 'hemo', 'primerTm',
-  'protein', 'qpcr', 'gibson',
-];
-
-/** Which nucleic acid types offer a coefficient, in the order a menu should list them. */
+const MODES = ['nucleic', 'purity', 'dilution', 'oligo', 'seeding', 'doubling', 'centrifuge', 'kinetics', 'ligation', 'hemo', 'primerTm', 'protein', 'qpcr', 'gibson'];
 const NA_TYPES = ['dsDNA', 'rna', 'ssDNA', 'oligo'];
+const hasValues = (...vals) => vals.every((v) => String(v ?? '').trim() !== '');
+const strOr = (val, fallback) => (val != null ? String(val) : fallback);
 
-function hasValues(...vals) {
-  return vals.every((v) => String(v ?? '').trim() !== '');
+function makeInitial(r) {
+  const isProt = r?.mode === 'protein', isQpcr = r?.mode === 'qpcr', isGib = r?.mode === 'gibson';
+  return {
+    mode: r?.forward !== undefined && !r?.mode ? 'primerTm' : (r?.mode ?? 'nucleic'),
+    a260: strOr(r?.a260, '0.85'), naType: r?.naType ?? 'dsDNA', pathCm: strOr(r?.pathCm, '1'), dilution: strOr(r?.dilution, '1'),
+    a280: strOr(r?.a280, '0.47'), a230: strOr(r?.a230, '0.4'),
+    stockConc: strOr(r?.stockConc, '1000'), finalVol: strOr(r?.finalVol, '100'), targetConc: strOr(r?.targetConc, '10'),
+    sequence: r?.sequence ?? 'ATGCGTACGTAGCTAGCTAG',
+    stockDensity: strOr(r?.stockDensity, '1000000'), targetDensity: strOr(r?.targetDensity, '100000'), cultureVol: strOr(r?.cultureVol, '10'),
+    cells0: strOr(r?.cells0, '100000'), cells1: strOr(r?.cells1, '800000'), hours: strOr(r?.hours, '48'),
+    radius: strOr(r?.radius, '10'), rpm: strOr(r?.rpm, '12000'),
+    kcat: strOr(r?.kcat, '100'), km: strOr(r?.km, '0.05'), pointsText: r?.pointsText ?? '0.5,2.5\n1,5\n2,6.7\n5,7.1\n10,8.3',
+    vectorBp: strOr(r?.vectorBp, '4000'), insertBp: strOr(r?.insertBp, '1000'), vectorNg: strOr(r?.vectorNg, '50'), vectorConcNgUl: strOr(r?.vectorConcNgUl, ''), insertConcNgUl: strOr(r?.insertConcNgUl, ''),
+    liveCount: strOr(r?.liveCount, '120'), deadCount: strOr(r?.deadCount, '8'), squares: strOr(r?.squares, '4'), dilutionFactor: strOr(r?.dilutionFactor, '2'), totalVolumeMl: strOr(r?.totalVolumeMl, ''),
+    forward: r?.forward ?? 'GTAAAACGACGGCCAGT', reverse: r?.reverse ?? '', oligoConcNm: strOr(r?.oligoConcNm, '250'), naMm: strOr(r?.naMm, '50'),
+    protSeq: isProt && r?.sequence != null ? String(r.sequence) : (r?.protSeq ?? DEFAULT_PROTEIN_SEQ),
+    protA280: isProt ? strOr(r?.a280, '') : '0.65', protPath: isProt ? strOr(r?.pathCm, '1') : '1', protDil: isProt ? strOr(r?.dilution, '1') : '1', protReduced: isProt ? Boolean(r?.reduced) : false,
+    qpcrTargetEff: isQpcr ? strOr(r?.targetEff, '1.95') : '1.95', qpcrRefEff: isQpcr ? strOr(r?.refEff, '2.00') : '2.00',
+    qpcrCtrlTarget: isQpcr && Array.isArray(r?.controlTargetCt) ? r.controlTargetCt.join(', ') : '24.2, 24.4, 24.1',
+    qpcrCtrlRef: isQpcr && Array.isArray(r?.controlRefCt) ? r.controlRefCt.join(', ') : '18.5, 18.4, 18.6',
+    qpcrSamples: isQpcr && Array.isArray(r?.samples) && r.samples.length > 0
+      ? r.samples.map((s, i) => ({ name: s?.name ?? `Sample ${i + 1}`, targetCt: Array.isArray(s?.targetCt) ? s.targetCt.join(', ') : String(s?.targetCt ?? ''), refCt: Array.isArray(s?.refCt) ? s.refCt.join(', ') : String(s?.refCt ?? '') }))
+      : DEFAULT_QPCR_SAMPLES,
+    gibsonKit: isGib && (r?.kit === 'nebuilder' || r?.kit === 'gibson') ? r.kit : 'nebuilder',
+    gibsonTotalVol: isGib ? strOr(r?.totalVolumeUl, '20') : '20', gibsonVecLen: isGib ? strOr(r?.vectorLengthBp, '5000') : '5000',
+    gibsonVecConc: isGib ? strOr(r?.vectorConcNgUl, '50') : '50', gibsonVecPmol: isGib ? strOr(r?.vectorPmol, '0.05') : '0.05',
+    gibsonInserts: isGib && Array.isArray(r?.inserts) && r.inserts.length > 0
+      ? r.inserts.slice(0, 5).map((ins, i) => ({ name: ins?.name ?? `Insert ${i + 1}`, lengthBp: strOr(ins?.lengthBp, ''), concNgUl: strOr(ins?.concNgUl, ''), ratio: strOr(ins?.ratio, '') }))
+      : DEFAULT_GIBSON_INSERTS,
+    instrument: 'pedestal',
+  };
 }
 
-export default function BioTab({ onRecord, restored, theme = 'dark' }) {
-  const { t } = useI18n();
-  const [mode, setMode] = useState(
-    restored?.forward !== undefined && !restored?.mode
-      ? 'primerTm'
-      : (restored?.mode ?? 'nucleic'),
-  );
+function computeBioEntry(f, activePipettes, strict) {
+  const { mode } = f;
+  let kind = 'bio', inputs, r;
+  if (mode === 'nucleic') {
+    if (!strict && !hasValues(f.a260, f.pathCm, f.dilution)) return null;
+    inputs = { mode, a260: n(f.a260), naType: f.naType, pathCm: n(f.pathCm), dilution: n(f.dilution) };
+    r = nucleicAcidConc(inputs.a260, f.naType, inputs.pathCm, inputs.dilution);
+  } else if (mode === 'purity') {
+    if (!strict && !hasValues(f.a260, f.a280, f.a230)) return null;
+    inputs = { mode, a260: n(f.a260), a280: n(f.a280), a230: n(f.a230) };
+    r = purityRatios(inputs.a260, inputs.a280, inputs.a230);
+  } else if (mode === 'dilution') {
+    if (!strict && !hasValues(f.stockConc, f.finalVol, f.targetConc)) return null;
+    inputs = { mode, stockConc: n(f.stockConc), finalVol: n(f.finalVol), targetConc: n(f.targetConc) };
+    r = dilutionToTarget(inputs.stockConc, inputs.finalVol, inputs.targetConc);
+  } else if (mode === 'oligo') {
+    if (!strict && !hasValues(f.a260, f.sequence)) return null;
+    inputs = { mode, a260: n(f.a260), sequence: f.sequence };
+    r = oligoConc(inputs.a260, f.sequence);
+  } else if (mode === 'seeding') {
+    if (!strict && !hasValues(f.stockDensity, f.targetDensity, f.cultureVol)) return null;
+    inputs = { mode, stockDensity: n(f.stockDensity), targetDensity: n(f.targetDensity), cultureVol: n(f.cultureVol) };
+    r = seedingVolume(inputs.stockDensity, inputs.targetDensity, inputs.cultureVol);
+  } else if (mode === 'doubling') {
+    if (!strict && !hasValues(f.cells0, f.cells1, f.hours)) return null;
+    inputs = { mode, cells0: n(f.cells0), cells1: n(f.cells1), hours: n(f.hours) };
+    r = doublingTime(inputs.cells0, inputs.cells1, inputs.hours);
+  } else if (mode === 'centrifuge') {
+    if (!strict && !hasValues(f.radius, f.rpm)) return null;
+    inputs = { mode, radius: n(f.radius), rpm: n(f.rpm) };
+    r = { ...centrifuge(inputs.rpm, inputs.radius, 'rpm'), k: kFactor(inputs.radius).k };
+  } else if (mode === 'ligation') {
+    if (!strict && !hasValues(f.vectorBp, f.insertBp, f.vectorNg)) return null;
+    inputs = { mode, vectorBp: n(f.vectorBp), insertBp: n(f.insertBp), vectorNg: n(f.vectorNg), vectorConcNgUl: String(f.vectorConcNgUl).trim() ? n(f.vectorConcNgUl) : null, insertConcNgUl: String(f.insertConcNgUl).trim() ? n(f.insertConcNgUl) : null };
+    r = ligationRatio(inputs);
+  } else if (mode === 'hemo') {
+    if (!strict && !hasValues(f.liveCount, f.squares, f.dilutionFactor)) return null;
+    inputs = { mode, liveCount: n(f.liveCount), deadCount: String(f.deadCount).trim() ? n(f.deadCount) : 0, squares: n(f.squares), dilutionFactor: n(f.dilutionFactor), totalVolumeMl: String(f.totalVolumeMl).trim() ? n(f.totalVolumeMl) : null };
+    r = hemocytometer(inputs);
+  } else if (mode === 'primerTm') {
+    if (!strict && !hasValues(f.forward, f.oligoConcNm, f.naMm)) return null;
+    kind = 'primerTm';
+    inputs = { forward: f.forward.trim(), ...(String(f.reverse).trim() ? { reverse: f.reverse.trim() } : {}), oligoConcNm: n(f.oligoConcNm), naMm: n(f.naMm) };
+    r = primerPairTm(inputs);
+  } else if (mode === 'protein') {
+    const hasA280 = String(f.protA280 ?? '').trim() !== '';
+    if (!strict && (!String(f.protSeq ?? '').trim() || (hasA280 && !hasValues(f.protPath, f.protDil)))) return null;
+    inputs = { mode, sequence: String(f.protSeq ?? ''), a280: hasA280 ? n(f.protA280) : null, pathCm: String(f.protPath).trim() ? n(f.protPath) : 1, dilution: String(f.protDil).trim() ? n(f.protDil) : 1, reduced: f.protReduced };
+    r = proteinParams(inputs);
+  } else if (mode === 'qpcr') {
+    if (!strict && (!hasValues(f.qpcrTargetEff, f.qpcrRefEff, f.qpcrCtrlTarget, f.qpcrCtrlRef) || !f.qpcrSamples.length || f.qpcrSamples.some((s) => !hasValues(s.targetCt, s.refCt)))) return null;
+    inputs = { mode, targetEff: n(f.qpcrTargetEff), refEff: n(f.qpcrRefEff), controlTargetCt: parseCtList(f.qpcrCtrlTarget), controlRefCt: parseCtList(f.qpcrCtrlRef), samples: f.qpcrSamples.map((s, i) => ({ name: String(s.name ?? '').trim() || `Sample ${i + 1}`, targetCt: parseCtList(s.targetCt), refCt: parseCtList(s.refCt) })) };
+    r = qpcrRelative(inputs);
+  } else if (mode === 'gibson') {
+    if (!strict && (!hasValues(f.gibsonTotalVol, f.gibsonVecLen, f.gibsonVecConc, f.gibsonVecPmol) || !f.gibsonInserts.length || f.gibsonInserts.some((ins) => !hasValues(ins.lengthBp, ins.concNgUl)))) return null;
+    inputs = { mode, kit: f.gibsonKit, totalVolumeUl: n(f.gibsonTotalVol), vectorLengthBp: n(f.gibsonVecLen), vectorConcNgUl: n(f.gibsonVecConc), vectorPmol: n(f.gibsonVecPmol), inserts: f.gibsonInserts.map((ins, i) => ({ name: String(ins.name ?? '').trim() || `Insert ${i + 1}`, lengthBp: n(ins.lengthBp), concNgUl: n(ins.concNgUl), ratio: String(ins.ratio ?? '').trim() === '' ? null : n(ins.ratio) })) };
+    r = gibsonAssembly({ ...inputs, pipetteRack: activePipettes });
+  } else {
+    if (!strict && !hasValues(f.kcat, f.km, f.pointsText)) return null;
+    const pts = parsePoints(f.pointsText);
+    inputs = { mode, kcat: n(f.kcat), km: n(f.km), points: pts };
+    r = { ...michaelisMenten(pts), ...catalyticEfficiency(inputs.kcat, inputs.km) };
+  }
+  return { kind, mode, inputs, outputs: r };
+}
 
-  // Nucleic acid
-  const [a260, setA260] = useState(restored?.a260 != null ? String(restored.a260) : '0.85');
-  const [naType, setNaType] = useState(restored?.naType ?? 'dsDNA');
-  const [pathCm, setPathCm] = useState(restored?.pathCm != null ? String(restored.pathCm) : '1');
-  const [dilution, setDilution] = useState(restored?.dilution != null ? String(restored.dilution) : '1');
-
-  // Purity
-  const [a280, setA280] = useState(restored?.a280 != null ? String(restored.a280) : '0.47');
-  const [a230, setA230] = useState(restored?.a230 != null ? String(restored.a230) : '0.4');
-
-  // Dilution
-  const [stockConc, setStockConc] = useState(restored?.stockConc != null ? String(restored.stockConc) : '1000');
-  const [finalVol, setFinalVol] = useState(restored?.finalVol != null ? String(restored.finalVol) : '100');
-  const [targetConc, setTargetConc] = useState(restored?.targetConc != null ? String(restored.targetConc) : '10');
-
-  // Oligo
-  const [sequence, setSequence] = useState(restored?.sequence ?? 'ATGCGTACGTAGCTAGCTAG');
-
-  // Seeding
-  const [stockDensity, setStockDensity] = useState(restored?.stockDensity != null ? String(restored.stockDensity) : '1000000');
-  const [targetDensity, setTargetDensity] = useState(restored?.targetDensity != null ? String(restored.targetDensity) : '100000');
-  const [cultureVol, setCultureVol] = useState(restored?.cultureVol != null ? String(restored.cultureVol) : '10');
-
-  // Doubling
-  const [cells0, setCells0] = useState(restored?.cells0 != null ? String(restored.cells0) : '100000');
-  const [cells1, setCells1] = useState(restored?.cells1 != null ? String(restored.cells1) : '800000');
-  const [hours, setHours] = useState(restored?.hours != null ? String(restored.hours) : '48');
-
-  // Centrifuge
-  const [radius, setRadius] = useState(restored?.radius != null ? String(restored.radius) : '10');
-  const [rpm, setRpm] = useState(restored?.rpm != null ? String(restored.rpm) : '12000');
-
-  // Kinetics
-  const [kcat, setKcat] = useState(restored?.kcat != null ? String(restored.kcat) : '100');
-  const [km, setKm] = useState(restored?.km != null ? String(restored.km) : '0.05');
-  const [pointsText, setPointsText] = useState(
-    restored?.pointsText ?? '0.5,2.5\n1,5\n2,6.7\n5,7.1\n10,8.3',
-  );
-
-  // DNA ligation molar ratio
-  const [vectorBp, setVectorBp] = useState(restored?.vectorBp != null ? String(restored.vectorBp) : '4000');
-  const [insertBp, setInsertBp] = useState(restored?.insertBp != null ? String(restored.insertBp) : '1000');
-  const [vectorNg, setVectorNg] = useState(restored?.vectorNg != null ? String(restored.vectorNg) : '50');
-  const [vectorConcNgUl, setVectorConcNgUl] = useState(restored?.vectorConcNgUl != null ? String(restored.vectorConcNgUl) : '');
-  const [insertConcNgUl, setInsertConcNgUl] = useState(restored?.insertConcNgUl != null ? String(restored.insertConcNgUl) : '');
-
-  // Hemocytometer cell counting
-  const [liveCount, setLiveCount] = useState(restored?.liveCount != null ? String(restored.liveCount) : '120');
-  const [deadCount, setDeadCount] = useState(restored?.deadCount != null ? String(restored.deadCount) : '8');
-  const [squares, setSquares] = useState(restored?.squares != null ? String(restored.squares) : '4');
-  const [dilutionFactor, setDilutionFactor] = useState(restored?.dilutionFactor != null ? String(restored.dilutionFactor) : '2');
-  const [totalVolumeMl, setTotalVolumeMl] = useState(restored?.totalVolumeMl != null ? String(restored.totalVolumeMl) : '');
-
-  // Primer pair Tm (SantaLucia 1998 + Owczarzy 2004)
-  const [forward, setForward] = useState(restored?.forward ?? 'GTAAAACGACGGCCAGT');
-  const [reverse, setReverse] = useState(restored?.reverse ?? '');
-  const [oligoConcNm, setOligoConcNm] = useState(
-    restored?.oligoConcNm != null ? String(restored.oligoConcNm) : '250',
-  );
-  const [naMm, setNaMm] = useState(restored?.naMm != null ? String(restored.naMm) : '50');
-
-  // Protein parameters (ExPASy ProtParam + Pace 1995 A280)
-  const [protSeq, setProtSeq] = useState(
-    restored?.mode === 'protein' && restored?.sequence != null
-      ? String(restored.sequence)
-      : (restored?.protSeq ?? DEFAULT_PROTEIN_SEQ),
-  );
-  const [protA280, setProtA280] = useState(
-    restored?.mode === 'protein'
-      ? (restored.a280 != null ? String(restored.a280) : '')
-      : '0.65',
-  );
-  const [protPath, setProtPath] = useState(
-    restored?.mode === 'protein' && restored?.pathCm != null ? String(restored.pathCm) : '1',
-  );
-  const [protDil, setProtDil] = useState(
-    restored?.mode === 'protein' && restored?.dilution != null ? String(restored.dilution) : '1',
-  );
-  const [protReduced, setProtReduced] = useState(
-    restored?.mode === 'protein' ? Boolean(restored?.reduced) : false,
-  );
-
-  // qPCR relative quantification (Pfaffl 2001 + Livak 2^-ddCt)
-  const [qpcrTargetEff, setQpcrTargetEff] = useState(
-    restored?.mode === 'qpcr' && restored?.targetEff != null ? String(restored.targetEff) : '1.95',
-  );
-  const [qpcrRefEff, setQpcrRefEff] = useState(
-    restored?.mode === 'qpcr' && restored?.refEff != null ? String(restored.refEff) : '2.00',
-  );
-  const [qpcrCtrlTarget, setQpcrCtrlTarget] = useState(
-    restored?.mode === 'qpcr' && Array.isArray(restored?.controlTargetCt)
-      ? restored.controlTargetCt.join(', ')
-      : '24.2, 24.4, 24.1',
-  );
-  const [qpcrCtrlRef, setQpcrCtrlRef] = useState(
-    restored?.mode === 'qpcr' && Array.isArray(restored?.controlRefCt)
-      ? restored.controlRefCt.join(', ')
-      : '18.5, 18.4, 18.6',
-  );
-  const [qpcrSamples, setQpcrSamples] = useState(() => {
-    if (restored?.mode === 'qpcr' && Array.isArray(restored?.samples) && restored.samples.length > 0) {
-      return restored.samples.map((s, idx) => ({
-        name: s?.name ?? `Sample ${idx + 1}`,
-        targetCt: Array.isArray(s?.targetCt) ? s.targetCt.join(', ') : String(s?.targetCt ?? ''),
-        refCt: Array.isArray(s?.refCt) ? s.refCt.join(', ') : String(s?.refCt ?? ''),
-      }));
-    }
-    return DEFAULT_QPCR_SAMPLES;
-  });
-
-  // Gibson Assembly / NEBuilder HiFi multi-fragment DNA assembly
-  const [gibsonKit, setGibsonKit] = useState(
-    restored?.mode === 'gibson' && (restored?.kit === 'nebuilder' || restored?.kit === 'gibson')
-      ? restored.kit
-      : 'nebuilder',
-  );
-  const [gibsonTotalVol, setGibsonTotalVol] = useState(
-    restored?.mode === 'gibson' && restored?.totalVolumeUl != null ? String(restored.totalVolumeUl) : '20',
-  );
-  const [gibsonVecLen, setGibsonVecLen] = useState(
-    restored?.mode === 'gibson' && restored?.vectorLengthBp != null ? String(restored.vectorLengthBp) : '5000',
-  );
-  const [gibsonVecConc, setGibsonVecConc] = useState(
-    restored?.mode === 'gibson' && restored?.vectorConcNgUl != null ? String(restored.vectorConcNgUl) : '50',
-  );
-  const [gibsonVecPmol, setGibsonVecPmol] = useState(
-    restored?.mode === 'gibson' && restored?.vectorPmol != null ? String(restored.vectorPmol) : '0.05',
-  );
-  const [gibsonInserts, setGibsonInserts] = useState(() => {
-    if (restored?.mode === 'gibson' && Array.isArray(restored?.inserts) && restored.inserts.length > 0) {
-      return restored.inserts.slice(0, 5).map((ins, idx) => ({
-        name: ins?.name ?? `Insert ${idx + 1}`,
-        lengthBp: ins?.lengthBp != null ? String(ins.lengthBp) : '',
-        concNgUl: ins?.concNgUl != null ? String(ins.concNgUl) : '',
-        ratio: ins?.ratio != null ? String(ins.ratio) : '',
-      }));
-    }
-    return DEFAULT_GIBSON_INSERTS;
-  });
+export default function BioTab({ onRecord, onSave, restored, resetSignal, theme = 'dark' }) {
+  const { t, locale } = useI18n();
+  const saveRecord = onRecord ?? onSave ?? (() => {});
+  const [f, setF] = useState(() => makeInitial(restored));
+  const [uncOpen, setUncOpen] = useState(false);
+  const [submittedErr, setSubmittedErr] = useState(null);
   const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
+  const mountedRef = useRef(false);
+
+  const set = useCallback((k) => (v) => {
+    setF((s) => ({ ...s, [k]: typeof v === 'function' ? v(s[k]) : v }));
+    setSubmittedErr(null);
+  }, []);
+
+  useEffect(() => {
+    if (!mountedRef.current) { mountedRef.current = true; return; }
+    setF(makeInitial(null));
+    setSubmittedErr(null);
+  }, [resetSignal]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const syncPipettes = () => setActivePipettes(loadActivePipettes());
-    const onStorage = (e) => {
-      if (!e.key || e.key === 'lab-calc:pipettes') syncPipettes();
-    };
+    const onStorage = (e) => { if (!e.key || e.key === 'lab-calc:pipettes') syncPipettes(); };
     window.addEventListener('lab-calc:pipettes-change', syncPipettes);
     window.addEventListener('storage', onStorage);
     return () => {
@@ -210,929 +151,157 @@ export default function BioTab({ onRecord, restored, theme = 'dark' }) {
     };
   }, []);
 
-  const [submittedErr, setSubmittedErr] = useState(null);
-  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
-  const didMountRef = useRef(false);
-  const lastSavedStampRef = useRef('');
+  const live = useMemo(() => {
+    try { return { entry: computeBioEntry(f, activePipettes, false), err: null }; }
+    catch (e) { return { entry: null, err: errorMessage(e, t) }; }
+  }, [f, activePipettes, t]);
 
-  /*
-   * Which instrument read the A260, collapsed by default.
-   *
-   * The two classes differ by a factor of six in the uncertainty they carry —
-   * 3% against 0.5% — and a tab that reports a concentration without saying
-   * which one produced it is quoting a number whose trustworthiness is not on
-   * screen. The default is the pedestal, because that is what a modern
-   * molecular-biology bench actually has.
-   */
-  const [uncOpen, setUncOpen] = useState(false);
-  const [instrument, setInstrument] = useState('pedestal');
-
-  const computeBioEntry = useCallback((strict = false) => {
-    let kind = 'bio';
-    let inputs;
-    let r;
-
-    if (mode === 'nucleic') {
-      if (!strict && !hasValues(a260, pathCm, dilution)) return null;
-      inputs = { mode, a260: n(a260), naType, pathCm: n(pathCm), dilution: n(dilution) };
-      r = nucleicAcidConc(n(a260), naType, n(pathCm), n(dilution));
-    } else if (mode === 'purity') {
-      if (!strict && !hasValues(a260, a280, a230)) return null;
-      inputs = { mode, a260: n(a260), a280: n(a280), a230: n(a230) };
-      r = purityRatios(n(a260), n(a280), n(a230));
-    } else if (mode === 'dilution') {
-      if (!strict && !hasValues(stockConc, finalVol, targetConc)) return null;
-      inputs = { mode, stockConc: n(stockConc), finalVol: n(finalVol), targetConc: n(targetConc) };
-      r = dilutionToTarget(n(stockConc), n(finalVol), n(targetConc));
-    } else if (mode === 'oligo') {
-      if (!strict && !hasValues(a260, sequence)) return null;
-      inputs = { mode, a260: n(a260), sequence };
-      r = oligoConc(n(a260), sequence);
-    } else if (mode === 'seeding') {
-      if (!strict && !hasValues(stockDensity, targetDensity, cultureVol)) return null;
-      inputs = { mode, stockDensity: n(stockDensity), targetDensity: n(targetDensity), cultureVol: n(cultureVol) };
-      r = seedingVolume(n(stockDensity), n(targetDensity), n(cultureVol));
-    } else if (mode === 'doubling') {
-      if (!strict && !hasValues(cells0, cells1, hours)) return null;
-      inputs = { mode, cells0: n(cells0), cells1: n(cells1), hours: n(hours) };
-      r = doublingTime(n(cells0), n(cells1), n(hours));
-    } else if (mode === 'centrifuge') {
-      if (!strict && !hasValues(radius, rpm)) return null;
-      inputs = { mode, radius: n(radius), rpm: n(rpm) };
-      const c = centrifuge(n(rpm), n(radius), 'rpm');
-      r = { ...c, k: kFactor(n(radius)).k };
-    } else if (mode === 'ligation') {
-      if (!strict && !hasValues(vectorBp, insertBp, vectorNg)) return null;
-      const vConc = String(vectorConcNgUl).trim() === '' ? null : n(vectorConcNgUl);
-      const iConc = String(insertConcNgUl).trim() === '' ? null : n(insertConcNgUl);
-      inputs = {
-        mode,
-        vectorBp: n(vectorBp),
-        insertBp: n(insertBp),
-        vectorNg: n(vectorNg),
-        vectorConcNgUl: vConc,
-        insertConcNgUl: iConc,
-      };
-      r = ligationRatio(inputs);
-    } else if (mode === 'hemo') {
-      if (!strict && !hasValues(liveCount, squares, dilutionFactor)) return null;
-      const dead = String(deadCount).trim() === '' ? 0 : n(deadCount);
-      const volMl = String(totalVolumeMl).trim() === '' ? null : n(totalVolumeMl);
-      inputs = {
-        mode,
-        liveCount: n(liveCount),
-        deadCount: dead,
-        squares: n(squares),
-        dilutionFactor: n(dilutionFactor),
-        totalVolumeMl: volMl,
-      };
-      r = hemocytometer(inputs);
-    } else if (mode === 'primerTm') {
-      if (!strict && !hasValues(forward, oligoConcNm, naMm)) return null;
-      kind = 'primerTm';
-      const hasRev = String(reverse).trim() !== '';
-      inputs = {
-        forward: forward.trim(),
-        ...(hasRev ? { reverse: reverse.trim() } : {}),
-        oligoConcNm: n(oligoConcNm),
-        naMm: n(naMm),
-      };
-      r = primerPairTm(inputs);
-    } else if (mode === 'protein') {
-      const seqStr = String(protSeq ?? '');
-      const hasA280 = String(protA280 ?? '').trim() !== '';
-      if (!strict && !seqStr.trim()) return null;
-      if (!strict && hasA280 && !hasValues(protPath, protDil)) return null;
-      const a280Val = hasA280 ? n(protA280) : null;
-      const pathVal = hasA280 ? n(protPath) : (String(protPath).trim() === '' ? 1 : n(protPath));
-      const dilVal = hasA280 ? n(protDil) : (String(protDil).trim() === '' ? 1 : n(protDil));
-      inputs = {
-        mode,
-        sequence: seqStr,
-        a280: a280Val,
-        pathCm: pathVal,
-        dilution: dilVal,
-        reduced: protReduced,
-      };
-      r = proteinParams(inputs);
-    } else if (mode === 'qpcr') {
-      if (!strict && (
-        !hasValues(qpcrTargetEff, qpcrRefEff, qpcrCtrlTarget, qpcrCtrlRef)
-        || qpcrSamples.length === 0
-        || qpcrSamples.some((s) => !hasValues(s.targetCt, s.refCt))
-      )) {
-        return null;
-      }
-      inputs = {
-        mode,
-        targetEff: n(qpcrTargetEff),
-        refEff: n(qpcrRefEff),
-        controlTargetCt: parseCtList(qpcrCtrlTarget),
-        controlRefCt: parseCtList(qpcrCtrlRef),
-        samples: qpcrSamples.map((s, idx) => ({
-          name: String(s.name ?? '').trim() || `Sample ${idx + 1}`,
-          targetCt: parseCtList(s.targetCt),
-          refCt: parseCtList(s.refCt),
-        })),
-      };
-      r = qpcrRelative(inputs);
-    } else if (mode === 'gibson') {
-      if (!strict && (
-        !hasValues(gibsonTotalVol, gibsonVecLen, gibsonVecConc, gibsonVecPmol)
-        || gibsonInserts.length === 0
-        || gibsonInserts.some((ins) => !hasValues(ins.lengthBp, ins.concNgUl))
-      )) {
-        return null;
-      }
-      inputs = {
-        mode,
-        kit: gibsonKit,
-        totalVolumeUl: n(gibsonTotalVol),
-        vectorLengthBp: n(gibsonVecLen),
-        vectorConcNgUl: n(gibsonVecConc),
-        vectorPmol: n(gibsonVecPmol),
-        inserts: gibsonInserts.map((ins, idx) => {
-          const ratioStr = String(ins.ratio ?? '').trim();
-          return {
-            name: String(ins.name ?? '').trim() || `Insert ${idx + 1}`,
-            lengthBp: n(ins.lengthBp),
-            concNgUl: n(ins.concNgUl),
-            ratio: ratioStr === '' ? null : n(ratioStr),
-          };
-        }),
-      };
-      r = gibsonAssembly({ ...inputs, pipetteRack: activePipettes });
-    } else {
-      if (!strict && !hasValues(kcat, km, pointsText)) return null;
-      const pts = parsePoints(pointsText);
-      inputs = { mode, kcat: n(kcat), km: n(km), points: pts };
-      const fit = michaelisMenten(pts);
-      r = { ...fit, ...catalyticEfficiency(n(kcat), n(km)) };
-    }
-
-    return { kind, mode, inputs, outputs: r };
-  }, [
-    mode, a260, naType, pathCm, dilution, a280, a230, stockConc, finalVol, targetConc,
-    sequence, stockDensity, targetDensity, cultureVol, cells0, cells1, hours, radius, rpm,
-    kcat, km, pointsText, vectorBp, insertBp, vectorNg, vectorConcNgUl, insertConcNgUl,
-    liveCount, deadCount, squares, dilutionFactor, totalVolumeMl,
-    forward, reverse, oligoConcNm, naMm,
-    protSeq, protA280, protPath, protDil, protReduced,
-    qpcrTargetEff, qpcrRefEff, qpcrCtrlTarget, qpcrCtrlRef, qpcrSamples,
-    gibsonKit, gibsonTotalVol, gibsonVecLen, gibsonVecConc, gibsonVecPmol, gibsonInserts, activePipettes,
-  ]);
-
-  const { result: liveResult, error: liveError, triggerNow } = useLiveCalc(
-    () => computeBioEntry(false),
-    [computeBioEntry],
-  );
-
-  const shown = liveResult?.mode === mode ? { mode, ...liveResult.outputs } : null;
-  const err = submittedErr ?? (liveError ? errorMessage(liveError, t) : null);
+  const shown = live.entry?.mode === f.mode ? { mode: f.mode, ...live.entry.outputs } : null;
+  const err = submittedErr ?? live.err;
 
   const budget = useMemo(() => {
-    const shownOut = liveResult?.mode === 'nucleic' ? liveResult.outputs : null;
-    if (!shownOut || mode !== 'nucleic') return null;
-    try {
-      return nucleicAcidInstrumentUncertainty({
-        concentration: shownOut.concNgPerUl,
-        kind: instrument,
-      });
-    } catch {
-      return null;
+    if (!shown || shown.mode !== 'nucleic') return null;
+    try { return nucleicAcidInstrumentUncertainty({ concentration: shown.concNgPerUl, kind: f.instrument }); } catch { return null; }
+  }, [shown, f.instrument]);
+
+  const worked = useMemo(() => {
+    if (!shown || ['primerTm', 'protein', 'qpcr', 'gibson'].includes(shown.mode)) return [];
+    const k = EXTINCTION[f.naType];
+    if (shown.mode === 'nucleic') return [{ term: 'c', value: t('common.worked_bioNucleic') }, { term: '', value: t('common.worked_bioNucleicStep', { a: fmt(n(f.a260), 4), k: fmt(k, 0), path: fmt(n(f.pathCm), 3), dil: fmtSci(n(f.dilution), 3), c: fmtSci(shown.concNgPerUl, 4) }) }];
+    if (shown.mode === 'purity') return [{ term: 'A260/A280', value: t('common.worked_bioRatio280', { r: shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3) }) }, { term: 'A260/A230', value: t('common.worked_bioRatio230', { r: shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3) }) }];
+    if (shown.mode === 'dilution') return [{ term: 'V₁', value: t('common.worked_bioDilution') }, { term: '', value: t('common.worked_bioDilutionStep', { c2: fmtSci(n(f.targetConc), 4), v2: fmtSci(n(f.finalVol), 4), c1: fmtSci(n(f.stockConc), 4), v1: fmt(shown.sampleUl, 4) }) }];
+    if (shown.mode === 'oligo') return [{ term: 'M', value: t('common.worked_bioOligoMass', { m: fmt(shown.molarMass, 2) }) }, { term: '', value: t('common.worked_bioOligoStep', { a: fmt(n(f.a260), 4), gc: fmt(shown.gc * 100, 1), c: fmt(shown.nmolPerUl, 4) }) }];
+    if (shown.mode === 'seeding') return [{ term: 'V', value: t('common.worked_bioSeeding') }, { term: '', value: t('common.worked_bioSeedingStep', { c2: fmtSci(n(f.targetDensity), 3), v2: fmt(n(f.cultureVol), 3), c1: fmtSci(n(f.stockDensity), 3), v: fmt(shown.volumeUl, 3) }) }];
+    if (shown.mode === 'doubling') return [{ term: 'n', value: t('common.worked_bioDoublings', { n: fmt(shown.doublings, 3) }) }, { term: '', value: t('common.worked_bioDoublingStep', { c1: fmtSci(n(f.cells0), 3), c2: fmtSci(n(f.cells1), 3), h: fmt(n(f.hours), 3), td: shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3) }) }];
+    if (shown.mode === 'centrifuge') return [{ term: 'RCF', value: t('common.worked_bioRcf') }, { term: '', value: t('common.worked_bioRcfStep', { r: fmt(n(f.radius), 3), rpm: fmt(n(f.rpm), 0), rcf: fmtSci(shown.rcf, 4) }) }];
+    if (shown.mode === 'ligation') {
+      const refRow = shown.rows.find((row) => row.ratio === 3) ?? shown.rows[0];
+      return [{ term: 'pmol', value: t('common.worked_bioLigationVector', { ng: fmt(shown.vectorNg, 2), bp: fmt(shown.vectorBp, 0), pmol: fmtSci(shown.vectorPmol, 4) }) }, ...(refRow ? [{ term: `${refRow.ratio}:1`, value: t('common.worked_bioLigationInsert', { vectorNg: fmt(shown.vectorNg, 2), insertBp: fmt(shown.insertBp, 0), vectorBp: fmt(shown.vectorBp, 0), ratio: refRow.ratio, insertNg: fmt(refRow.insertNg, 2) }) }] : [])];
     }
-  }, [liveResult, mode, instrument]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const sync = () => setAutoSave(loadAutoSave());
-    const onStorage = (e) => {
-      if (!e.key || e.key === AUTO_SAVE_KEY) sync();
-    };
-    window.addEventListener('lab-calc:autosave-change', sync);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('lab-calc:autosave-change', sync);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
-
-  useEffect(() => {
-    setSubmittedErr(null);
-  }, [mode, a260, naType, pathCm, dilution, a280, a230, stockConc, finalVol, targetConc,
-    sequence, stockDensity, targetDensity, cultureVol, cells0, cells1, hours, radius, rpm,
-    kcat, km, pointsText, vectorBp, insertBp, vectorNg, vectorConcNgUl, insertConcNgUl,
-    liveCount, deadCount, squares, dilutionFactor, totalVolumeMl,
-    forward, reverse, oligoConcNm, naMm,
-    protSeq, protA280, protPath, protDil, protReduced,
-    qpcrTargetEff, qpcrRefEff, qpcrCtrlTarget, qpcrCtrlRef, qpcrSamples,
-    gibsonKit, gibsonTotalVol, gibsonVecLen, gibsonVecConc, gibsonVecPmol, gibsonInserts]);
-
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    if (!autoSave || !liveResult?.outputs) return;
-    const stamp = JSON.stringify({ kind: liveResult.kind, inputs: liveResult.inputs });
-    if (stamp === lastSavedStampRef.current) return;
-    lastSavedStampRef.current = stamp;
-    onRecord({
-      kind: 'bio',
-      inputs: liveResult.inputs,
-      outputs: liveResult.outputs,
-      summary: recordSummary({
-        kind: 'bio',
-        inputs: liveResult.inputs,
-        outputs: liveResult.outputs,
-      }, t),
-    });
-  }, [autoSave, liveResult, onRecord, t]);
+    if (shown.mode === 'hemo') return [{ term: 'cells/mL', value: t('common.worked_bioHemo') }, { term: 'live', value: t('common.worked_bioHemoStep', { live: fmt(n(f.liveCount), 0), squares: fmt(n(f.squares), 0), dil: fmt(n(f.dilutionFactor), 2), conc: fmtSci(shown.livePerMl, 4) }) }, { term: '%', value: t('common.worked_bioHemoViability', { live: fmt(n(f.liveCount), 0), total: fmt(shown.totalCounted, 0), pct: fmt(shown.viabilityPct, 1) }) }];
+    return [{ term: 'Vmax', value: t('common.worked_bioVmax', { v: fmt(shown.vmax, 4) }) }, { term: 'Km', value: t('common.worked_bioKm', { k: fmt(shown.km, 4) }) }, { term: 'kcat/Km', value: t('common.worked_bioEff', { e: fmtSci(shown.efficiency, 4) }) }];
+  }, [shown, f, t]);
 
   function run() {
     try {
-      const entry = computeBioEntry(true);
-      triggerNow();
+      const entry = computeBioEntry(f, activePipettes, true);
       setSubmittedErr(null);
       if (!entry) return;
-      lastSavedStampRef.current = JSON.stringify({ kind: entry.kind, inputs: entry.inputs });
-      onRecord({
-        kind: 'bio',
-        inputs: entry.inputs,
-        outputs: entry.outputs,
-        summary: recordSummary({
-          kind: 'bio',
-          inputs: entry.inputs,
-          outputs: entry.outputs,
-        }, t),
-      });
-    } catch (e) {
-      setSubmittedErr(errorMessage(e, t));
-    }
+      saveRecord({ kind: 'bio', inputs: entry.inputs, outputs: entry.outputs, summary: recordSummary({ kind: 'bio', inputs: entry.inputs, outputs: entry.outputs }, t) });
+    } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
-  /*
-   * The worked step for each mode.
-   *
-   * Not decoration: every one of these is a place a factor of ten hides. The
-   * substitution line shows which coefficient was used and what the units were,
-   * so a wrong answer is traceable to the number that caused it rather than
-   * being an opaque result.
-   */
-  const worked = useMemo(() => {
-    if (!shown) return null;
-    const k = EXTINCTION[naType];
-
-    if (shown.mode === 'nucleic') {
-      return [
-        { term: 'c', value: t('common.worked_bioNucleic') },
-        {
-          term: '',
-          value: t('common.worked_bioNucleicStep', {
-            a: fmt(n(a260), 4), k: fmt(k, 0), path: fmt(n(pathCm), 3),
-            dil: fmtSci(n(dilution), 3), c: fmtSci(shown.concNgPerUl, 4),
-          }),
-        },
-      ];
-    }
-    if (shown.mode === 'purity') {
-      return [
-        { term: 'A260/A280', value: t('common.worked_bioRatio280', { r: shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3) }) },
-        { term: 'A260/A230', value: t('common.worked_bioRatio230', { r: shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3) }) },
-      ];
-    }
-    if (shown.mode === 'dilution') {
-      return [
-        { term: 'V₁', value: t('common.worked_bioDilution') },
-        {
-          term: '',
-          value: t('common.worked_bioDilutionStep', {
-            c2: fmtSci(n(targetConc), 4), v2: fmtSci(n(finalVol), 4), c1: fmtSci(n(stockConc), 4),
-            v1: fmt(shown.sampleUl, 4),
-          }),
-        },
-      ];
-    }
-    if (shown.mode === 'oligo') {
-      return [
-        { term: 'M', value: t('common.worked_bioOligoMass', { m: fmt(shown.molarMass, 2) }) },
-        {
-          term: '',
-          value: t('common.worked_bioOligoStep', {
-            a: fmt(n(a260), 4), gc: fmt(shown.gc * 100, 1), c: fmt(shown.nmolPerUl, 4),
-          }),
-        },
-      ];
-    }
-    if (shown.mode === 'seeding') {
-      return [
-        { term: 'V', value: t('common.worked_bioSeeding') },
-        {
-          term: '',
-          value: t('common.worked_bioSeedingStep', {
-            c2: fmtSci(n(targetDensity), 3), v2: fmt(n(cultureVol), 3), c1: fmtSci(n(stockDensity), 3),
-            v: fmt(shown.volumeUl, 3),
-          }),
-        },
-      ];
-    }
-    if (shown.mode === 'doubling') {
-      return [
-        { term: 'n', value: t('common.worked_bioDoublings', { n: fmt(shown.doublings, 3) }) },
-        {
-          term: '',
-          value: t('common.worked_bioDoublingStep', {
-            c1: fmtSci(n(cells0), 3), c2: fmtSci(n(cells1), 3), h: fmt(n(hours), 3),
-            td: shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3),
-          }),
-        },
-      ];
-    }
-    if (shown.mode === 'centrifuge') {
-      return [
-        { term: 'RCF', value: t('common.worked_bioRcf') },
-        {
-          term: '',
-          value: t('common.worked_bioRcfStep', {
-            r: fmt(n(radius), 3), rpm: fmt(n(rpm), 0), rcf: fmtSci(shown.rcf, 4),
-          }),
-        },
-      ];
-    }
-    if (shown.mode === 'ligation') {
-      const refRow = shown.rows.find((row) => row.ratio === 3) ?? shown.rows[0];
-      return [
-        {
-          term: 'pmol',
-          value: t('common.worked_bioLigationVector', {
-            ng: fmt(shown.vectorNg, 2),
-            bp: fmt(shown.vectorBp, 0),
-            pmol: fmtSci(shown.vectorPmol, 4),
-          }),
-        },
-        ...(refRow ? [{
-          term: `${refRow.ratio}:1`,
-          value: t('common.worked_bioLigationInsert', {
-            vectorNg: fmt(shown.vectorNg, 2),
-            insertBp: fmt(shown.insertBp, 0),
-            vectorBp: fmt(shown.vectorBp, 0),
-            ratio: refRow.ratio,
-            insertNg: fmt(refRow.insertNg, 2),
-          }),
-        }] : []),
-      ];
-    }
-    if (shown.mode === 'hemo') {
-      return [
-        { term: 'cells/mL', value: t('common.worked_bioHemo') },
-        {
-          term: 'live',
-          value: t('common.worked_bioHemoStep', {
-            live: fmt(n(liveCount), 0),
-            squares: fmt(n(squares), 0),
-            dil: fmt(n(dilutionFactor), 2),
-            conc: fmtSci(shown.livePerMl, 4),
-          }),
-        },
-        {
-          term: '%',
-          value: t('common.worked_bioHemoViability', {
-            live: fmt(n(liveCount), 0),
-            total: fmt(shown.totalCounted, 0),
-            pct: fmt(shown.viabilityPct, 1),
-          }),
-        },
-      ];
-    }
-    if (shown.mode === 'primerTm' || shown.mode === 'protein' || shown.mode === 'qpcr' || shown.mode === 'gibson') {
-      return null;
-    }
-    return [
-      { term: 'Vmax', value: t('common.worked_bioVmax', { v: fmt(shown.vmax, 4) }) },
-      { term: 'Km', value: t('common.worked_bioKm', { k: fmt(shown.km, 4) }) },
-      { term: 'kcat/Km', value: t('common.worked_bioEff', { e: fmtSci(shown.efficiency, 4) }) },
-    ];
-  }, [shown, naType, a260, pathCm, dilution, targetConc, finalVol, stockConc,
-    targetDensity, cultureVol, stockDensity, cells0, cells1, hours, radius, rpm,
-    liveCount, squares, dilutionFactor, t]);
+  const measured = f.mode === 'nucleic' && uncOpen && budget ? fmtMeasured(budget.value, budget.unc, { unit: ' ng/µL' }) : null;
+  const setTargetEff = useMemo(() => set('qpcrTargetEff'), [set]);
+  const setRefEff = useMemo(() => set('qpcrRefEff'), [set]);
 
   return (
-    <Card>
-      <div className="field">
-        <label htmlFor="bio-mode">{t('bio.mode')}</label>
-        <select id="bio-mode" value={mode} onChange={(e) => setMode(e.target.value)}>
-          {MODES.map((m) => <option key={m} value={m}>{t(`bio.mode_${m}`)}</option>)}
-        </select>
-      </div>
-
-      {/* --- Nucleic acid concentration --- */}
-      {(mode === 'nucleic' || mode === 'purity' || mode === 'oligo') && (
-        <NumField label={t('bio.a260')} value={a260} onChange={setA260} min="0"
-          hint={t('bio.a260Hint')} />
-      )}
-
-      {mode === 'nucleic' && (
-        <>
-          <div className="field">
-            <label htmlFor="bio-type">{t('bio.nucleicType')}</label>
-            <select id="bio-type" value={naType} onChange={(e) => setNaType(e.target.value)}>
-              {NA_TYPES.map((k) => (
-                <option key={k} value={k}>{t(`bio.na_${k}`)} — {EXTINCTION[k]}</option>
-              ))}
-            </select>
-          </div>
-          <div className="row">
-            <NumField label={t('bio.pathCm')} value={pathCm} onChange={setPathCm} min="0"
-              hint={t('bio.pathCmHint')} />
-            <NumField label={t('bio.dilution')} value={dilution} onChange={setDilution} min="0"
-              hint={t('bio.dilutionHint')} />
-          </div>
-        </>
-      )}
-
-      {/* --- Purity --- */}
-      {mode === 'purity' && (
-        <div className="row">
-          <NumField label={t('bio.a280')} value={a280} onChange={setA280} min="0" />
-          <NumField label={t('bio.a230')} value={a230} onChange={setA230} min="0" />
+    <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
+      <WorkbenchForm
+        title={t('tabs.bio')} headerAction={<ApparatusArt tab="bio" size={36} />}
+        actions={
+          <>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
+            {f.mode === 'nucleic' && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}
+          </>
+        }
+      >
+        <div className="lc-form-grid">
+          <FieldControl kind="select" id="bio-mode" label={t('bio.mode')} value={f.mode} onChange={set('mode')} fullWidth options={MODES.map((m) => ({ value: m, label: t(`bio.mode_${m}`) }))} />
+          {(f.mode === 'nucleic' || f.mode === 'purity' || f.mode === 'oligo') && <FieldControl kind="number" label={t('bio.a260')} value={f.a260} onChange={set('a260')} min="0" hint={t('bio.a260Hint')} fullWidth />}
+          {f.mode === 'nucleic' && (
+            <>
+              <FieldControl kind="select" id="bio-type" label={t('bio.nucleicType')} value={f.naType} onChange={set('naType')} fullWidth options={NA_TYPES.map((k) => ({ value: k, label: `${t(`bio.na_${k}`)} — ${EXTINCTION[k]}` }))} />
+              <FieldControl kind="number" label={t('bio.pathCm')} value={f.pathCm} onChange={set('pathCm')} min="0" hint={t('bio.pathCmHint')} />
+              <FieldControl kind="number" label={t('bio.dilution')} value={f.dilution} onChange={set('dilution')} min="0" hint={t('bio.dilutionHint')} />
+            </>
+          )}
+          {f.mode === 'purity' && (<><FieldControl kind="number" label={t('bio.a280')} value={f.a280} onChange={set('a280')} min="0" /><FieldControl kind="number" label={t('bio.a230')} value={f.a230} onChange={set('a230')} min="0" /></>)}
+          {f.mode === 'dilution' && (<><FieldControl kind="number" label={t('bio.stockConc')} value={f.stockConc} onChange={set('stockConc')} min="0" /><FieldControl kind="number" label={t('bio.targetConc')} value={f.targetConc} onChange={set('targetConc')} min="0" /><FieldControl kind="number" label={t('bio.finalVol')} value={f.finalVol} onChange={set('finalVol')} min="0" fullWidth /></>)}
+          {f.mode === 'oligo' && <FieldControl kind="text" id="bio-seq" label={t('bio.sequence')} value={f.sequence} onChange={set('sequence')} placeholder="ATGCGTACGTAGCTAGCTAG" hint={t('bio.sequenceHint')} fullWidth />}
+          {f.mode === 'seeding' && (<><FieldControl kind="number" label={t('bio.stockDensity')} value={f.stockDensity} onChange={set('stockDensity')} min="0" hint={t('bio.densityHint')} /><FieldControl kind="number" label={t('bio.targetDensity')} value={f.targetDensity} onChange={set('targetDensity')} min="0" /><FieldControl kind="number" label={t('bio.cultureVol')} value={f.cultureVol} onChange={set('cultureVol')} min="0" fullWidth /></>)}
+          {f.mode === 'doubling' && (<><FieldControl kind="number" label={t('bio.cells0')} value={f.cells0} onChange={set('cells0')} min="0" /><FieldControl kind="number" label={t('bio.cells1')} value={f.cells1} onChange={set('cells1')} min="0" /><FieldControl kind="number" label={t('bio.hours')} value={f.hours} onChange={set('hours')} min="0" fullWidth /></>)}
+          {f.mode === 'centrifuge' && (<><FieldControl kind="number" label={t('bio.rpm')} value={f.rpm} onChange={set('rpm')} min="0" /><FieldControl kind="number" label={t('bio.radius')} value={f.radius} onChange={set('radius')} min="0" hint={t('bio.radiusHint')} /></>)}
+          {f.mode === 'kinetics' && (<><FieldControl kind="textarea" id="bio-points" label={t('bio.kineticsPoints')} value={f.pointsText} onChange={set('pointsText')} rows={5} hint={t('bio.kineticsPointsHint')} fullWidth /><FieldControl kind="number" label={t('bio.kcat')} value={f.kcat} onChange={set('kcat')} min="0" hint={t('bio.kcatHint')} /><FieldControl kind="number" label={t('bio.kmInput')} value={f.km} onChange={set('km')} min="0" /></>)}
+          {f.mode === 'ligation' && (<><FieldControl kind="number" label={t('bio.ligationVectorBp')} value={f.vectorBp} onChange={set('vectorBp')} min="1" step="1" /><FieldControl kind="number" label={t('bio.ligationInsertBp')} value={f.insertBp} onChange={set('insertBp')} min="1" step="1" /><FieldControl kind="number" label={t('bio.ligationVectorNg')} value={f.vectorNg} onChange={set('vectorNg')} min="0" hint={t('bio.ligationVectorNgHint')} fullWidth /><FieldControl kind="number" label={t('bio.ligationVectorConc')} value={f.vectorConcNgUl} onChange={set('vectorConcNgUl')} min="0" hint={t('bio.ligationConcOptionalHint')} /><FieldControl kind="number" label={t('bio.ligationInsertConc')} value={f.insertConcNgUl} onChange={set('insertConcNgUl')} min="0" /></>)}
+          {f.mode === 'hemo' && (<><FieldControl kind="number" label={t('bio.hemoLiveCount')} value={f.liveCount} onChange={set('liveCount')} min="0" step="1" /><FieldControl kind="number" label={t('bio.hemoDeadCount')} value={f.deadCount} onChange={set('deadCount')} min="0" step="1" /><FieldControl kind="number" label={t('bio.hemoSquares')} value={f.squares} onChange={set('squares')} min="1" step="1" hint={t('bio.hemoSquaresHint')} /><FieldControl kind="number" label={t('bio.hemoDilution')} value={f.dilutionFactor} onChange={set('dilutionFactor')} min="0" hint={t('bio.hemoDilutionHint')} /><FieldControl kind="number" label={t('bio.hemoTotalVolume')} value={f.totalVolumeMl} onChange={set('totalVolumeMl')} min="0" hint={t('bio.hemoTotalVolumeHint')} fullWidth /></>)}
+          {f.mode === 'primerTm' && <BioPrimerFields forward={f.forward} setForward={set('forward')} reverse={f.reverse} setReverse={set('reverse')} oligoConcNm={f.oligoConcNm} setOligoConcNm={set('oligoConcNm')} naMm={f.naMm} setNaMm={set('naMm')} />}
+          {f.mode === 'protein' && <BioProteinFields protSeq={f.protSeq} setProtSeq={set('protSeq')} protReduced={f.protReduced} setProtReduced={set('protReduced')} protA280={f.protA280} setProtA280={set('protA280')} protPath={f.protPath} setProtPath={set('protPath')} protDil={f.protDil} setProtDil={set('protDil')} />}
+          {f.mode === 'qpcr' && <BioQpcrFields targetEff={f.qpcrTargetEff} setTargetEff={setTargetEff} refEff={f.qpcrRefEff} setRefEff={setRefEff} ctrlTarget={f.qpcrCtrlTarget} setCtrlTarget={set('qpcrCtrlTarget')} ctrlRef={f.qpcrCtrlRef} setCtrlRef={set('qpcrCtrlRef')} samples={f.qpcrSamples} setSamples={set('qpcrSamples')} />}
+          {f.mode === 'gibson' && <BioGibsonFields kit={f.gibsonKit} setKit={set('gibsonKit')} totalVol={f.gibsonTotalVol} setTotalVol={set('gibsonTotalVol')} vecPmol={f.gibsonVecPmol} setVecPmol={set('gibsonVecPmol')} vecLen={f.gibsonVecLen} setVecLen={set('gibsonVecLen')} vecConc={f.gibsonVecConc} setVecConc={set('gibsonVecConc')} inserts={f.gibsonInserts} setInserts={set('gibsonInserts')} />}
         </div>
-      )}
-
-      {/* --- Dilution --- */}
-      {mode === 'dilution' && (
-        <>
-          <div className="row">
-            <NumField label={t('bio.stockConc')} value={stockConc} onChange={setStockConc} min="0" />
-            <NumField label={t('bio.targetConc')} value={targetConc} onChange={setTargetConc} min="0" />
-          </div>
-          <NumField label={t('bio.finalVol')} value={finalVol} onChange={setFinalVol} min="0" />
-        </>
-      )}
-
-      {/* --- Oligo --- */}
-      {mode === 'oligo' && (
-        <div className="field">
-          <label htmlFor="bio-seq">{t('bio.sequence')}</label>
-          <input
-            id="bio-seq"
-            type="text"
-            value={sequence}
-            spellCheck="false"
-            placeholder="ATGCGTACGTAGCTAGCTAG"
-            onChange={(e) => setSequence(e.target.value)}
-            style={{ fontFamily: 'var(--font-num)', letterSpacing: '0.06em' }}
-          />
-          <div className="hint">{t('bio.sequenceHint')}</div>
-        </div>
-      )}
-
-      {/* --- Seeding --- */}
-      {mode === 'seeding' && (
-        <>
-          <div className="row">
-            <NumField label={t('bio.stockDensity')} value={stockDensity} onChange={setStockDensity} min="0"
-              hint={t('bio.densityHint')} />
-            <NumField label={t('bio.targetDensity')} value={targetDensity} onChange={setTargetDensity} min="0" />
-          </div>
-          <NumField label={t('bio.cultureVol')} value={cultureVol} onChange={setCultureVol} min="0" />
-        </>
-      )}
-
-      {/* --- Doubling time --- */}
-      {mode === 'doubling' && (
-        <>
-          <div className="row">
-            <NumField label={t('bio.cells0')} value={cells0} onChange={setCells0} min="0" />
-            <NumField label={t('bio.cells1')} value={cells1} onChange={setCells1} min="0" />
-          </div>
-          <NumField label={t('bio.hours')} value={hours} onChange={setHours} min="0" />
-        </>
-      )}
-
-      {/* --- Centrifuge --- */}
-      {mode === 'centrifuge' && (
-        <div className="row">
-          <NumField label={t('bio.rpm')} value={rpm} onChange={setRpm} min="0" />
-          <NumField label={t('bio.radius')} value={radius} onChange={setRadius} min="0"
-            hint={t('bio.radiusHint')} />
-        </div>
-      )}
-
-      {/* --- Kinetics --- */}
-      {mode === 'kinetics' && (
-        <>
-          <div className="field">
-            <label htmlFor="bio-points">{t('bio.kineticsPoints')}</label>
-            <textarea
-              id="bio-points"
-              rows={5}
-              value={pointsText}
-              spellCheck="false"
-              onChange={(e) => setPointsText(e.target.value)}
-              style={{ fontFamily: 'var(--font-num)' }}
-            />
-            <div className="hint">{t('bio.kineticsPointsHint')}</div>
-          </div>
-          <div className="row">
-            <NumField label={t('bio.kcat')} value={kcat} onChange={setKcat} min="0" hint={t('bio.kcatHint')} />
-            <NumField label={t('bio.kmInput')} value={km} onChange={setKm} min="0" />
-          </div>
-        </>
-      )}
-
-      {/* --- Ligation --- */}
-      {mode === 'ligation' && (
-        <>
-          <div className="row">
-            <NumField label={t('bio.ligationVectorBp')} value={vectorBp} onChange={setVectorBp} min="1" step="1" />
-            <NumField label={t('bio.ligationInsertBp')} value={insertBp} onChange={setInsertBp} min="1" step="1" />
-          </div>
-          <NumField label={t('bio.ligationVectorNg')} value={vectorNg} onChange={setVectorNg} min="0"
-            hint={t('bio.ligationVectorNgHint')} />
-          <div className="row">
-            <NumField label={t('bio.ligationVectorConc')} value={vectorConcNgUl} onChange={setVectorConcNgUl} min="0"
-              hint={t('bio.ligationConcOptionalHint')} />
-            <NumField label={t('bio.ligationInsertConc')} value={insertConcNgUl} onChange={setInsertConcNgUl} min="0" />
-          </div>
-        </>
-      )}
-
-      {/* --- Hemocytometer --- */}
-      {mode === 'hemo' && (
-        <>
-          <div className="row">
-            <NumField label={t('bio.hemoLiveCount')} value={liveCount} onChange={setLiveCount} min="0" step="1" />
-            <NumField label={t('bio.hemoDeadCount')} value={deadCount} onChange={setDeadCount} min="0" step="1" />
-          </div>
-          <div className="row">
-            <NumField label={t('bio.hemoSquares')} value={squares} onChange={setSquares} min="1" step="1"
-              hint={t('bio.hemoSquaresHint')} />
-            <NumField label={t('bio.hemoDilution')} value={dilutionFactor} onChange={setDilutionFactor} min="0"
-              hint={t('bio.hemoDilutionHint')} />
-          </div>
-          <NumField label={t('bio.hemoTotalVolume')} value={totalVolumeMl} onChange={setTotalVolumeMl} min="0"
-            hint={t('bio.hemoTotalVolumeHint')} />
-        </>
-      )}
-
-      {/* --- Primer Tm --- */}
-      {mode === 'primerTm' && (
-        <BioPrimerFields
-          forward={forward}
-          setForward={setForward}
-          reverse={reverse}
-          setReverse={setReverse}
-          oligoConcNm={oligoConcNm}
-          setOligoConcNm={setOligoConcNm}
-          naMm={naMm}
-          setNaMm={setNaMm}
-        />
-      )}
-
-      {/* --- Protein parameters & A280 --- */}
-      {mode === 'protein' && (
-        <BioProteinFields
-          protSeq={protSeq}
-          setProtSeq={setProtSeq}
-          protReduced={protReduced}
-          setProtReduced={setProtReduced}
-          protA280={protA280}
-          setProtA280={setProtA280}
-          protPath={protPath}
-          setProtPath={setProtPath}
-          protDil={protDil}
-          setProtDil={setProtDil}
-        />
-      )}
-
-      {/* --- qPCR Pfaffl & Livak --- */}
-      {mode === 'qpcr' && (
-        <BioQpcrFields
-          targetEff={qpcrTargetEff}
-          setTargetEff={setQpcrTargetEff}
-          refEff={qpcrRefEff}
-          setRefEff={setQpcrRefEff}
-          ctrlTarget={qpcrCtrlTarget}
-          setCtrlTarget={setQpcrCtrlTarget}
-          ctrlRef={qpcrCtrlRef}
-          setCtrlRef={setQpcrCtrlRef}
-          samples={qpcrSamples}
-          setSamples={setQpcrSamples}
-        />
-      )}
-
-      {/* --- Gibson Assembly / NEBuilder HiFi --- */}
-      {mode === 'gibson' && (
-        <BioGibsonFields
-          kit={gibsonKit}
-          setKit={setGibsonKit}
-          totalVol={gibsonTotalVol}
-          setTotalVol={setGibsonTotalVol}
-          vecPmol={gibsonVecPmol}
-          setVecPmol={setGibsonVecPmol}
-          vecLen={gibsonVecLen}
-          setVecLen={setGibsonVecLen}
-          vecConc={gibsonVecConc}
-          setVecConc={setGibsonVecConc}
-          inserts={gibsonInserts}
-          setInserts={setGibsonInserts}
-        />
-      )}
-
-      <button className="primary" onClick={run} style={{ marginTop: 'var(--s4)' }}>{t('common.calc')}</button>
-      {err && <Err>{err}</Err>}
-
-      {shown?.mode === 'nucleic' && (
-        <>
-          <Result
-            value={fmtSci(shown.concNgPerUl, 4)}
-            unit="ng/µL"
-            note={t('bio.nucleicNote', { k: shown.coefficient, type: t(`bio.na_${naType}`) })}
-            unc={uncOpen && budget ? {
-              ...fmtMeasured(budget.value, budget.unc, { unit: ' ng/µL' }),
-              detail: `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%`,
-            } : null}
-            rows={[
-              [t('bio.concUgMl'), `${fmtSci(shown.concUgPerMl, 4)} µg/mL`],
-              [t('bio.coefficient'), `${shown.coefficient} µg/mL per A260`],
-            ]}
-            worked={worked} workedLabel={t('common.worked')}
-          />
-          <UncertaintyPanel
-            open={uncOpen}
-            onToggle={() => setUncOpen((v) => !v)}
-            budget={budget}
-            state={{}}
-            intro={t('unc.uncBioIntro')}
-            caveats={(
-              <>
-                <p className="unc-caveat">{t('unc.uncBioNotModelled')}</p>
-                <p className="unc-caveat">{t('unc.uncBioCoefficientNote')}</p>
-              </>
+      </WorkbenchForm>
+      <WorkbenchOutput>
+        {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
+        {shown?.mode === 'nucleic' && (
+          <ResultCard title={t('bio.mode_nucleic')} value={fmtSci(shown.concNgPerUl, 4)} raw={shown.concNgPerUl} unit="ng/µL" uncertainty={measured?.uncText || undefined} note={t('bio.nucleicNote', { k: shown.coefficient, type: t(`bio.na_${f.naType}`) })} rows={[{ label: t('bio.concUgMl'), value: fmtSci(shown.concUgPerMl, 4), unit: 'µg/mL', raw: shown.concUgPerMl }, { label: t('bio.coefficient'), value: `${shown.coefficient} µg/mL per A260`, raw: shown.coefficient }]} onSave={run} locale={locale}>
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+            {uncOpen && (
+              <UncertaintyBudget
+                className="unc-panel" defaultOpen locale={locale} combinedRelative={budget?.relative ?? NaN}
+                sources={budget ? [{ id: 'instrument', label: t('unc.uncBioConc'), value: budget.value, standardUnc: budget.unc, unit: 'ng/µL' }] : []}
+                controls={<div className="lc-form-grid"><FieldControl kind="select" label={t('unc.uncBioInstrument')} value={f.instrument} onChange={set('instrument')} fullWidth options={[{ value: 'pedestal', label: t('unc.uncBioPedestal') }, { value: 'cuvette', label: t('unc.uncBioCuvette') }]} /></div>}
+              />
             )}
-            fields={(
-              <label className="field">
-                <span className="field-label">{t('unc.uncBioInstrument')}</span>
-                <select value={instrument} onChange={(e) => setInstrument(e.target.value)}>
-                  <option value="pedestal">{t('unc.uncBioPedestal')}</option>
-                  <option value="cuvette">{t('unc.uncBioCuvette')}</option>
-                </select>
-              </label>
-            )}
-          >
-            <Contribution
-              label={t('unc.uncBioConc')} value={budget?.value}
-              unc={budget?.unc} unit="ng/µL"
-            />
-          </UncertaintyPanel>
-        </>
-      )}
-
-      {shown?.mode === 'purity' && (
-        <Result
-          value={shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3)}
-          unit="A260/A280"
-          note={t(`bio.verdict_${shown.verdict}`)}
-          rows={[
-            [t('bio.ratio260230'), shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3)],
-          ]}
-          worked={worked} workedLabel={t('common.worked')}
-        />
-      )}
-
-      {shown?.mode === 'dilution' && (
-        <Result
-          value={fmt(shown.sampleUl, 4)}
-          unit="µL"
-          note={t('bio.dilutionNote', { diluent: fmt(shown.diluentUl, 4), total: fmt(shown.totalUl, 4) })}
-          rows={[
-            [t('bio.diluent'), `${fmt(shown.diluentUl, 4)} µL`],
-            [t('bio.fold'), `1 : ${fmt(shown.fold, 4)}`],
-          ]}
-          worked={worked} workedLabel={t('common.worked')}
-        />
-      )}
-
-      {shown?.mode === 'oligo' && (
-        <Result
-          value={fmt(shown.nmolPerUl, 4)}
-          unit="nmol/µL"
-          note={t('bio.oligoNote', { m: fmt(shown.molarMass, 2) })}
-          rows={[
-            [t('bio.concUgMl'), `${fmtSci(shown.ugPerMl, 4)} µg/mL`],
-            [t('bio.gc'), `${fmt(shown.gc * 100, 1)} %`],
-          ]}
-          worked={worked} workedLabel={t('common.worked')}
-        />
-      )}
-
-      {shown?.mode === 'seeding' && (
-        <Result
-          value={fmt(shown.volumeUl, 4)}
-          unit="µL"
-          note={t('bio.seedingNote', { cells: fmtSci(shown.cellsNeeded, 4), vol: fmt(n(cultureVol), 3) })}
-          rows={[
-            [t('bio.dilutionFold'), `1 : ${fmt(shown.dilution, 4)}`],
-          ]}
-          worked={worked} workedLabel={t('common.worked')}
-        />
-      )}
-
-      {shown?.mode === 'doubling' && (
-        <Result
-          value={shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3)}
-          unit="h"
-          note={t('bio.doublingNote', { n: fmt(shown.doublings, 3) })}
-          rows={[
-            [t('bio.doublings'), fmt(shown.doublings, 3)],
-            [t('bio.ratePerH'), `${fmt(shown.ratePerH, 4)} /h`],
-          ]}
-          worked={worked} workedLabel={t('common.worked')}
-        />
-      )}
-
-      {shown?.mode === 'centrifuge' && (
-        <Result
-          value={fmtSci(shown.rcf, 4)}
-          unit="× g"
-          note={t('bio.rcfNote', { rpm: fmt(n(rpm), 0), radius: fmt(n(radius), 3) })}
-          rows={[
-            [t('bio.kFactor'), fmt(shown.k, 0)],
-            [t('bio.timeAtRcf'), `${fmt(shown.k / 10000, 3)} min @ 10 000 × g`],
-          ]}
-          worked={worked} workedLabel={t('common.worked')}
-        />
-      )}
-
-      {shown?.mode === 'kinetics' && (
-        <Result
-          value={fmt(shown.vmax, 4)}
-          unit="Vmax"
-          note={t('bio.kineticsNote', { n: shown.points, r2: fmt(shown.r2, 4) })}
-          rows={[
-            [t('bio.km'), fmt(shown.km, 4)],
-            [t('bio.kcatOverKm'), `${fmtSci(shown.efficiency, 4)} M⁻¹s⁻¹`],
-            [t('bio.r2'), fmt(shown.r2, 4)],
-          ]}
-          worked={worked} workedLabel={t('common.worked')}
-        />
-      )}
-
-      {shown?.mode === 'kinetics' && (
-        <KineticsPlot
-          points={parsePoints(pointsText)}
-          fit={shown}
-          theme={theme}
-        />
-      )}
-
-      {shown?.mode === 'kinetics' && shown.diffusionLimited && (
-        <Warn>{t('bio.diffusionLimited')}</Warn>
-      )}
-
-      {shown?.mode === 'ligation' && (() => {
-        const hasVectorVol = shown.rows.some((row) => row.vectorUl != null);
-        const hasInsertVol = shown.rows.some((row) => row.insertUl != null);
-        return (
-          <div>
-            <Result
-              value={fmtSci(shown.vectorPmol, 4)}
-              unit="pmol"
-              note={t('bio.ligationNote', { bp: fmt(shown.vectorBp, 0), ng: fmt(shown.vectorNg, 2) })}
-              rows={[
-                [t('bio.ligationInsertBp'), `${fmt(shown.insertBp, 0)} bp`],
-                ...(hasVectorVol ? [[t('bio.ligationVectorVol'), `${fmt(shown.rows[0].vectorUl, 2)} µL`]] : []),
-              ]}
-              worked={worked}
-              workedLabel={t('common.worked')}
-            />
-            <div className="result">
-              <div className="result-note">{t('bio.ligationTableTitle')}</div>
+          </ResultCard>
+        )}
+        {shown?.mode === 'purity' && <ResultCard title={t('bio.mode_purity')} value={shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3)} raw={shown.ratio260280 ?? undefined} unit="A260/A280" note={t(`bio.verdict_${shown.verdict}`)} rows={[{ label: t('bio.ratio260230'), value: shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3), raw: shown.ratio260230 ?? undefined }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'dilution' && <ResultCard title={t('bio.mode_dilution')} value={fmt(shown.sampleUl, 4)} raw={shown.sampleUl} unit="µL" note={t('bio.dilutionNote', { diluent: fmt(shown.diluentUl, 4), total: fmt(shown.totalUl, 4) })} rows={[{ label: t('bio.diluent'), value: fmt(shown.diluentUl, 4), unit: 'µL', raw: shown.diluentUl }, { label: t('bio.fold'), value: `1 : ${fmt(shown.fold, 4)}`, raw: shown.fold }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'oligo' && <ResultCard title={t('bio.mode_oligo')} value={fmt(shown.nmolPerUl, 4)} raw={shown.nmolPerUl} unit="nmol/µL" note={t('bio.oligoNote', { m: fmt(shown.molarMass, 2) })} rows={[{ label: t('bio.concUgMl'), value: fmtSci(shown.ugPerMl, 4), unit: 'µg/mL', raw: shown.ugPerMl }, { label: t('bio.gc'), value: `${fmt(shown.gc * 100, 1)} %`, raw: shown.gc * 100 }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'seeding' && <ResultCard title={t('bio.mode_seeding')} value={fmt(shown.volumeUl, 4)} raw={shown.volumeUl} unit="µL" note={t('bio.seedingNote', { cells: fmtSci(shown.cellsNeeded, 4), vol: fmt(n(f.cultureVol), 3) })} rows={[{ label: t('bio.dilutionFold'), value: `1 : ${fmt(shown.dilution, 4)}`, raw: shown.dilution }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'doubling' && <ResultCard title={t('bio.mode_doubling')} value={shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3)} raw={Number.isFinite(shown.doublingTimeH) ? shown.doublingTimeH : undefined} unit="h" note={t('bio.doublingNote', { n: fmt(shown.doublings, 3) })} rows={[{ label: t('bio.doublings'), value: fmt(shown.doublings, 3), raw: shown.doublings }, { label: t('bio.ratePerH'), value: `${fmt(shown.ratePerH, 4)} /h`, raw: shown.ratePerH }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'centrifuge' && <ResultCard title={t('bio.mode_centrifuge')} value={fmtSci(shown.rcf, 4)} raw={shown.rcf} unit="× g" note={t('bio.rcfNote', { rpm: fmt(n(f.rpm), 0), radius: fmt(n(f.radius), 3) })} rows={[{ label: t('bio.kFactor'), value: fmt(shown.k, 0), raw: shown.k }, { label: t('bio.timeAtRcf'), value: `${fmt(shown.k / 10000, 3)} min @ 10 000 × g` }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'kinetics' && (
+          <ResultCard title={t('bio.mode_kinetics')} value={fmt(shown.vmax, 4)} raw={shown.vmax} unit="Vmax" warning={shown.diffusionLimited ? t('bio.diffusionLimited') : null} note={t('bio.kineticsNote', { n: shown.points, r2: fmt(shown.r2, 4) })} rows={[{ label: t('bio.km'), value: fmt(shown.km, 4), raw: shown.km }, { label: t('bio.kcatOverKm'), value: `${fmtSci(shown.efficiency, 4)} M⁻¹s⁻¹`, raw: shown.efficiency }, { label: t('bio.r2'), value: fmt(shown.r2, 4), raw: shown.r2 }]} onSave={run} locale={locale}>
+            <KineticsPlot points={parsePoints(f.pointsText)} fit={shown} theme={theme} />
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+          </ResultCard>
+        )}
+        {shown?.mode === 'ligation' && (() => {
+          const hasV = shown.rows.some((r) => r.vectorUl != null), hasI = shown.rows.some((r) => r.insertUl != null);
+          return (
+            <ResultCard title={t('bio.mode_ligation')} value={fmtSci(shown.vectorPmol, 4)} raw={shown.vectorPmol} unit="pmol" note={t('bio.ligationNote', { bp: fmt(shown.vectorBp, 0), ng: fmt(shown.vectorNg, 2) })} rows={[{ label: t('bio.ligationInsertBp'), value: `${fmt(shown.insertBp, 0)} bp`, raw: shown.insertBp }, ...(hasV ? [{ label: t('bio.ligationVectorVol'), value: fmt(shown.rows[0].vectorUl, 2), unit: 'µL', raw: shown.rows[0].vectorUl }] : [])]} onSave={run} locale={locale}>
               <table className="series-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('bio.ligationColRatio')}</th>
-                    <th scope="col">{t('bio.ligationColInsertNg')}</th>
-                    <th scope="col">{t('bio.ligationColInsertPmol')}</th>
-                    {hasVectorVol && <th scope="col">{t('bio.ligationColVectorUl')}</th>}
-                    {hasInsertVol && <th scope="col">{t('bio.ligationColInsertUl')}</th>}
-                  </tr>
-                </thead>
+                <thead><tr><th>{t('bio.ligationColRatio')}</th><th>{t('bio.ligationColInsertNg')}</th><th>{t('bio.ligationColInsertPmol')}</th>{hasV && <th>{t('bio.ligationColVectorUl')}</th>}{hasI && <th>{t('bio.ligationColInsertUl')}</th>}</tr></thead>
                 <tbody>
-                  {shown.rows.map((row) => (
-                    <tr key={row.ratio}>
-                      <th scope="row">{`${row.ratio}:1`}</th>
-                      <td style={{ fontFamily: 'var(--font-num)' }}>{`${fmt(row.insertNg, 2)} ng`}</td>
-                      <td style={{ fontFamily: 'var(--font-num)' }}>{`${fmtSci(row.insertPmol, 4)} pmol`}</td>
-                      {hasVectorVol && (
-                        <td style={{ fontFamily: 'var(--font-num)' }}>
-                          {row.vectorUl != null ? `${fmt(row.vectorUl, 2)} µL` : '—'}
-                        </td>
-                      )}
-                      {hasInsertVol && (
-                        <td style={{ fontFamily: 'var(--font-num)' }}>
-                          {row.insertUl != null ? `${fmt(row.insertUl, 2)} µL` : '—'}
-                        </td>
-                      )}
-                    </tr>
+                  {shown.rows.map((r) => (
+                    <tr key={r.ratio}><th scope="row">{`${r.ratio}:1`}</th><td className="mono">{`${fmt(r.insertNg, 2)} ng`}</td><td className="mono">{`${fmtSci(r.insertPmol, 4)} pmol`}</td>{hasV && <td className="mono">{r.vectorUl != null ? `${fmt(r.vectorUl, 2)} µL` : '—'}</td>}{hasI && <td className="mono">{r.insertUl != null ? `${fmt(r.insertUl, 2)} µL` : '—'}</td>}</tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-          </div>
-        );
-      })()}
-
-      {shown?.mode === 'hemo' && (() => {
-        const badgeClass = shown.viabilityPct >= 90
-          ? 'inv-badge is-ok'
-          : shown.viabilityPct >= 70
-            ? 'inv-badge is-expiring'
-            : 'inv-badge is-expired';
-        const statusKey = shown.viabilityPct >= 90
-          ? 'bio.hemoStatusHealthy'
-          : shown.viabilityPct >= 70
-            ? 'bio.hemoStatusFair'
-            : 'bio.hemoStatusPoor';
-        return (
-          <div>
-            <Result
-              value={fmtSci(shown.livePerMl, 4)}
-              unit="cells/mL"
-              note={t('bio.hemoNote', { viability: fmt(shown.viabilityPct, 1), counted: fmt(shown.totalCounted, 0) })}
-              rows={[
-                [t('bio.hemoTotalPerMl'), `${fmtSci(shown.totalPerMl, 4)} cells/mL`],
-                [t('bio.hemoDeadPerMl'), `${fmtSci(shown.deadPerMl, 4)} cells/mL`],
-                [t('bio.hemoViability'), `${fmt(shown.viabilityPct, 1)}%`],
-                ...(shown.totalLiveCells != null
-                  ? [[t('bio.hemoTotalLive'), `${fmtSci(shown.totalLiveCells, 4)} cells`]]
-                  : []),
-              ]}
-              worked={worked}
-              workedLabel={t('common.worked')}
-            />
-            <div className="row" style={{ marginTop: 'var(--s3)', alignItems: 'center' }}>
-              <span className={badgeClass}>
-                {shown.viabilityPct >= 90 ? <Icons.check /> : <Icons.warning />}
-                <span>{t(statusKey)}</span>
-              </span>
-            </div>
-            {shown.viabilityPct < 70 && (
-              <Warn>{t('bio.hemoLowViability', { pct: fmt(shown.viabilityPct, 1) })}</Warn>
-            )}
-          </div>
-        );
-      })()}
-
-      {shown?.mode === 'primerTm' && (
-        <BioPrimerResults shown={shown} />
-      )}
-
-      {shown?.mode === 'protein' && (
-        <BioProteinResults
-          shown={shown}
-          protSeq={protSeq}
-          protPath={protPath}
-          protDil={protDil}
-          theme={theme}
-        />
-      )}
-
-      {shown?.mode === 'qpcr' && (
-        <BioQpcrResults shown={shown} theme={theme} />
-      )}
-
-      {shown?.mode === 'gibson' && (
-        <BioGibsonResults shown={shown} theme={theme} />
-      )}
-    </Card>
+              <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+            </ResultCard>
+          );
+        })()}
+        {shown?.mode === 'hemo' && (
+          <ResultCard
+            title={t('bio.mode_hemo')} value={fmtSci(shown.livePerMl, 4)} raw={shown.livePerMl} unit="cells/mL"
+            warning={shown.viabilityPct < 70 ? t('bio.hemoLowViability', { pct: fmt(shown.viabilityPct, 1) }) : null}
+            note={t('bio.hemoNote', { viability: fmt(shown.viabilityPct, 1), counted: fmt(shown.totalCounted, 0) })}
+            rows={[{ label: t('bio.hemoTotalPerMl'), value: fmtSci(shown.totalPerMl, 4), unit: 'cells/mL', raw: shown.totalPerMl }, { label: t('bio.hemoDeadPerMl'), value: fmtSci(shown.deadPerMl, 4), unit: 'cells/mL', raw: shown.deadPerMl }, { label: t('bio.hemoViability'), value: `${fmt(shown.viabilityPct, 1)}%`, raw: shown.viabilityPct }, ...(shown.totalLiveCells != null ? [{ label: t('bio.hemoTotalLive'), value: fmtSci(shown.totalLiveCells, 4), unit: 'cells', raw: shown.totalLiveCells }] : [])]}
+            onSave={run} locale={locale}
+          >
+            <div><span className={`inv-badge ${shown.viabilityPct >= 90 ? 'is-ok' : shown.viabilityPct >= 70 ? 'is-expiring' : 'is-expired'}`}>{shown.viabilityPct >= 90 ? <Icons.check /> : <Icons.warning />}<span>{t(shown.viabilityPct >= 90 ? 'bio.hemoStatusHealthy' : shown.viabilityPct >= 70 ? 'bio.hemoStatusFair' : 'bio.hemoStatusPoor')}</span></span></div>
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+          </ResultCard>
+        )}
+        {shown?.mode === 'primerTm' && <BioPrimerResults shown={shown} onSave={run} />}
+        {shown?.mode === 'protein' && <BioProteinResults shown={shown} protSeq={f.protSeq} protPath={f.protPath} protDil={f.protDil} onSave={run} theme={theme} />}
+        {shown?.mode === 'qpcr' && <BioQpcrResults shown={shown} onSave={run} theme={theme} />}
+        {shown?.mode === 'gibson' && <BioGibsonResults shown={shown} onSave={run} theme={theme} />}
+        {!shown && !err && <div className="lc-empty"><ApparatusArt tab="bio" size={56} /></div>}
+      </WorkbenchOutput>
+    </div>
   );
 }
 
-/**
- * Parse the kinetics table: one `substrate, rate` pair per line.
- *
- * Comma or whitespace separated, because both are what gets pasted out of a
- * spreadsheet. A line that does not parse is dropped rather than throwing —
- * a stray header row is the common case, and the fit already refuses when too
- * few points survive.
- */
 export function parsePoints(text) {
-  return String(text ?? '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const parts = line.split(/[,\t;]+|\s+/).filter(Boolean);
-      return { s: Number(parts[0]), v: Number(parts[1]) };
-    })
-    .filter((p) => Number.isFinite(p.s) && Number.isFinite(p.v));
+  return String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const p = l.split(/[,\t;]+|\s+/).filter(Boolean);
+    return { s: Number(p[0]), v: Number(p[1]) };
+  }).filter((p) => Number.isFinite(p.s) && Number.isFinite(p.v));
 }
 
 function parseCtList(text) {
-  return String(text ?? '')
-    .split(/[,;\s]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => Number(s));
+  return String(text ?? '').split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean).map(Number);
 }

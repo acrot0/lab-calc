@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { speciate, hydroxidePrecipitationPh } from '../src/calc/equilibrium.mjs';
+import { speciate, hydroxidePrecipitationPh } from '../src/core/equilibrium';
 
 /**
  * The general equilibrium solver, checked against textbook answers.

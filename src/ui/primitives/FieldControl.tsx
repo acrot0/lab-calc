@@ -1,0 +1,446 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { looksLikeExpression } from '../../core/expression';
+import { readNumberField, safeEvaluate } from '../field-input.mjs';
+import { claimField, registerField } from '../field-bridge.mjs';
+import { formatTypographicMinus } from './WorkedSteps';
+
+export type FieldKind =
+  | 'number'
+  | 'text'
+  | 'textarea'
+  | 'select'
+  | 'segmented'
+  | 'toggle'
+  | 'chips'
+  | 'table';
+
+export interface FieldOption {
+  readonly value: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+}
+
+export interface TableColumnDef {
+  readonly key: string;
+  readonly label: string;
+  readonly placeholder?: string;
+}
+
+export interface FieldControlProps {
+  kind: FieldKind;
+  label: string;
+  value: unknown;
+  onChange: (next: unknown) => void;
+  id?: string;
+  unit?: string;
+  units?: readonly FieldOption[];
+  onUnitChange?: (unit: string) => void;
+  options?: readonly FieldOption[];
+  columns?: readonly TableColumnDef[];
+  placeholder?: string;
+  hint?: string;
+  error?: string | null;
+  warning?: string | null;
+  disabled?: boolean;
+  rows?: number;
+  min?: number | string;
+  max?: number | string;
+  step?: number | string;
+  fullWidth?: boolean;
+  /** For `chips` kind: allows selecting multiple chips when true. */
+  multi?: boolean;
+  className?: string;
+}
+
+/**
+ * Registers an input/textarea with the calculator field-bridge on mount and
+ * claims fill target ownership on focus. Releases cleanly on unmount.
+ */
+export function useFillTarget<T extends HTMLInputElement | HTMLTextAreaElement>(
+  label: string,
+): React.RefObject<T | null> {
+  const ref = useRef<T | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const unregister = registerField(el, label);
+    let release: (() => void) | null = null;
+    const onFocus = (): void => {
+      release?.();
+      release = claimField(el, label);
+    };
+    el.addEventListener('focus', onFocus);
+    return () => {
+      el.removeEventListener('focus', onFocus);
+      release?.();
+      unregister();
+    };
+  }, [label]);
+  return ref;
+}
+
+function fmtPreview(v: number): string {
+  return formatTypographicMinus(Number(v.toFixed(6)).toString());
+}
+
+export function FieldControl({
+  kind,
+  label,
+  value,
+  onChange,
+  id: idProp,
+  unit,
+  units,
+  onUnitChange,
+  options = [],
+  columns = [],
+  placeholder,
+  hint,
+  error,
+  warning,
+  disabled = false,
+  rows = 4,
+  min,
+  max,
+  step = 'any',
+  fullWidth = false,
+  multi = false,
+  className = '',
+}: FieldControlProps): React.ReactElement {
+  const autoId = useId();
+  const fieldId = idProp ?? `lc-f-${autoId}`;
+  const [draft, setDraft] = useState<string | null>(null);
+  const inputRef = useFillTarget<HTMLInputElement>(label);
+  const areaRef = useFillTarget<HTMLTextAreaElement>(label);
+
+  const isEmpty = value === '' || value === null || value === undefined;
+  const visualState = disabled
+    ? 'disabled'
+    : error
+      ? 'error'
+      : warning
+        ? 'warning'
+        : isEmpty
+          ? 'empty'
+          : 'default';
+
+  const exprPreview =
+    kind === 'number' && draft !== null && looksLikeExpression(draft)
+      ? safeEvaluate(draft)
+      : null;
+
+  const describedBy =
+    error || warning || hint || exprPreview !== null ? `${fieldId}-meta` : undefined;
+
+  const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    const raw = e.target.value;
+    setDraft(raw);
+    if (raw.trim() === '') {
+      onChange('');
+      return;
+    }
+    const parsed = readNumberField(raw);
+    if (parsed !== null) {
+      onChange(String(parsed));
+    }
+  };
+
+  const renderControl = (): React.ReactNode => {
+    if (kind === 'number') {
+      const shown = draft ?? (value === null || value === undefined ? '' : String(value));
+      return (
+        <div className="lc-field-control" data-disabled={disabled || undefined}>
+          <input
+            ref={inputRef}
+            id={fieldId}
+            type="text"
+            inputMode="decimal"
+            className="lc-field-input num"
+            value={shown}
+            placeholder={placeholder}
+            disabled={disabled}
+            min={min}
+            max={max}
+            step={step}
+            aria-invalid={error ? 'true' : undefined}
+            aria-describedby={describedBy}
+            onChange={handleNumberChange}
+            onBlur={() => setDraft(null)}
+          />
+          {units && units.length > 0 && onUnitChange && (
+            <select
+              className="lc-field-unit-select"
+              aria-label={`${label} unit`}
+              value={unit ?? units[0]?.value ?? ''}
+              disabled={disabled}
+              onChange={(e) => onUnitChange(e.target.value)}
+            >
+              {units.map((u) => (
+                <option key={u.value} value={u.value} disabled={u.disabled}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      );
+    }
+
+    if (kind === 'text') {
+      return (
+        <div className="lc-field-control" data-disabled={disabled || undefined}>
+          <input
+            ref={inputRef}
+            id={fieldId}
+            type="text"
+            className="lc-field-input"
+            value={value === null || value === undefined ? '' : String(value)}
+            placeholder={placeholder}
+            disabled={disabled}
+            aria-invalid={error ? 'true' : undefined}
+            aria-describedby={describedBy}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </div>
+      );
+    }
+
+    if (kind === 'textarea') {
+      return (
+        <div className="lc-field-control" data-disabled={disabled || undefined}>
+          <textarea
+            ref={areaRef}
+            id={fieldId}
+            rows={rows}
+            spellCheck={false}
+            className="lc-field-textarea"
+            value={value === null || value === undefined ? '' : String(value)}
+            placeholder={placeholder}
+            disabled={disabled}
+            aria-invalid={error ? 'true' : undefined}
+            aria-describedby={describedBy}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </div>
+      );
+    }
+
+    if (kind === 'select') {
+      return (
+        <div className="lc-field-control" data-disabled={disabled || undefined}>
+          <select
+            id={fieldId}
+            className="lc-field-select"
+            value={value === null || value === undefined ? '' : String(value)}
+            disabled={disabled}
+            aria-invalid={error ? 'true' : undefined}
+            aria-describedby={describedBy}
+            onChange={(e) => onChange(e.target.value)}
+          >
+            {options.map((opt) => (
+              <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      );
+    }
+
+    if (kind === 'segmented') {
+      return (
+        <div className="lc-segmented" role="group" aria-labelledby={`${fieldId}-label`}>
+          {options.map((opt) => {
+            const active = String(value) === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                className="lc-seg-btn"
+                aria-pressed={active}
+                data-active={active || undefined}
+                disabled={disabled || opt.disabled}
+                onClick={() => onChange(opt.value)}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (kind === 'toggle') {
+      const checked = Boolean(value);
+      return (
+        <button
+          id={fieldId}
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          disabled={disabled}
+          className="lc-toggle"
+          onClick={() => onChange(!checked)}
+        >
+          <span className="lc-toggle-track" aria-hidden="true" />
+          <span className="lc-field-label">{label}</span>
+        </button>
+      );
+    }
+
+    if (kind === 'chips') {
+      const selectedSet = new Set<string>(
+        Array.isArray(value)
+          ? value.map(String)
+          : value !== null && value !== undefined && value !== ''
+            ? [String(value)]
+            : [],
+      );
+      return (
+        <div className="lc-chips" role="group" aria-labelledby={`${fieldId}-label`}>
+          {options.map((opt) => {
+            const active = selectedSet.has(opt.value);
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                className="lc-chip"
+                aria-pressed={active}
+                disabled={disabled || opt.disabled}
+                onClick={() => {
+                  if (multi) {
+                    const next = new Set(selectedSet);
+                    if (active) next.delete(opt.value);
+                    else next.add(opt.value);
+                    onChange(Array.from(next));
+                  } else {
+                    onChange(opt.value);
+                  }
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // kind === 'table'
+    const tableRows: Record<string, string>[] = Array.isArray(value)
+      ? (value as Record<string, string>[])
+      : [];
+
+    const updateCell = (rowIdx: number, colKey: string, cellVal: string): void => {
+      const next = tableRows.map((row, i) => (i === rowIdx ? { ...row, [colKey]: cellVal } : row));
+      onChange(next);
+    };
+
+    const addRow = (): void => {
+      const blank: Record<string, string> = {};
+      for (const col of columns) blank[col.key] = '';
+      onChange([...tableRows, blank]);
+    };
+
+    const removeRow = (rowIdx: number): void => {
+      onChange(tableRows.filter((_, i) => i !== rowIdx));
+    };
+
+    return (
+      <div className="lc-field-table-wrap">
+        <table className="lc-field-table">
+          <thead>
+            <tr>
+              {columns.map((col) => (
+                <th key={col.key}>{col.label}</th>
+              ))}
+              <th style={{ width: '40px' }} aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {tableRows.map((row, rIdx) => (
+              <tr key={`row-${rIdx}`}>
+                {columns.map((col) => (
+                  <td key={col.key}>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={row[col.key] ?? ''}
+                      placeholder={col.placeholder}
+                      disabled={disabled}
+                      onChange={(e) => updateCell(rIdx, col.key, e.target.value)}
+                    />
+                  </td>
+                ))}
+                <td>
+                  <button
+                    type="button"
+                    className="lc-btn lc-btn--ghost lc-btn--sm"
+                    disabled={disabled || tableRows.length <= 1}
+                    aria-label="Remove row"
+                    onClick={() => removeRow(rIdx)}
+                  >
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div style={{ padding: 'var(--s2)' }}>
+          <button
+            type="button"
+            className="lc-btn lc-btn--ghost lc-btn--sm"
+            disabled={disabled}
+            onClick={addRow}
+          >
+            + Row
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      className={`lc-field${fullWidth ? ' lc-field--full' : ''}${className ? ` ${className}` : ''}`}
+      data-state={visualState}
+    >
+      {kind !== 'toggle' && (
+        <div className="lc-field-head">
+          <label
+            id={`${fieldId}-label`}
+            className="lc-field-label"
+            htmlFor={
+              kind === 'number' || kind === 'text' || kind === 'textarea' || kind === 'select'
+                ? fieldId
+                : undefined
+            }
+          >
+            {label}
+          </label>
+          {unit && (!units || units.length === 0) && (
+            <span className="lc-field-unit-tag">{unit}</span>
+          )}
+        </div>
+      )}
+
+      {renderControl()}
+
+      {(error || warning || hint || exprPreview !== null) && (
+        <div
+          id={`${fieldId}-meta`}
+          className={`lc-field-meta${
+            error ? ' lc-field-meta--err' : warning ? ' lc-field-meta--warn' : ''
+          }`}
+        >
+          {exprPreview !== null ? (
+            <span className="lc-field-expr">= {fmtPreview(exprPreview)}</span>
+          ) : (
+            <span>{error || warning || hint}</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

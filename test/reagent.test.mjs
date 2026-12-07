@@ -1,21 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import {
-  molarityFromPercent,
-  volumeForMolarity,
-  normality,
-  equivalentWeight,
-  molality,
-  moleFraction,
-  activityCoefficient,
-  withinDaviesRange,
-  ionicStrength,
-  beerLambert,
-  standardCurve,
-  predictFromCurve,
-  fitFourPL,
-  interpolateFourPL,
-} from '../src/calc/reagent.mjs';
-import { tQuantile } from '../src/calc/distributions.mjs';
+import { molarityFromPercent, volumeForMolarity, normality, equivalentWeight, molality, moleFraction, activityCoefficient, withinDaviesRange, ionicStrength } from '../src/core/aqueous';
+import { beerLambert, standardCurve, predictFromCurve, fitFourPL, interpolateFourPL } from '../src/core/spectro-calib';
+import { tQuantile } from '../src/core/stats-dist';
 
 /**
  * Reference values are hand-computed from the chemistry, using published

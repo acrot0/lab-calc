@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  equivalenceFromDerivative, equivalenceFromGran, granPoints, locateEquivalencePoint,
-} from '../src/calc/curve.mjs';
+import { equivalenceFromDerivative, equivalenceFromGran, granPoints, locateEquivalencePoint } from '../src/core/equilibrium';
 
 /*
  * Locating the equivalence point from **measured** data.

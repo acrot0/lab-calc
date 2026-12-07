@@ -1,6 +1,6 @@
 import React, { useMemo, useCallback } from 'react';
-import { ELEMENTS, elementBySymbol } from '../../calc/elements.mjs';
-import { propertiesOf } from '../../calc/element-properties.mjs';
+import { ELEMENTS, elementBySymbol } from '../../core/elements';
+import { propertiesOf } from '../../core/elements';
 import { fmt, fmtSci } from '../format.mjs';
 import {
   COMPARE_KEYS, compareAxes, compareSeries, radarRuns, pathOf, seriesColor,

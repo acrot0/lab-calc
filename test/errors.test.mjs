@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { errorMessage } from '../src/ui/errors.mjs';
-import { CalcError, requirePositive, requireNonNegative, requireFinite } from '../src/calc/errors.mjs';
+import { CalcError, requirePositive, requireNonNegative, requireFinite } from '../src/core/errors';
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
 

@@ -1,8 +1,8 @@
 import React, {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
-import { evaluate } from '../../calc/expression.mjs';
-import { DIMENSION_KEYS } from '../../calc/units.mjs';
+import { evaluate } from '../../core/expression';
+import { DIMENSION_KEYS } from '../../core/units';
 import { fmt } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';

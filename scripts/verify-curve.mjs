@@ -5,7 +5,7 @@
  *
  *   node scripts/verify-curve.mjs
  */
-import { titrationCurve, findEquivalencePoint, equivalenceVolumes } from '../src/calc/curve.mjs';
+import { titrationCurve, findEquivalencePoint, equivalenceVolumes } from '../src/core/equilibrium';
 
 const fmt = (v, d = 2) => v.toFixed(d);
 

@@ -1,9 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  ELEMENTS, elementBySymbol, ELEMENT_COUNT, gridPosition,
-  categoryOf, ELEMENT_CATEGORIES, blockOf, periodOf, isFBlock,
-} from '../src/calc/elements.mjs';
-import { ATOMIC_WEIGHTS, molarMass } from '../src/calc/solution.mjs';
+import { ELEMENTS, elementBySymbol, ELEMENT_COUNT, gridPosition, categoryOf, ELEMENT_CATEGORIES, blockOf, periodOf, isFBlock } from '../src/core/elements';
+import { ATOMIC_WEIGHTS, molarMass } from '../src/core/formula';
 
 describe('element table', () => {
   it('should cover every element from 1 to 118', () => {

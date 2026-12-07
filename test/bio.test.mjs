@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc,
-  seedingVolume, doublingTime, centrifuge, kFactor,
-  michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer,
-  reverseComplement, oligoTm, primerPairTm,
-  proteinParams, qpcrEfficiency, qpcrRelative, gibsonAssembly,
-} from '../src/calc/bio.mjs';
-import { CalcError } from '../src/calc/errors.mjs';
+import { EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc, seedingVolume, doublingTime, centrifuge, kFactor, michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, reverseComplement, oligoTm, primerPairTm, proteinParams, qpcrEfficiency, qpcrRelative, gibsonAssembly } from '../src/core/molbio';
+import { CalcError } from '../src/core/errors';
 
 /**
  * Every expected value here is worked out by hand in the test, from the

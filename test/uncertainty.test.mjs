@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ATOMIC_WEIGHT_UNCERTAINTY, molarMassUncertainty, productUncertainty, quantity,
-  relativeUncertainty, roundPair, roundToSignificant, significantFigures,
-  effectiveDegreesOfFreedom, sumUncertainty, uncertaintyFigures,
-} from '../src/calc/uncertainty.mjs';
+import { ATOMIC_WEIGHT_UNCERTAINTY, molarMassUncertainty, productUncertainty, quantity, relativeUncertainty, roundPair, roundToSignificant, significantFigures, effectiveDegreesOfFreedom, sumUncertainty, uncertaintyFigures } from '../src/core/uncertainty';
 
 /*
  * The reference values here are hand calculations from the defining equations,

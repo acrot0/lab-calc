@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  parseEquation, balanceEquation, limitingReagent, empiricalFormula, percentComposition,
-  yieldSweep, stoichiometryTable,
-} from '../src/calc/reaction.mjs';
+import { parseEquation, balanceEquation, limitingReagent, empiricalFormula, percentComposition, yieldSweep, stoichiometryTable } from '../src/core/formula';
 
 const coef = (r, side) => r[side].map((s) => s.coefficient);
 

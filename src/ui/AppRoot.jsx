@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import App from './App.jsx';
+import { resolveStore } from './history.mjs';
 import { LocaleProvider } from './LocaleContext.jsx';
 import { ThemeProvider } from './ThemeContext.jsx';
 import { MaterialProvider } from './MaterialContext.jsx';
@@ -7,25 +8,15 @@ import { IconStyleProvider } from './IconStyleContext.jsx';
 import { DensityProvider } from './DensityContext.jsx';
 import { FieldsProvider } from './FieldsContext.jsx';
 
-/*
- * The provider tree `App` needs, in the order it needs it.
+/**
+ * Canonical provider tree for Lab Calc.
  *
- * Extracted from `main.jsx` so a test can mount the real thing rather than a
- * hand-built approximation of it. The nesting is load-bearing — `FieldsProvider`
- * must sit inside the others and outside `App`, because the record-field
- * template has to be installed before `App`'s mount effect reads the history,
- * as `migrateHistory` drops the metadata keys a template does not retain.
- *
- * A test that rebuilt this tree by hand would encode that ordering a second
- * time, and the second copy is the one that goes stale when a provider is
- * added. That is the failure this file exists to prevent: the tree would be
- * right in the app and wrong in the tests, or the reverse.
- *
- * The store is a prop rather than resolved here, because `main.jsx` resolves
- * it once and hands the same one to the service-worker registration path —
- * resolving twice would give two fallbacks that could disagree.
+ * Resolves a single shared store once (honoring an injected `store` prop in
+ * `main.jsx` and tests) and passes that exact instance to every provider AND
+ * `App`, eliminating dual `resolveStore()` divergence.
  */
-export default function AppRoot({ store }) {
+export default function AppRoot({ store: storeProp, ledger = null }) {
+  const store = useMemo(() => storeProp ?? resolveStore(), [storeProp]);
   return (
     <LocaleProvider store={store}>
       <ThemeProvider store={store}>
@@ -33,7 +24,7 @@ export default function AppRoot({ store }) {
           <IconStyleProvider store={store}>
             <DensityProvider store={store}>
               <FieldsProvider store={store}>
-                <App />
+                <App store={store} ledger={ledger} />
               </FieldsProvider>
             </DensityProvider>
           </IconStyleProvider>
