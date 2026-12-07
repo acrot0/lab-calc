@@ -49,15 +49,17 @@ export const RevealValue = React.memo(function RevealValue({ text }: RevealValue
   const [progress, setProgress] = useState<number>(() => (prefersReducedMotion() ? 1 : 0));
 
   useEffect(() => {
-    if (prefersReducedMotion()) {
+    if (typeof window === 'undefined' || prefersReducedMotion()) {
       setProgress(1);
       return undefined;
     }
+    let cancelled = false;
     let rafId: number | null = null;
     let start: number | null = null;
     setProgress(0);
 
     const tick = (now: number): void => {
+      if (cancelled || typeof window === 'undefined') return;
       if (start === null) start = now;
       const t = Math.min(1, (now - start) / REVEAL_MS);
       setProgress(t);
@@ -68,6 +70,7 @@ export const RevealValue = React.memo(function RevealValue({ text }: RevealValue
     rafId = requestAnimationFrame(tick);
 
     return () => {
+      cancelled = true;
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, [text]);
@@ -77,7 +80,9 @@ export const RevealValue = React.memo(function RevealValue({ text }: RevealValue
       <span className="lc-result-value" aria-hidden="true">
         {maskedValue(text, progress)}
       </span>
-      <span className="sr-only">{text}</span>
+      <span className="result-main">
+        <span className="sr-only">{text}</span>
+      </span>
     </>
   );
 });
