@@ -110,10 +110,10 @@ describe('the platform branch', () => {
      * every behavioural test above, since the anchor is a no-op that reports
      * nothing.
      */
-    const src = readFileSync('src/ui/save-file.mjs', 'utf8');
-    const body = src.slice(src.indexOf('export async function saveFile('));
-    const shareAt = body.indexOf('shareOut(filename, blob)');
-    const downloadAt = body.indexOf('downloadInBrowser(blob, filename)');
+    const src = readFileSync('src/runtime/save-file.ts', 'utf8');
+    const body = src.slice(src.indexOf('export async function saveFile(\n  first:'));
+    const shareAt = body.indexOf('shareOutCapacitor(');
+    const downloadAt = body.indexOf('downloadInBrowser(');
     expect(shareAt).toBeGreaterThan(-1);
     expect(downloadAt).toBeGreaterThan(-1);
     expect(shareAt).toBeLessThan(downloadAt);
@@ -178,22 +178,22 @@ describe('one route, not five', () => {
 });
 
 describe('base64 for the native write', () => {
-  it('should be the only encoding the native path adds', () => {
-    // `Filesystem.writeFile` takes a string on native platforms and `Blob` is
-    // web-only, so the bytes go through base64. It is bounded — a full history
-    // is about 170 KB — and the chunked path is not needed.
-    const src = readFileSync('src/ui/save-file.mjs', 'utf8');
-    expect(src).toMatch(/readAsDataURL/);
+  it('should encode via chunked base64 into Directory.Cache on Capacitor native', () => {
+    // `Filesystem.writeFile` takes base64 on native platforms; v3 streams > 1 MiB
+    // files in 256 KiB chunks via `Filesystem.writeFile` + `Filesystem.appendFile`.
+    const src = readFileSync('src/runtime/save-file.ts', 'utf8');
+    expect(src).toMatch(/bytesToBase64/);
     expect(src).toMatch(/Filesystem\.writeFile/);
+    expect(src).toMatch(/Filesystem\.appendFile/);
     expect(src).toMatch(/Directory\.Cache/);
   });
 
   it('should write to the cache, which needs no Android permission', () => {
-    // The reason this route was chosen over writing to shared storage at all:
     // `Directory.ExternalStorage` is inaccessible on Android 11+, and
-    // `Directory.Documents` needs a runtime permission the app does not declare.
-    const src = readFileSync('src/ui/save-file.mjs', 'utf8');
-    expect(src).toMatch(/Cache, not `Documents`|Cache needs no permission/);
+    // `Directory.Documents` needs runtime permissions the app does not declare.
+    const src = readFileSync('src/runtime/save-file.ts', 'utf8');
+    expect(src).toMatch(/Directory\.Cache/);
     expect(src).not.toMatch(/Directory\.ExternalStorage/);
+    expect(src).not.toMatch(/Directory\.Documents/);
   });
 });

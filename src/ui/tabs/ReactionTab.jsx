@@ -51,16 +51,16 @@ function applyBottle(prev, bottle, isReagent) {
   };
 }
 
-function buildYieldPlotSpec(sweep, locale) {
+function buildYieldPlotSpec(sweep, t) {
   if (!sweep?.points?.length) return null;
   const rising = sweep.points.filter((p) => p.molesVary <= sweep.cornerMoles + 1e-12).map((p) => ({ x: p.molesVary, y: p.massProduct }));
   const plateau = sweep.points.filter((p) => p.molesVary >= sweep.cornerMoles - 1e-12).map((p) => ({ x: p.molesVary, y: p.massProduct }));
   return {
-    title: locale === 'zh' ? `产率扫描：${sweep.varyOf} → ${sweep.yieldOf}` : `Yield Sweep: ${sweep.varyOf} → ${sweep.yieldOf}`,
+    title: t('uiV3.rxYieldSweepTitle', { vary: sweep.varyOf, yield: sweep.yieldOf }),
     xLabel: sweep.varyOf, xUnit: 'mol', yLabel: sweep.yieldOf, yUnit: 'g',
     series: [
-      ...(rising.length ? [{ id: 'rising', label: locale === 'zh' ? `${sweep.varyOf} 限量区` : `${sweep.varyOf}-limited`, kind: 'line', color: OKABE_ITO_PALETTE[0], data: rising }] : []),
-      ...(plateau.length ? [{ id: 'plateau', label: locale === 'zh' ? '平台过量区' : 'Excess plateau', kind: 'line', color: OKABE_ITO_PALETTE[1], data: plateau }] : []),
+      ...(rising.length ? [{ id: 'rising', label: t('uiV3.rxLimitedRegion', { vary: sweep.varyOf }), kind: 'line', color: OKABE_ITO_PALETTE[0], data: rising }] : []),
+      ...(plateau.length ? [{ id: 'plateau', label: t('uiV3.rxPlateauRegion'), kind: 'line', color: OKABE_ITO_PALETTE[1], data: plateau }] : []),
     ],
     referenceLines: [
       { axis: 'x', value: sweep.cornerMoles, label: `n* = ${fmtSci(sweep.cornerMoles, 3)} mol` },
@@ -69,18 +69,18 @@ function buildYieldPlotSpec(sweep, locale) {
   };
 }
 
-function buildIsotopeStickSpec(hrms, formula, locale) {
+function buildIsotopeStickSpec(hrms, formula, t) {
   const peaks = hrms?.dist?.peaks;
   if (!peaks?.length) return null;
   const sticks = [];
   for (const p of peaks) sticks.push({ x: p.mass, y: 0 }, { x: p.mass, y: p.intensity }, { x: p.mass, y: 0 });
   return {
-    title: locale === 'zh' ? `${formula} 同位素精细峰簇谱 (HRMS)` : `${formula} HRMS Isotope Distribution`,
-    xLabel: 'm / z (Da)', yLabel: locale === 'zh' ? '相对丰度' : 'Rel. Intensity', yUnit: '%',
+    title: t('uiV3.rxHrmsPlotTitle', { formula }),
+    xLabel: 'm / z (Da)', yLabel: t('uiV3.rxRelIntensity'), yUnit: '%',
     xDomain: [peaks[0].mass - 0.5, peaks[peaks.length - 1].mass + 0.5], yDomain: [0, 108],
     series: [
-      { id: 'sticks', label: locale === 'zh' ? '同位素峰' : 'Isotope sticks', kind: 'line', color: OKABE_ITO_PALETTE[0], strokeWidth: 1.8, data: sticks },
-      { id: 'tips', label: locale === 'zh' ? '峰顶' : 'Peak centroids', kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: peaks.map((p) => ({ x: p.mass, y: p.intensity })) },
+      { id: 'sticks', label: t('uiV3.rxIsotopeSticks'), kind: 'line', color: OKABE_ITO_PALETTE[0], strokeWidth: 1.8, data: sticks },
+      { id: 'tips', label: t('uiV3.rxPeakCentroids'), kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: peaks.map((p) => ({ x: p.mass, y: p.intensity })) },
     ],
     referenceLines: [{ axis: 'x', value: hrms.dist.monoisotopic, label: `M_mono = ${hrms.dist.monoisotopic.toFixed(4)}` }],
   };
@@ -207,8 +207,8 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
     try { return yieldSweep({ equation: shown.equation ?? equation, amounts: list.filter((a) => a.formula !== excessFormula), varyOf: excessFormula, yieldOf: target }); } catch { return null; }
   }, [shown, reactants, amounts, unit, equation]);
 
-  const yieldSpec = useMemo(() => buildYieldPlotSpec(sweep, locale), [sweep, locale]);
-  const hrmsSpec = useMemo(() => (hrmsLive?.res ? buildIsotopeStickSpec(hrmsLive.res, hrmsFormula.trim(), locale) : null), [hrmsLive, hrmsFormula, locale]);
+  const yieldSpec = useMemo(() => buildYieldPlotSpec(sweep, t), [sweep, t]);
+  const hrmsSpec = useMemo(() => (hrmsLive?.res ? buildIsotopeStickSpec(hrmsLive.res, hrmsFormula.trim(), t) : null), [hrmsLive, hrmsFormula, t]);
   const composition = useMemo(() => { if (mode !== 'formula' || !shown?.formula) return null; try { return percentComposition({ formula: shown.formula }); } catch { return null; } }, [mode, shown]);
 
   const worked = useMemo(() => {
@@ -217,7 +217,18 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
     if (mode === 'balance') return [{ term: t('common.worked_Balance'), value: shown.equation }, ...(shown.balanced ?? []).map((b) => ({ term: b.element, value: t('common.worked_BalanceRow', { element: b.element, left: b.left, right: b.right }) }))];
     if (mode === 'limiting') return [...(shown.reactants ?? []).map((r) => ({ term: r.formula, value: t('common.worked_LimitingMoles', { formula: r.formula, amount: fmtSci(n(amounts[r.formula]), 4), unit, moles: fmtSci(r.extent * r.coefficient, 4) }) })), { term: t('reaction.limitingUnit'), value: t('common.worked_LimitingWinner', { formula: shown.limiting, extent: fmtSci(shown.extent, 5) }) }];
     const ratios = shown.ratios ?? [], minR = ratios.length ? arrayMin(ratios.map((r) => r.ratio || Infinity)) : 1;
-    return [...ratios.map((r, i) => ({ term: r.element, value: t('common.worked_FormulaMoles', { element: r.element, amount: fmtSci(n(entries[i]?.amount) || 0, 4), atomic: fmt(ATOMIC_WEIGHTS[r.element] ?? 1, 4), mol: fmtSci((n(entries[i]?.amount) || 0) / (ATOMIC_WEIGHTS[r.element] ?? 1), 4) }) })), { term: '÷ min', value: ratios.map((r) => `${r.element}: ${fmt(r.ratio / (minR || 1), 3)}`).join(' · ') }];
+    return [
+      ...ratios.map((r, i) => ({
+        term: r.element,
+        value: t('common.worked_FormulaMoles', {
+          element: r.element,
+          amount: fmtSci(n(entries[i]?.amount) || 0, 4),
+          atomic: fmt(ATOMIC_WEIGHTS[r.element] ?? 1, 4),
+          mol: fmtSci((n(entries[i]?.amount) || 0) / (ATOMIC_WEIGHTS[r.element] ?? 1), 4),
+        }),
+      })),
+      { term: '÷ min', value: ratios.map((r) => `${r.element}: ${fmt(r.ratio / (minR || 1), 3)}`).join(' · ') },
+    ];
   }, [shown, mode, amounts, unit, entries, t]);
 
   const activeErr = mode === 'hrms' ? hrmsLive?.err : err;
@@ -227,11 +238,11 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
     <div className="lc-workbench" data-has-output={hasOutput ? 'true' : 'false'}>
       <WorkbenchForm title={t('tabs.reaction')} headerAction={<ApparatusArt tab="reaction" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{mode === 'hrms' ? t('common.save') : t('common.calc')}</button>}>
         <div className="lc-form-grid">
-          <FieldControl kind="select" id="rx-mode" label={t('reaction.mode')} value={mode} onChange={setMode} fullWidth options={MODES.map((m) => ({ value: m, label: m === 'hrms' ? (locale === 'zh' ? 'HRMS 单同位素质量与同位素峰簇' : 'HRMS Monoisotopic Mass & Isotope Pattern') : t(`reaction.mode_${m}`) }))} />
+          <FieldControl kind="select" id="rx-mode" label={t('reaction.mode')} value={mode} onChange={setMode} fullWidth options={MODES.map((m) => ({ value: m, label: m === 'hrms' ? t('uiV3.rxModeHrms') : t(`reaction.mode_${m}`) }))} />
           {(mode === 'balance' || mode === 'limiting') && (
             <>
-              <FieldControl kind="text" label={t('reaction.equation')} value={equation} onChange={setEquation} hint={locale === 'zh' ? `${t('reaction.equationHint')}（支持离子氧化还原，如 MnO4- + Fe2+ + H+ -> Mn2+ + Fe3+ + H2O）` : `${t('reaction.equationHint')} (supports ionic redox)`} placeholder="Fe + O2 -> Fe2O3" fullWidth />
-              {mode === 'balance' && <FieldControl kind="chips" label={locale === 'zh' ? '快捷示例' : 'Examples'} value="" onChange={setEquation} fullWidth options={[{ value: 'Fe + O2 -> Fe2O3', label: 'Fe + O₂' }, { value: 'MnO4- + Fe2+ + H+ -> Mn2+ + Fe3+ + H2O', label: 'MnO₄⁻ + Fe²⁺' }, { value: 'Cr2O7^2- + C2O4^2- + H+ -> Cr3+ + CO2 + H2O', label: 'Cr₂O₇²⁻ + C₂O₄²⁻' }]} />}
+              <FieldControl kind="text" label={t('reaction.equation')} value={equation} onChange={setEquation} hint={t('uiV3.rxEquationHintRedox', { base: t('reaction.equationHint') })} placeholder="Fe + O2 -> Fe2O3" fullWidth />
+              {mode === 'balance' && <FieldControl kind="chips" label={t('uiV3.rxQuickExamples')} value="" onChange={setEquation} fullWidth options={[{ value: 'Fe + O2 -> Fe2O3', label: 'Fe + O₂' }, { value: 'MnO4- + Fe2+ + H+ -> Mn2+ + Fe3+ + H2O', label: 'MnO₄⁻ + Fe²⁺' }, { value: 'Cr2O7^2- + C2O4^2- + H+ -> Cr3+ + CO2 + H2O', label: 'Cr₂O₇²⁻ + C₂O₄²⁻' }]} />}
             </>
           )}
           {mode === 'limiting' && (
@@ -298,9 +309,9 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
           )}
           {mode === 'hrms' && (
             <>
-              <FieldControl kind="chips" label={locale === 'zh' ? '常见分子预设' : 'Presets'} value={HRMS_PRESETS.find((p) => p.formula === hrmsFormula.trim())?.id ?? ''} onChange={(id) => { const p = HRMS_PRESETS.find((x) => x.id === id); if (p) setHrmsFormula(p.formula); }} fullWidth options={HRMS_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />
-              <FieldControl kind="text" id="rx-hrms-formula" label={locale === 'zh' ? '分子式 (支持常见缩写与水合物)' : 'Molecular Formula'} value={hrmsFormula} onChange={setHrmsFormula} placeholder="C8H10N4O2" fullWidth />
-              <FieldControl kind="number" label={locale === 'zh' ? '峰合并分辨率 (Da)' : 'Peak Merge Resolution (Da)'} value={hrmsResDa} onChange={setHrmsResDa} min="0.0005" hint={locale === 'zh' ? '默认 0.01 Da，高分辨 Orbitrap/FT-ICR 可设为 0.001 Da' : 'Default 0.01 Da; set 0.001 Da for ultra-high-res'} fullWidth />
+              <FieldControl kind="chips" label={t('uiV3.rxHrmsPresets')} value={HRMS_PRESETS.find((p) => p.formula === hrmsFormula.trim())?.id ?? ''} onChange={(id) => { const p = HRMS_PRESETS.find((x) => x.id === id); if (p) setHrmsFormula(p.formula); }} fullWidth options={HRMS_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />
+              <FieldControl kind="text" id="rx-hrms-formula" label={t('uiV3.rxHrmsFormula')} value={hrmsFormula} onChange={setHrmsFormula} placeholder="C8H10N4O2" fullWidth />
+              <FieldControl kind="number" label={t('uiV3.rxHrmsRes')} value={hrmsResDa} onChange={setHrmsResDa} min="0.0005" hint={t('uiV3.rxHrmsResHint')} fullWidth />
             </>
           )}
         </div>
@@ -374,20 +385,20 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
         {mode === 'hrms' && hrmsLive?.res && (
           <>
             <ResultCard
-              title={locale === 'zh' ? '单同位素精确质量 M_mono' : 'Monoisotopic Exact Mass M_mono'} value={hrmsLive.res.mono.toFixed(5)} raw={hrmsLive.res.mono} unit="Da" onSave={run} locale={locale}
-              note={locale === 'zh' ? `平均分子量 ${hrmsLive.res.avgMw.toFixed(4)} Da · 基峰 ${hrmsLive.res.dist.basePeakMass.toFixed(5)} Da（${hrmsLive.res.dist.peaks.length} 峰）` : `Average MW ${hrmsLive.res.avgMw.toFixed(4)} Da · Base peak ${hrmsLive.res.dist.basePeakMass.toFixed(5)} Da (${hrmsLive.res.dist.peaks.length} peaks)`}
+              title={t('uiV3.rxHrmsTitle')} value={hrmsLive.res.mono.toFixed(5)} raw={hrmsLive.res.mono} unit="Da" onSave={run} locale={locale}
+              note={t('uiV3.rxHrmsNote', { avg: hrmsLive.res.avgMw.toFixed(4), base: hrmsLive.res.dist.basePeakMass.toFixed(5), n: hrmsLive.res.dist.peaks.length })}
               rows={[
-                { label: locale === 'zh' ? '平均分子量 (IUPAC)' : 'Average MW', value: hrmsLive.res.avgMw.toFixed(4), unit: 'Da', raw: hrmsLive.res.avgMw },
-                { label: locale === 'zh' ? '同位素基峰 (100%)' : 'Base Peak', value: hrmsLive.res.dist.basePeakMass.toFixed(5), unit: 'Da', raw: hrmsLive.res.dist.basePeakMass },
+                { label: t('uiV3.rxHrmsAvgMw'), value: hrmsLive.res.avgMw.toFixed(4), unit: 'Da', raw: hrmsLive.res.avgMw },
+                { label: t('uiV3.rxHrmsBasePeak'), value: hrmsLive.res.dist.basePeakMass.toFixed(5), unit: 'Da', raw: hrmsLive.res.dist.basePeakMass },
                 { label: '[M+H]+', value: hrmsLive.res.adducts['[M+H]+'].toFixed(5), unit: 'm/z', raw: hrmsLive.res.adducts['[M+H]+'] },
                 { label: '[M+Na]+', value: hrmsLive.res.adducts['[M+Na]+'].toFixed(5), unit: 'm/z', raw: hrmsLive.res.adducts['[M+Na]+'] },
               ]}
             />
             <div className="lc-workbench-panel">
-              <div className="lc-field-label" style={{ marginBottom: 'var(--s2)' }}>{locale === 'zh' ? 'ESI / MALDI 加合离子精确 m/z' : 'ESI / MALDI Adduct Ion Exact m/z'}</div>
+              <div className="lc-field-label" style={{ marginBottom: 'var(--s2)' }}>{t('uiV3.rxHrmsAdductsTitle')}</div>
               <div style={{ overflowX: 'auto' }}>
                 <table className="series-table">
-                  <thead><tr><th scope="col">{locale === 'zh' ? '加合离子' : 'Adduct'}</th><th scope="col">{locale === 'zh' ? '极性' : 'Polarity'}</th><th scope="col">m/z (e⁻ corrected)</th></tr></thead>
+                  <thead><tr><th scope="col">{t('uiV3.rxHrmsColAdduct')}</th><th scope="col">{t('uiV3.rxHrmsColPolarity')}</th><th scope="col">m/z (e⁻ corrected)</th></tr></thead>
                   <tbody>{ADDUCT_KEYS.map((key) => <tr key={key}><td className="num"><strong>{key}</strong></td><td>{key.endsWith('-') ? 'Negative (−)' : 'Positive (+)'}</td><td className="num">{hrmsLive.res.adducts[key].toFixed(5)}</td></tr>)}</tbody>
                 </table>
               </div>

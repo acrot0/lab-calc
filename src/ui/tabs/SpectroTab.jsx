@@ -17,7 +17,7 @@ const LOGISTIC_WEIGHT_SUFFIX = { none: 'none', '1/y': '1y', '1/y2': '1y2' };
 const LOGISTIC_PRESETS = [
   { id: 'elisa', labelKey: 'spectro.fourPlPresetElisa', ptsText: '0.5, 0.08\n1.5, 0.16\n5, 0.45\n15, 1.18\n50, 2.02\n150, 2.38\n500, 2.48', reading: '1.10' },
   { id: 'inhibition', labelKey: 'spectro.fourPlPresetInhib', ptsText: '0.001, 98.5\n0.01, 96.2\n0.1, 83.4\n0.5, 48.2\n2, 17.6\n10, 6.8\n100, 4.9', reading: '50' },
-  { id: 'asym5pl', labelZh: '5PL 非对称 + 异常点', labelEn: '5PL Asymmetric + Outlier', ptsText: '0.1, 0.06\n0.5, 0.11\n2, 0.28\n8, 0.85\n20, 2.35\n30, 1.62\n120, 2.18\n500, 2.42', reading: '1.20' },
+  { id: 'asym5pl', labelKey: 'uiV3.spectro5plPreset', ptsText: '0.1, 0.06\n0.5, 0.11\n2, 0.28\n8, 0.85\n20, 2.35\n30, 1.62\n120, 2.18\n500, 2.42', reading: '1.20' },
 ];
 
 function parsePoints(text) {
@@ -31,18 +31,18 @@ function parsePoints(text) {
   return pts;
 }
 
-function buildBeerPlotSpec(eps, pathCm, shown, locale) {
+function buildBeerPlotSpec(eps, pathCm, shown, t) {
   const { conc: concVal, absorbance: absVal } = shown;
   if (!Number.isFinite(concVal) || !Number.isFinite(absVal) || !(eps > 0) || !(pathCm > 0)) return null;
   const maxC = Math.max(concVal * 1.6, LINEAR_ABSORBANCE_MAX / (eps * pathCm));
   const curve = Array.from({ length: 41 }, (_, i) => { const c = (maxC * i) / 40; return { x: c, y: eps * pathCm * c }; });
   return {
-    title: locale === 'zh' ? '朗伯-比尔线性响应曲线' : 'Beer–Lambert Linear Response',
-    xLabel: locale === 'zh' ? '浓度 c' : 'Concentration c', xUnit: 'mol/L',
-    yLabel: locale === 'zh' ? '吸光度 A' : 'Absorbance A', yUnit: 'AU',
+    title: t('uiV3.spectroBeerTitle'),
+    xLabel: t('uiV3.spectroBeerX'), xUnit: 'mol/L',
+    yLabel: t('uiV3.spectroBeerY'), yUnit: 'AU',
     series: [
       { id: 'beer-line', label: 'A = εcl', kind: 'line', data: curve },
-      { id: 'beer-pt', label: locale === 'zh' ? '当前测点' : 'Operating point', kind: 'scatter', data: [{ x: concVal, y: absVal }] },
+      { id: 'beer-pt', label: t('uiV3.spectroBeerPoint'), kind: 'scatter', data: [{ x: concVal, y: absVal }] },
     ],
     referenceLines: [
       { axis: 'y', value: LINEAR_ABSORBANCE_MAX, label: `A = ${LINEAR_ABSORBANCE_MAX} AU` },
@@ -51,7 +51,7 @@ function buildBeerPlotSpec(eps, pathCm, shown, locale) {
   };
 }
 
-function buildCurveSpecs(shown, readingVal, locale) {
+function buildCurveSpecs(shown, readingVal, t) {
   const { fit, pred, points } = shown;
   const { min: xMin, max: xMax } = arrayMinMax(points.map((p) => p.x));
   const span = Math.max(xMax - xMin, 1e-9);
@@ -59,25 +59,25 @@ function buildCurveSpecs(shown, readingVal, locale) {
   const hi = Math.max(xMax, pred?.value ?? xMax) + span * 0.05;
   return {
     calSpec: {
-      title: locale === 'zh' ? '标准工作曲线' : 'Calibration Curve',
-      xLabel: locale === 'zh' ? '标样浓度' : 'Standard conc.', yLabel: locale === 'zh' ? '响应信号' : 'Signal',
+      title: t('uiV3.spectroCalTitle'),
+      xLabel: t('uiV3.spectroCalX'), yLabel: t('uiV3.spectroCalY'),
       series: [
         { id: 'fit', label: `y = ${fmt(fit.slope, 4)}x + ${fmt(fit.intercept, 4)} (R²=${fmt(fit.r2, 5)})`, kind: 'line', data: [{ x: lo, y: fit.slope * lo + fit.intercept }, { x: hi, y: fit.slope * hi + fit.intercept }] },
-        { id: 'std', label: locale === 'zh' ? '标准点' : 'Standards', kind: 'scatter', data: points },
-        ...(pred && Number.isFinite(pred.value) && Number.isFinite(readingVal) ? [{ id: 'sample', label: locale === 'zh' ? '待测样品' : 'Sample', kind: 'scatter', data: [{ x: pred.value, y: readingVal }] }] : []),
+        { id: 'std', label: t('uiV3.spectroCalStds'), kind: 'scatter', data: points },
+        ...(pred && Number.isFinite(pred.value) && Number.isFinite(readingVal) ? [{ id: 'sample', label: t('uiV3.spectroCalSample'), kind: 'scatter', data: [{ x: pred.value, y: readingVal }] }] : []),
       ],
       referenceLines: pred && Number.isFinite(pred.value) ? [{ axis: 'x', value: pred.value, label: `x = ${fmtSci(pred.value, 4)}` }] : [],
     },
     resSpec: {
-      title: locale === 'zh' ? '残差分布图' : 'Residuals',
-      xLabel: locale === 'zh' ? '标样浓度' : 'Standard conc.', yLabel: locale === 'zh' ? '残差 (y − ŷ)' : 'Residual (y − ŷ)',
+      title: t('uiV3.spectroResTitle'),
+      xLabel: t('uiV3.spectroCalX'), yLabel: t('uiV3.spectroResY'),
       series: [{ id: 'resid', label: 'e_i', kind: 'scatter', data: points.map((p, i) => ({ x: p.x, y: fit.residuals[i] ?? 0 })) }],
       referenceLines: [{ axis: 'y', value: 0, label: '0' }],
     },
   };
 }
 
-function buildLogisticPlotSpec(shown, isFivePl, locale, t) {
+function buildLogisticPlotSpec(shown, isFivePl, t) {
   const { fit, pred, points, reading } = shown;
   const halfLabel = fit.direction === 'decreasing' ? t('spectro.fourPlIc50') : t('spectro.fourPlEc50');
   const outlierSet = new Set(fit.outlierIndices ?? []);
@@ -87,15 +87,15 @@ function buildLogisticPlotSpec(shown, isFivePl, locale, t) {
   const ciLo = (fit.curvePoints ?? []).filter((p) => Number.isFinite(p.yLo)).map((p) => ({ x: Math.log10(p.x), y: p.yLo }));
   const ciHi = (fit.curvePoints ?? []).filter((p) => Number.isFinite(p.yHi)).map((p) => ({ x: Math.log10(p.x), y: p.yHi }));
   return {
-    title: isFivePl ? (locale === 'zh' ? '5PL 非对称 S 型拟合曲线' : '5PL Asymmetric Logistic Curve') : (locale === 'zh' ? '4PL 半对数 S 型拟合曲线' : '4PL Semi-Log Sigmoidal Curve'),
-    xLabel: 'log₁₀(x)', yLabel: locale === 'zh' ? '响应信号 y' : 'Response y',
+    title: isFivePl ? t('uiV3.spectro5plTitle') : t('uiV3.spectro4plTitle'),
+    xLabel: 'log₁₀(x)', yLabel: t('uiV3.spectroLogY'),
     series: [
       { id: 'curve', label: isFivePl ? '5PL' : '4PL', kind: 'line', color: OKABE_ITO_PALETTE[0], data: curveData },
       ...(ciLo.length > 1 ? [{ id: 'ci-lo', label: '95% CI (lo)', kind: 'line', dashed: true, strokeWidth: 1, color: OKABE_ITO_PALETTE[5], data: ciLo }] : []),
       ...(ciHi.length > 1 ? [{ id: 'ci-hi', label: '95% CI (hi)', kind: 'line', dashed: true, strokeWidth: 1, color: OKABE_ITO_PALETTE[5], data: ciHi }] : []),
-      { id: 'inliers', label: locale === 'zh' ? '有效标点' : 'Inliers', kind: 'scatter', color: OKABE_ITO_PALETTE[2], data: inliers },
-      ...(outliers.length > 0 ? [{ id: 'outliers', label: locale === 'zh' ? 'ROUT 离群点' : 'ROUT Outliers', kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: outliers }] : []),
-      ...(pred && !pred.outOfAsymptote && Number.isFinite(pred.logValue) && Number.isFinite(reading) ? [{ id: 'sample', label: locale === 'zh' ? '待测插值' : 'Sample', kind: 'scatter', color: OKABE_ITO_PALETTE[3], data: [{ x: pred.logValue, y: reading }] }] : []),
+      { id: 'inliers', label: t('uiV3.spectroInliers'), kind: 'scatter', color: OKABE_ITO_PALETTE[2], data: inliers },
+      ...(outliers.length > 0 ? [{ id: 'outliers', label: t('uiV3.spectroRoutOutliers'), kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: outliers }] : []),
+      ...(pred && !pred.outOfAsymptote && Number.isFinite(pred.logValue) && Number.isFinite(reading) ? [{ id: 'sample', label: t('uiV3.spectroSampleInterp'), kind: 'scatter', color: OKABE_ITO_PALETTE[3], data: [{ x: pred.logValue, y: reading }] }] : []),
     ],
     referenceLines: [
       { axis: 'x', value: fit.logEc50, label: `log₁₀(${halfLabel}) = ${fmt(fit.logEc50, 3)}` },
@@ -183,8 +183,29 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
 
   const worked = useMemo(() => {
     if (!shown) return [];
-    if (f.mode === 'absorbance') return [{ term: 'A = ε · c · l', value: t('common.worked_Beer') }, { term: 'A', value: t('common.worked_BeerConc', { epsilon: fmtSci(n(f.epsilon), 4), path: fmt(n(f.path), 4), conc: fmtSci(n(f.conc), 4), abs: fmt(shown.absorbance ?? 0, 4) }) }];
-    if (f.mode === 'concentration') return [{ term: 'c', value: t('common.worked_BeerSolve', { abs: fmt(n(f.absorbance), 4), epsilon: fmtSci(n(f.epsilon), 4), path: fmt(n(f.path), 4), conc: fmtSci(shown.conc ?? 0, 4) }) }];
+    if (f.mode === 'absorbance') return [
+      { term: 'A = ε · c · l', value: t('common.worked_Beer') },
+      {
+        term: 'A',
+        value: t('common.worked_BeerConc', {
+          epsilon: fmtSci(n(f.epsilon), 4),
+          path: fmt(n(f.path), 4),
+          conc: fmtSci(n(f.conc), 4),
+          abs: fmt(shown.absorbance ?? 0, 4),
+        }),
+      },
+    ];
+    if (f.mode === 'concentration') return [
+      {
+        term: 'c',
+        value: t('common.worked_BeerSolve', {
+          abs: fmt(n(f.absorbance), 4),
+          epsilon: fmtSci(n(f.epsilon), 4),
+          path: fmt(n(f.path), 4),
+          conc: fmtSci(shown.conc ?? 0, 4),
+        }),
+      },
+    ];
     if (f.mode === 'curve') return [
       { term: 'y = k·x + b', value: t('common.worked_CurveFit') },
       { term: 'k, b', value: t('common.worked_CurveFitStep', { slope: fmt(shown.fit.slope, 5), intercept: fmt(shown.fit.intercept, 5) }) },
@@ -200,16 +221,16 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
     ];
   }, [shown, f, t]);
 
-  const beerSpec = useMemo(() => (shown && isBeerMode ? buildBeerPlotSpec(n(f.epsilon), n(f.path), shown, locale) : null), [shown, isBeerMode, f.epsilon, f.path, locale]);
-  const curveSpecs = useMemo(() => (shown?.mode === 'curve' ? buildCurveSpecs(shown, n(f.reading), locale) : null), [shown, f.reading, locale]);
-  const logisticSpec = useMemo(() => (shown && isLogisticMode ? buildLogisticPlotSpec(shown, f.mode === 'fivepl', locale, t) : null), [shown, isLogisticMode, f.mode, locale, t]);
+  const beerSpec = useMemo(() => (shown && isBeerMode ? buildBeerPlotSpec(n(f.epsilon), n(f.path), shown, t) : null), [shown, isBeerMode, f.epsilon, f.path, t]);
+  const curveSpecs = useMemo(() => (shown?.mode === 'curve' ? buildCurveSpecs(shown, n(f.reading), t) : null), [shown, f.reading, t]);
+  const logisticSpec = useMemo(() => (shown && isLogisticMode ? buildLogisticPlotSpec(shown, f.mode === 'fivepl', t) : null), [shown, isLogisticMode, f.mode, t]);
   const warnMsg = (w) => (w ? errorMessage({ code: w.code, params: w.params }, t) : null);
 
   return (
     <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
       <WorkbenchForm
         title={t('tabs.spectro')} headerAction={<ApparatusArt tab="spectro" size={36} />}
-        actions={<><button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>{isBeerMode && shown && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}</>}
+        actions={<><button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>{isBeerMode && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}</>}
       >
         <div className="lc-form-grid">
           <FieldControl kind="select" id="spectro-mode" label={t('spectro.mode')} value={f.mode} onChange={set('mode')} fullWidth options={[
@@ -217,7 +238,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
             { value: 'concentration', label: t('spectro.mode_concentration') },
             { value: 'curve', label: t('spectro.mode_curve') },
             { value: 'fourpl', label: t('spectro.mode_fourpl') },
-            { value: 'fivepl', label: locale === 'zh' ? '5PL 非对称 S 型曲线 (ELISA / 剂量响应)' : '5PL Asymmetric Logistic (ELISA / Dose–Response)' },
+            { value: 'fivepl', label: t('uiV3.spectroMode5pl') },
           ]} />
           {isBeerMode && (
             <>
@@ -237,11 +258,11 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
           )}
           {isLogisticMode && (
             <>
-              <FieldControl kind="chips" label={t('spectro.fourPlPresets')} value={LOGISTIC_PRESETS.find((p) => f.logPtsText.trim() === p.ptsText)?.id ?? ''} onChange={(id) => { const p = LOGISTIC_PRESETS.find((x) => x.id === id); if (p) { setF((s) => ({ ...s, logPtsText: p.ptsText, logReading: p.reading })); setOut(null); setErr(null); } }} fullWidth options={LOGISTIC_PRESETS.map((p) => ({ value: p.id, label: p.labelKey ? t(p.labelKey) : (locale === 'zh' ? p.labelZh : p.labelEn) }))} />
+              <FieldControl kind="chips" label={t('spectro.fourPlPresets')} value={LOGISTIC_PRESETS.find((p) => f.logPtsText.trim() === p.ptsText)?.id ?? ''} onChange={(id) => { const p = LOGISTIC_PRESETS.find((x) => x.id === id); if (p) { setF((s) => ({ ...s, logPtsText: p.ptsText, logReading: p.reading })); setOut(null); setErr(null); } }} fullWidth options={LOGISTIC_PRESETS.map((p) => ({ value: p.id, label: t(p.labelKey) }))} />
               <FieldControl kind="textarea" id="fourpl-points" label={t('spectro.fourPlPoints')} value={f.logPtsText} onChange={set('logPtsText')} rows={6} hint={t('spectro.fourPlPointsHint')} fullWidth />
               <FieldControl kind="number" id="fourpl-reading" label={t('spectro.fourPlReading')} value={f.logReading} onChange={set('logReading')} hint={t('spectro.fourPlReadingHint')} fullWidth />
               <FieldControl kind="segmented" label={t('spectro.weightLabel')} value={f.logWeight} onChange={set('logWeight')} hint={t('spectro.fourPlWeightHint')} fullWidth options={[{ value: 'none', label: t('spectro.weight_none') }, { value: '1/y', label: t('spectro.fourPlWeight_1y') }, { value: '1/y2', label: t('spectro.fourPlWeight_1y2') }]} />
-              <FieldControl kind="toggle" label={locale === 'zh' ? 'ROUT 抗离群点稳健拟合 (Q = 1%)' : 'ROUT outlier-resistant fit (Q = 1%)'} value={f.robust} onChange={set('robust')} hint={locale === 'zh' ? 'Motulsky–Brown ROUT (Q=1%) 自动剔除异常标点后重新拟合' : 'Detect and exclude outliers via Motulsky–Brown ROUT (Q = 1%) before refit'} fullWidth />
+              <FieldControl kind="toggle" label={t('uiV3.spectroRoutToggle')} value={f.robust} onChange={set('robust')} hint={t('uiV3.spectroRoutHint')} fullWidth />
             </>
           )}
         </div>
@@ -253,25 +274,34 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
           <>
             <ResultCard
               title={f.mode === 'absorbance' ? t('spectro.absorbance') : t('spectro.conc')}
-              value={f.mode === 'absorbance' ? fmt(shown.absorbance, 5) : fmtSci(shown.conc, 4)}
+              value={f.mode === 'absorbance'
+                ? fmt(shown.absorbance, 5)
+                : fmtSci(shown.conc, 4)}
               raw={f.mode === 'absorbance' ? shown.absorbance : shown.conc} unit={f.mode === 'absorbance' ? 'AU' : 'mol/L'}
-              uncertainty={uncOpen && budget ? (f.mode === 'absorbance' ? fmtMeasured(shown.absorbance, budget.meter.unc, { unit: ' AU' }).text : fmtMeasured(shown.conc, budget.relative * shown.conc, { unit: ' mol/L' }).text) : undefined}
+              uncertainty={uncOpen && budget ? (f.mode === 'absorbance' ? fmtMeasured(shown.absorbance, budget.meter.unc, { unit: ' AU' }).uncText : fmtMeasured(shown.conc, budget.relative * shown.conc, { unit: ' mol/L' }).uncText) : undefined}
+              uncertaintyDetail={uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
               note={f.mode === 'absorbance' ? t('spectro.absNote') : t('spectro.concNote')}
               warning={[warnMsg(shown.linearityWarning), t('spectro.warning', { max: LINEAR_ABSORBANCE_MAX })].filter(Boolean).join(' · ')}
-              rows={f.mode === 'absorbance' ? [{ label: t('spectro.absorbance'), value: fmt(shown.absorbance, 5), unit: 'AU', raw: shown.absorbance }] : [{ label: t('spectro.conc'), value: fmtSci(shown.conc, 4), unit: 'mol/L', raw: shown.conc }, { label: t('spectro.concUm'), value: fmtSci(shown.conc * 1e6, 4), unit: 'µmol/L', raw: shown.conc * 1e6 }]}
+              rows={f.mode === 'absorbance'
+                ? [{ label: t('spectro.absorbance'), value: fmt(shown.absorbance, 5), unit: 'AU', raw: shown.absorbance }]
+                : [
+                    { label: t('spectro.conc'), value: fmtSci(shown.conc, 4), unit: 'mol/L', raw: shown.conc },
+                    { label: t('spectro.concUm'), value: fmtSci(shown.conc * 1e6, 4), unit: 'µmol/L', raw: shown.conc * 1e6 },
+                  ]}
               onSave={run} onToggleUncertainty={() => setUncOpen((v) => !v)} uncertaintyOpen={uncOpen} locale={locale}
             >
               <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
             </ResultCard>
-            {uncOpen && budget && (
-              <UncertaintyBudget
-                sources={[{ id: 'meter', label: t('unc.uncPhoto'), value: budget.meter.value, standardUnc: budget.meter.unc, unit: 'AU', distribution: 'rectangular' }, ...(budget.cell ? [{ id: 'cell', label: t('unc.uncCuvette'), value: budget.cell.value, standardUnc: budget.cell.unc, unit: 'mm', distribution: 'rectangular' }] : [])]}
-                combinedRelative={budget.relative} defaultOpen locale={locale}
-                controls={<div className="lc-form-grid">{f.mode === 'concentration' && <FieldControl kind="number" label={t('unc.uncCuvettePathTol')} value={f.pathTolMm} onChange={(v) => setF((s) => ({ ...s, pathTolMm: v }))} min="0" />}<FieldControl kind="number" label={t('unc.uncPhotoAccuracy')} value={f.accuracyA} onChange={(v) => setF((s) => ({ ...s, accuracyA: v }))} min="0" /></div>}
-              />
-            )}
             {beerSpec && <div className="lc-plot-wrap"><PlotToolbar spec={beerSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...beerSpec} height={240} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
           </>
+        )}
+        {isBeerMode && uncOpen && (
+          <UncertaintyBudget
+            open={uncOpen} onToggle={() => setUncOpen((v) => !v)}
+            sources={budget ? [{ id: 'meter', label: t('unc.uncPhoto'), value: budget.meter.value, standardUnc: budget.meter.unc, unit: 'AU', distribution: 'rectangular' }, ...(budget.cell ? [{ id: 'cell', label: t('unc.uncCuvette'), value: budget.cell.value, standardUnc: budget.cell.unc, unit: 'mm', distribution: 'rectangular' }] : [])] : []}
+            combinedRelative={budget?.relative ?? NaN} locale={locale}
+            controls={<div className="lc-form-grid">{f.mode === 'concentration' && <FieldControl kind="number" label={t('unc.uncCuvettePathTol')} value={f.pathTolMm} onChange={(v) => setF((s) => ({ ...s, pathTolMm: v }))} min="0" />}<FieldControl kind="number" label={t('unc.uncPhotoAccuracy')} value={f.accuracyA} onChange={(v) => setF((s) => ({ ...s, accuracyA: v }))} min="0" /></div>}
+          />
         )}
 
         {shown?.mode === 'curve' && (
@@ -279,7 +309,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
             <ResultCard
               title={t('spectro.predictedConc')} value={fmtSci(shown.pred.value, 6)} raw={shown.pred.value}
               note={t('spectro.curveNote', { r2: fmt(shown.fit.r2, 5) })}
-              warning={[shown.pred.outOfRange && t('spectro.outOfRange', { min: fmt(shown.fit.xMin, 4), max: fmt(shown.fit.xMax, 4) }), shown.fit.r2 < 0.99 && t('spectro.lowR2', { r2: fmt(shown.fit.r2, 4) })].filter(Boolean).join(' · ') || null}
+              warning={[shown.pred.outOfRange && t('spectro.outOfRange', { min: fmt(shown.fit.xMin, 4), max: fmt(shown.fit.xMax, 4) }), shown.fit.r2 < 0.99 && t('spectro.lowR2', { r2: fmt(shown.fit.r2, 5) })].filter(Boolean).join(' · ') || null}
               rows={[
                 { label: t('spectro.slope'), value: fmt(shown.fit.slope, 5), raw: shown.fit.slope },
                 { label: t('spectro.intercept'), value: fmt(shown.fit.intercept, 5), raw: shown.fit.intercept },
@@ -334,9 +364,9 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
             <>
               <ResultCard
                 title={`${isFivePl ? '5PL ' : '4PL '}${halfLabel}`} value={fmtSci(fit.ec50, 4)} raw={fit.ec50} unit={halfLabel}
-                note={`${t('spectro.fourPlNote', { n: fit.n, weight: weightText })}${fit.robust ? (locale === 'zh' ? ` · ROUT 稳健拟合（剔除 ${outlierCount} 点）` : ` · ROUT robust (${outlierCount} flagged)`) : ''}`}
+                note={`${t('spectro.fourPlNote', { n: fit.n, weight: weightText })}${fit.robust ? t('uiV3.spectroRoutNote', { n: outlierCount }) : ''}`}
                 warning={[
-                  outlierCount > 0 && (locale === 'zh' ? `ROUT 检出 ${outlierCount} 个离群点（行 ${fit.outlierIndices.map((i) => i + 1).join(', ')}）并排除` : `ROUT excluded ${outlierCount} outlier(s) at row(s) ${fit.outlierIndices.map((i) => i + 1).join(', ')}`),
+                  outlierCount > 0 && t('uiV3.spectroRoutWarn', { n: outlierCount, rows: fit.outlierIndices.map((i) => i + 1).join(', ') }),
                   pred?.outOfAsymptote && t('spectro.fourPlOutOfAsymptote', { reading: fmtSci(shown.reading, 4), bottom: fmtSci(fit.bottom, 3), top: fmtSci(fit.top, 3) }),
                   pred && !pred.outOfAsymptote && pred.outOfRange && t('spectro.fourPlOutOfRange', { min: fmtSci(pred.range[0], 4), max: fmtSci(pred.range[1], 4) }),
                 ].filter(Boolean).join(' · ') || null}
@@ -344,7 +374,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
                   ...(fit.ci95?.ec50 ? [{ label: t('spectro.fourPlEc50Ci95', { label: halfLabel }), value: `${fmtSci(fit.ci95.ec50[0], 4)} – ${fmtSci(fit.ci95.ec50[1], 4)}` }] : []),
                   { label: logLabel, value: fit.se?.logEc50 != null ? `${fmt(fit.logEc50, 3)} ± ${fmt(fit.se.logEc50, 3)}` : fmt(fit.logEc50, 3), raw: fit.logEc50 },
                   ...(isFivePl
-                    ? [{ label: 'c', value: fmtSci(fit.c, 4), raw: fit.c }, { label: 'b', value: fmt(fit.b, 3), raw: fit.b }, { label: locale === 'zh' ? '非对称因子 g' : 'Asymmetry g', value: fmt(fit.g, 3), raw: fit.g }]
+                    ? [{ label: 'c', value: fmtSci(fit.c, 4), raw: fit.c }, { label: 'b', value: fmt(fit.b, 3), raw: fit.b }, { label: t('uiV3.spectroAsymG'), value: fmt(fit.g, 3), raw: fit.g }]
                     : [{ label: t('spectro.fourPlHillSlope'), value: fit.se?.hillSlope != null ? `${fmt(fit.hillSlope, 3)} ± ${fmt(fit.se.hillSlope, 3)}` : fmt(fit.hillSlope, 3), raw: fit.hillSlope }]),
                   { label: t('spectro.fourPlBottom'), value: fmtSci(fit.bottom, 3), raw: fit.bottom },
                   { label: t('spectro.fourPlTop'), value: fmtSci(fit.top, 3), raw: fit.top },

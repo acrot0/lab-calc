@@ -2,74 +2,58 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 /*
- * The release workflow checks the release against the README's install table.
- *
- * The defect this guards is not in the scanner — it is that nothing ran the
- * scanner. A check written and not wired is a check that reports nothing, and
- * it is indistinguishable from a passing one.
- *
- * The assets themselves cannot be verified here: there is no release during a
- * local test run, and reaching GitHub from a build machine is not a check.
- * What is testable is the wiring and the promise table.
+ * The release workflow verifies v3 tri-platform deliverables (Web PWA, Tauri
+ * Windows NSIS + updater signature/manifest, and Android APK — no legacy
+ * Electron `.zip`) via `scripts/release-preflight.mjs --ci-release`.
  */
 
 const WORKFLOW = readFileSync('.github/workflows/release.yml', 'utf8');
-const SCRIPT = readFileSync('scripts/check-release-assets.mjs', 'utf8');
+const SCRIPT = readFileSync('scripts/release-preflight.mjs', 'utf8');
 const README = readFileSync('README.md', 'utf8');
 
 describe('the release asset check is wired up', () => {
-  it('should run as a step of the release workflow', () => {
-    expect(WORKFLOW, 'the release workflow never runs the asset check')
-      .toContain('check-release-assets.mjs');
+  it('should run release-preflight --ci-release as a step of the release workflow', () => {
+    expect(WORKFLOW, 'the release workflow never runs release-preflight --ci-release')
+      .toContain('scripts/release-preflight.mjs --ci-release');
   });
 
   it('should run against the tag being released, not the latest', () => {
-    // Releasing v0.10.0 while v0.10.1 is "latest" would otherwise check the
-    // wrong release and pass.
-    expect(WORKFLOW).toMatch(/check-release-assets\.mjs "\$\{GITHUB_REF_NAME\}"/);
+    expect(WORKFLOW).toMatch(/release-preflight\.mjs --ci-release --strict "\$\{GITHUB_REF_NAME\}"/);
   });
 
   it('should give the step a token, or gh has no credentials on the runner', () => {
-    const step = WORKFLOW.slice(WORKFLOW.indexOf('check-release-assets.mjs') - 700);
+    const idx = WORKFLOW.indexOf('release-preflight.mjs --ci-release');
+    const step = WORKFLOW.slice(Math.max(0, idx - 700), idx + 200);
     expect(step, 'the check step has no GITHUB_TOKEN').toContain('GITHUB_TOKEN');
   });
 
-  it('should run before the release is published', () => {
-    // A draft is still a release to the API, so checking the draft is what
-    // makes the failure cheap: the draft is edited, not deleted.
-    //
-    // `tauri-action` creates it as a draft and the notes step edits it; the
-    // check must come after both, since the upload is what it inspects.
+  it('should run after assets are uploaded and before the release is published', () => {
     const uploadAt = WORKFLOW.indexOf('includeUpdaterJson: true');
-    const checkAt = WORKFLOW.indexOf('check-release-assets.mjs');
+    const checkAt = WORKFLOW.indexOf('release-preflight.mjs --ci-release');
+    const publishAt = WORKFLOW.indexOf('--draft=false');
     expect(uploadAt, 'the upload step moved — this ordering test needs rewriting').toBeGreaterThan(-1);
     expect(checkAt, 'the check runs before the assets are uploaded').toBeGreaterThan(uploadAt);
+    expect(publishAt, 'the publish step moved').toBeGreaterThan(checkAt);
   });
 });
 
-describe('the promise table', () => {
-  it('should name every artifact the README offers', () => {
-    // Three downloadable artifacts; the web/PWA row is a URL, not a file, so it
-    // is correctly absent. If a row is added to the README and not here, the
-    // check silently stops covering it.
-    for (const row of ['Android APK', 'Windows 安装包（Tauri）', 'Windows 免安装（Electron）']) {
+describe('v3 tri-platform deliverable contracts (no Electron)', () => {
+  it('should offer PWA, Android APK, and Windows Tauri installer in README (without Electron)', () => {
+    for (const row of ['网页 / PWA', 'Android APK', 'Windows 安装包（Tauri）']) {
       expect(README, `README no longer offers ${row}`).toContain(row);
-      expect(SCRIPT, `${row} is not in the promise table`).toContain(row);
     }
+    expect(README).not.toContain('Windows 免安装（Electron）');
   });
 
-  it('should not promise an artifact no script produces', () => {
-    // The rows are named after files the packaging scripts write. A row whose
-    // matcher recognises nothing would fail every release, which is a noisy
-    // kind of wrong — better to catch it here.
-    expect(SCRIPT).toMatch(/-setup\\\.exe\$\/\.test/);
-    expect(SCRIPT).toMatch(/win-x64\\\.zip\$\/\.test/);
-    expect(SCRIPT).toMatch(/\.apk\$\/\.test/);
+  it('should verify Tauri NSIS installer, updater signature, latest.json, and Android APK', () => {
+    expect(SCRIPT).toMatch(/-setup\\\.exe\$\/i\.test/);
+    expect(SCRIPT).toMatch(/\\\.sig\$\/i\.test/);
+    expect(SCRIPT).toContain("a === 'latest.json'");
+    expect(SCRIPT).toMatch(/lab-calc-\.\*\\\.apk\$\/i\.test/);
   });
 
-  it('should exit 0 rather than fail when there is no release to check', () => {
-    // A local run, or a tag the API cannot see. Failing there would make this
-    // guard annoying enough to delete.
-    expect(SCRIPT).toMatch(/查不到 release[\s\S]{0,120}process\.exit\(0\)/);
+  it('should fail loudly (exit 1) when gh cannot inspect the release', () => {
+    // v3 fixes the legacy silent exit-0 bug so CI never publishes an unverified release.
+    expect(SCRIPT).toMatch(/failed to fetch GitHub release[\s\S]{0,200}process\.exit\(1\)/);
   });
 });

@@ -183,6 +183,7 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
           <ResultCard
             title={t('dilute.stockVolume')} value={fmt(out.stockVolumeMl, 3)} raw={out.stockVolumeMl} unit={t('dilute.unit')}
             uncertainty={measured?.uncText || undefined}
+            uncertaintyDetail={uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
             note={t('dilute.note', { diluent: fmt(out.diluentVolumeMl, 3), volume: fmt(n(f.volume), 1) })}
             rows={[
               { label: t('dilute.stockVolume'), value: fmt(out.stockVolumeMl, 3), unit: 'mL', raw: out.stockVolumeMl },
@@ -191,7 +192,6 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
             ]}
             onSave={run} locale={locale}
           >
-            {measured && <span className="sr-only"><span className="result-main">{measured.value}</span><span className="result-unc-value">{measured.uncValue}</span></span>}
             {pipettePlan && (
               <div className={`pipette-card is-${pipettePlan.status}`}>
                 <div className="pipette-card-head">
@@ -209,7 +209,14 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
               <div className="serial-plan">
                 <div className="serial-plan-head">
                   <strong>{t('dilute.serialTitle')}</strong>
-                  <span className="serial-plan-summary">{t('dilute.serialSummary', { stages: serialPlan.stageCount, fold: fmtSci(serialPlan.totalDf, 3), conc: fmtSci(serialPlan.actualTargetConc, 4), err: `${serialPlan.totalErrPct >= 0 ? '+' : ''}${fmt(serialPlan.totalErrPct, 2)}` })}</span>
+                  <span className="serial-plan-summary">
+                    {t('dilute.serialSummary', {
+                      stages: serialPlan.stageCount,
+                      fold: fmtSci(serialPlan.totalDf, 3),
+                      conc: fmtSci(serialPlan.actualTargetConc, 4),
+                      err: `${serialPlan.totalErrPct >= 0 ? '+' : ''}${fmt(serialPlan.totalErrPct, 2)}`,
+                    })}
+                  </span>
                 </div>
                 <table className="series-table serial-plan-table">
                   <thead><tr><th>{t('dilute.colStage')}</th><th>{t('dilute.colTransfer')}</th><th>{t('dilute.colPipette')}</th><th>{t('dilute.colDiluent')}</th><th>{t('dilute.colConc')}</th></tr></thead>
@@ -231,24 +238,21 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
               </div>
             )}
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
-            {uncOpen && (
-              <UncertaintyBudget
-                className="unc-panel" defaultOpen locale={locale} combinedRelative={budget?.relative ?? NaN}
-                sources={budget ? [
-                  { id: 'pipette', label: t('unc.uncPipette'), value: budget.delivered.value, standardUnc: budget.pipette.unc, unit: 'mL' },
-                  { id: 'flask', label: t('unc.uncFlask'), value: n(f.volume), standardUnc: budget.flask.unc, unit: 'mL' },
-                ] : []}
-                controls={
-                  <div className="lc-form-grid">
-                    <FieldControl kind="number" label={t('unc.uncPipetteSize')} value={f.pipetteMl} onChange={set('pipetteMl')} min="0.1" />
-                    <FieldControl kind="number" label={t('unc.uncFlaskSize')} value={f.flaskMl} onChange={set('flaskMl')} min="1" />
-                    <FieldControl kind="select" label={t('unc.uncGrade')} value={f.flaskGrade} onChange={set('flaskGrade')} options={[{ value: 'A', label: t('unc.uncGradeA') }, { value: 'B', label: t('unc.uncGradeB') }]} />
-                    <FieldControl kind="number" label={t('unc.uncTemp')} value={f.tempC} onChange={set('tempC')} />
-                    {budget && <div className="lc-field lc-field--full unc-relative mono">{t('unc.uncRelative')} <strong>{fmtSci(budget.relative * 100, 3)}%</strong></div>}
-                  </div>
-                }
-              />
-            )}
+            <UncertaintyBudget
+              open={uncOpen} onToggle={() => setUncOpen((v) => !v)} locale={locale} combinedRelative={budget?.relative ?? NaN}
+              sources={budget ? [
+                { id: 'pipette', label: t('unc.uncPipette'), value: budget.delivered.value, standardUnc: budget.pipette.unc, unit: 'mL' },
+                { id: 'flask', label: t('unc.uncFlask'), value: n(f.volume), standardUnc: budget.flask.unc, unit: 'mL' },
+              ] : []}
+              controls={
+                <div className="lc-form-grid">
+                  <FieldControl kind="number" label={t('unc.uncPipetteSize')} value={f.pipetteMl} onChange={set('pipetteMl')} min="0.1" />
+                  <FieldControl kind="number" label={t('unc.uncFlaskSize')} value={f.flaskMl} onChange={set('flaskMl')} min="1" />
+                  <FieldControl kind="select" label={t('unc.uncGrade')} value={f.flaskGrade} onChange={set('flaskGrade')} options={[{ value: 'A', label: t('unc.uncGradeA') }, { value: 'B', label: t('unc.uncGradeB') }]} />
+                  <FieldControl kind="number" label={t('unc.uncTemp')} value={f.tempC} onChange={set('tempC')} />
+                </div>
+              }
+            />
           </ResultCard>
         ) : !err && <div className="lc-empty"><ApparatusArt tab="dilute" size={56} /></div>}
       </WorkbenchOutput>

@@ -620,12 +620,33 @@
     align-items: start;
   }
 
+  .split:not(:has(> .card.is-elements)):not(:has(> .card.is-wide-result)) {
+    grid-template-columns: minmax(0, 612px) minmax(320px, 1fr);
+  }
+
+  .split > .card {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--s10));
+    max-height: calc(100dvh - var(--s10));
+    position: sticky;
+    top: var(--s5);
+  }
+
+  .history-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    mask-image: linear-gradient(to bottom, var(--ink) calc(100% - 20px), transparent);
+  }
+
   .split.is-wide {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .work {
     min-width: 0;
+    container: card / inline-size;
   }
 
   .footer {
@@ -765,4 +786,116 @@
       font-weight: 600;
     }
   }
+
+  /* ==== Frosted Material & Topbar Controls ==== */
+  .control-group select.control {
+    height: 100%;
+    align-self: stretch;
+    background-position: right 8px center;
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    [data-material="frosted"] .topbar,
+    [data-material="frosted"] .rail,
+    [data-material="frosted"] .mobile-nav {
+      backdrop-filter: blur(14px) saturate(180%);
+      -webkit-backdrop-filter: blur(14px) saturate(180%);
+    }
+  }
+
+  @supports not (backdrop-filter: blur(1px)) {
+    [data-material="frosted"] {
+      --chrome: var(--surface);
+    }
+  }
+
+  /* ==== Nav Editor & Floating Calculator Drawer ==== */
+  .nav-editor-item {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+  }
+
+  .nav-editor-grip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .calc-drawer {
+    position: fixed;
+    right: var(--s4);
+    bottom: var(--kb-inset, 0px);
+    z-index: 55;
+    width: min(360px, calc(100vw - var(--s6)));
+    max-height: min(820px, calc(100dvh - var(--kb-inset, 0px) - var(--s6)));
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-3);
+    overflow: hidden;
+  }
+
+  .calc-keypad {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .calc-key {
+    min-height: 40px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--rule);
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+
+  /* ==== Mobile Narrow Topbar ==== */
+  @media (max-width: 620px) {
+    .topbar-actions {
+      flex-wrap: wrap;
+    }
+    .topbar-actions > * {
+      min-width: 0;
+    }
+    .topbar-actions .control-label {
+      display: none;
+    }
+    .calc-drawer {
+      max-height: calc(100dvh - var(--kb-inset, 0px) - var(--s4));
+    }
+  }
+
+  /* ==== Coarse Pointer Touch Targets ==== */
+  @media (pointer: coarse) {
+    .calc-key { min-height: 44px; }
+    .calc-mode { min-height: 44px; }
+    .calc-chip { min-height: 44px; }
+    .calc-page { min-height: 44px; }
+    .calc-fill { min-height: 44px; }
+  }
+
+  /* ==== Phone Landscape Calculator Keypad ==== */
+  @media (pointer: coarse) and (max-height: 500px) and (min-width: 640px) {
+    .calc-rows {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .calc-rows .calc-row { display: contents; }
+    .calc-row.is-equals {
+      flex: none;
+      display: grid;
+    }
+  }
+  /* ==== End Surfaces ==== */
 }

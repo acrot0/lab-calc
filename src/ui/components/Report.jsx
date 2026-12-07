@@ -266,6 +266,7 @@ const KIND_ALIASES = {
   phCalc: 'ph',
   percentSolution: 'percent',
   titrationCurve: 'titrationCurve',
+  kinetics: 'bio',
 };
 
 function kindAlias(kind) {

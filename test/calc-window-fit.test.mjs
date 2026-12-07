@@ -20,7 +20,9 @@ import { loadStylesCss } from './helpers/load-css.mjs';
 /** The `Npx` value of a custom property in `:root`, as a number. */
 function spaceScale(css) {
   const scale = {};
-  for (const m of css.matchAll(/--s(\d):\s*calc\((\d+)px/g)) scale[`--s${m[1]}`] = Number(m[2]);
+  for (const m of css.matchAll(/--s(\d):\s*calc\(([\d.]+)(px|rem)/g)) {
+    scale[`--s${m[1]}`] = m[3] === 'rem' ? Number(m[2]) * 16 : Number(m[2]);
+  }
   return scale;
 }
 

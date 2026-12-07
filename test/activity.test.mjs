@@ -3,8 +3,8 @@ import { BUFFER_PRESETS, PKA_ENTHALPY, PKA_REFERENCE_C, correctedBuffer, gammaFo
 import { hendersonHasselbalch, bufferRecipe } from '../src/core/aqueous';
 import { weakAcidPh } from '../src/core/aqueous';
 
-/** The gas constant in kJ/(mol·K). Duplicated on purpose: see the test below. */
-const R_KJ = 0.008314;
+/** The gas constant in kJ/(mol·K) (CODATA 2018). Duplicated on purpose: see the test below. */
+const R_KJ = 0.008314462618;
 
 /*
  * Every known answer here is either a published figure or a hand calculation
@@ -21,7 +21,8 @@ describe('pKaAt', () => {
 
   it('should move a Tris buffer the right way over a 25 to 4 degree shift', () => {
     /*
-     * Tris: pKa 8.06 at 25 °C, ΔH = −47.7 kJ/mol, published dpKa/dT −0.028/°C.
+     * Tris: pKa 8.06 at 25 °C, IUPAC ionization enthalpy ΔH° = +47.7 kJ/mol
+     * (endothermic), published dpKa/dT −0.028/°C.
      *
      * The integrated van 't Hoff form is exact over the interval and gives
      * 8.693 at 4 °C — 0.045 further than the linear 0.028/°C estimate, because
@@ -30,25 +31,26 @@ describe('pKaAt', () => {
      * than a unit wrong and would make a cold-room Tris buffer read as low
      * when it reads high.
      */
-    const p = pKaAt({ pKa25: 8.06, deltaH: -47.7, tempC: 4 });
+    const p = pKaAt({ pKa25: 8.06, deltaH: 47.7, tempC: 4 });
     expect(p).toBeGreaterThan(8.06);
     expect(p).toBeCloseTo(8.693, 3);
     // And the linear estimate is a lower bound, not the answer.
     expect(p).toBeGreaterThan(8.06 + 21 * 0.028);
   });
 
-  it('should move acetic acid down as it warms, and by very little', () => {
-    // ΔH = −0.41 kJ/mol gives dpKa/dT = −0.0002/°C, so 25 → 37 is −0.0024.
+  it('should move acetic acid by very little as it warms (slightly exothermic IUPAC ΔH°)', () => {
+    // Acetic acid ionization is slightly exothermic (ΔH° = −0.41 kJ/mol,
+    // Goldberg et al. 2002), giving dpKa/dT = +0.00024/°C, so 25 → 37 is +0.0028.
     const p = pKaAt({ pKa25: 4.76, deltaH: -0.41, tempC: 37 });
-    expect(p).toBeLessThan(4.76);
+    expect(p).toBeGreaterThan(4.76);
     expect(Math.abs(p - 4.76)).toBeLessThan(0.01);
   });
 
   it('should reproduce the published dpKa/dT for Tris', () => {
     // The test above checks one point; this checks the slope the point comes
     // from, so a coefficient error that happens to fit 4 °C cannot pass.
-    // −47.7 / (2.303 · R · T²) at 298.15 K is −0.0280.
-    const d = pKaAt({ pKa25: 8.06, deltaH: -47.7, tempC: 26 }) - 8.06;
+    // −(+47.7) / (2.303 · R · T²) at 298.15 K is −0.0280.
+    const d = pKaAt({ pKa25: 8.06, deltaH: 47.7, tempC: 26 }) - 8.06;
     expect(d).toBeCloseTo(-0.0280, 3);
   });
 
@@ -73,18 +75,18 @@ describe('PKA_ENTHALPY', () => {
    * Christensen et al. for the calorimetric enthalpies).
    */
   const PUBLISHED = {
-    acetate: 0.0002,
-    carbonate: 0.0053,
-    phosphate: 0.0047,
-    // The second pKa of phosphate — the pair buffers are actually made from.
-    phosphate2: 0.0047,
-    tris: 0.0280,
-    ammonia: 0.0307,
-    pyridine: 0.0165,
-    hepes: 0.0123,
-    mes: 0.0082,
-    citrate: 0.0029,
-    borate: 0.0076,
+    acetate: 0.00024,
+    carbonate: -0.00535,
+    phosphate: 0.00464,
+    // The second pKa of phosphate — endothermic (+4.1 kJ/mol), dpKa/dT < 0.
+    phosphate2: -0.00241,
+    tris: -0.02788,
+    ammonia: -0.03067,
+    pyridine: -0.01181,
+    hepes: -0.01199,
+    mes: -0.00870,
+    citrate: 0.00197,
+    borate: -0.00811,
   };
 
   it('should carry an entry for every buffer it names', () => {
@@ -204,19 +206,24 @@ describe('weakAcidPhActivity', () => {
      *
      * Published shift between I = 0 and I = 0.1 is about −0.11 for this pair.
      */
-    const free = weakAcidPhActivity({ pKa: 7.20, conc: 0.1, charge: -1 });
+    const ideal = weakAcidPhActivity({ pKa: 7.20, conc: 0.1, charge: -1, ionicStrength: 0 });
     const salted = weakAcidPhActivity({ pKa: 7.20, conc: 0.1, charge: -1, ionicStrength: 0.1 });
-    expect(salted.ph).toBeLessThan(free.ph);
-    expect(salted.ph - free.ph).toBeCloseTo(-0.100, 2);
+    const auto = weakAcidPhActivity({ pKa: 7.20, conc: 0.1, charge: -1 });
+    expect(salted.ph).toBeLessThan(ideal.ph);
+    expect(salted.ph - ideal.ph).toBeCloseTo(-0.107, 2);
+    // Self-consistent NaH2PO4 already has I >= 0.1 M from Na+ and H2PO4-.
+    expect(auto.ph).toBeLessThan(ideal.ph);
   });
 
   it('should raise the pH of a cationic acid', () => {
     // Ammonium (pKa 9.25, z = +1): the acid form is the charged one, so the
     // correction runs the other way. This is the case the charges exist for.
-    const free = weakAcidPhActivity({ pKa: 9.25, conc: 0.1, charge: 1 });
+    const ideal = weakAcidPhActivity({ pKa: 9.25, conc: 0.1, charge: 1, ionicStrength: 0 });
     const salted = weakAcidPhActivity({ pKa: 9.25, conc: 0.1, charge: 1, ionicStrength: 0.1 });
-    expect(salted.ph).toBeGreaterThan(free.ph);
-    expect(salted.ph - free.ph).toBeCloseTo(0.106, 2);
+    const auto = weakAcidPhActivity({ pKa: 9.25, conc: 0.1, charge: 1 });
+    expect(salted.ph).toBeGreaterThan(ideal.ph);
+    expect(salted.ph - ideal.ph).toBeCloseTo(0.106, 2);
+    expect(auto.ph).toBeGreaterThan(ideal.ph);
   });
 
   it('should solve the ionic strength self-consistently for a neutral acid', () => {
@@ -227,11 +234,12 @@ describe('weakAcidPhActivity', () => {
   });
 
   it('should solve the ionic strength self-consistently for a charged acid', () => {
-    // For z = −1 the ions are H⁺ (charge 1) and A²⁻ (charge −2) at x each, so
-    // I = ½(x·1 + x·4) = 2.5x. Getting this factor wrong would put the ionic
-    // strength 2.5× off and the correction with it.
+    // For z = −1 (e.g. 0.1 M NaH₂PO₄), electroneutrality includes Na⁺ (C),
+    // undissociated HA⁻ (C − [A²⁻]), A²⁻ (charge −2), H⁺, and OH⁻, giving
+    // I = ½(C + (C − x) + 4x + x + [OH⁻]) ≈ C + 2·[H⁺].
     const r = weakAcidPhActivity({ pKa: 7.20, conc: 0.1, charge: -1 });
-    expect(r.ionicStrength).toBeCloseTo(2.5 * r.concH, 12);
+    expect(r.ionicStrength).toBeGreaterThanOrEqual(0.1);
+    expect(r.ionicStrength).toBeCloseTo(0.1 + 2 * r.concH, 9);
   });
 
   it('should match a hand-solved quadratic at a given ionic strength', () => {
@@ -239,6 +247,7 @@ describe('weakAcidPhActivity', () => {
      * The one case where the answer can be computed independently: fix I, and
      * the quadratic has a closed form. γ_H = γ_A = γ at z = 0, so
      *   γ²x² + Ka·x − Ka·C = 0.
+     * Exact charge balance also includes Kw (shifting pH by ~2.6e-9 here).
      */
     const pKa = 4.76;
     const C = 0.05;
@@ -248,7 +257,7 @@ describe('weakAcidPhActivity', () => {
     const x = (-ka + Math.sqrt(ka ** 2 + 4 * gamma ** 2 * ka * C)) / (2 * gamma ** 2);
     const expected = -Math.log10(gamma * x);
     const r = weakAcidPhActivity({ pKa, conc: C, ionicStrength: I });
-    expect(r.ph).toBeCloseTo(expected, 10);
+    expect(r.ph).toBeCloseTo(expected, 8);
   });
 
   it('should use a supplied background ionic strength instead of solving for it', () => {
@@ -333,10 +342,10 @@ describe('correctedBuffer', () => {
      * fiction.
      */
     const warm = correctedBuffer({
-      pKa25: 8.06, deltaH: -47.7, targetPh: 8.0, totalConc: 0.05, acidCharge: 1, baseCharge: 0,
+      pKa25: 8.06, deltaH: 47.7, targetPh: 8.0, totalConc: 0.05, acidCharge: 1, baseCharge: 0,
     });
     const cold = correctedBuffer({
-      pKa25: 8.06, deltaH: -47.7, targetPh: 8.0, totalConc: 0.05, tempC: 4, acidCharge: 1, baseCharge: 0,
+      pKa25: 8.06, deltaH: 47.7, targetPh: 8.0, totalConc: 0.05, tempC: 4, acidCharge: 1, baseCharge: 0,
     });
     expect(cold.pKa - warm.pKa).toBeCloseTo(0.633, 2);
     expect(cold.idealPh - warm.idealPh).toBeCloseTo(-0.633, 2);
@@ -390,7 +399,7 @@ describe('correctedBuffer', () => {
      * Checked by recomputing the ratio from the returned pKa and comparing.
      */
     const r = correctedBuffer({
-      pKa25: 8.06, deltaH: -47.7, targetPh: 8.0, totalConc: 0.05, tempC: 4, acidCharge: 1, baseCharge: 0,
+      pKa25: 8.06, deltaH: 47.7, targetPh: 8.0, totalConc: 0.05, tempC: 4, acidCharge: 1, baseCharge: 0,
     });
     expect(r.ratio).toBeCloseTo(10 ** (8.0 - r.pKa), 10);
     // And that is not the ratio the 25 °C pKa would have given.

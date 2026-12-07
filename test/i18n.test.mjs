@@ -255,17 +255,18 @@ describe('locale dictionaries', () => {
     // how an untranslated error reaches someone mid-experiment. The calc layer
     // is scanned rather than listed, so a new fail() call is covered the moment
     // it is written.
-    const dir = new URL('../src/calc/', import.meta.url);
+    const dir = new URL('../src/core/', import.meta.url);
     const codes = new Set();
-    for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs'))) {
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
       const src = readFileSync(new URL(file, dir), 'utf8');
-      for (const m of src.matchAll(/fail\(\s*'([a-zA-Z]+)'/g)) codes.add(m[1]);
-      for (const m of src.matchAll(/code:\s*'([a-zA-Z]+)'/g)) codes.add(m[1]);
+      for (const m of src.matchAll(/fail\(\s*'([a-zA-Z0-9._-]+)'/g)) codes.add(m[1]);
+      for (const m of src.matchAll(/code:\s*'([a-zA-Z0-9._-]+)'/g)) codes.add(m[1]);
     }
     expect(codes.size).toBeGreaterThan(20);
+    const resolvePath = (dict, code) => code.split('.').reduce((acc, k) => acc?.[k], dict);
     for (const code of codes) {
-      expect(zh.errors[code], `zh errors.${code}`).toBeTruthy();
-      expect(en.errors[code], `en errors.${code}`).toBeTruthy();
+      expect(resolvePath(zh.errors, code), `zh errors.${code}`).toBeTruthy();
+      expect(resolvePath(en.errors, code), `en errors.${code}`).toBeTruthy();
     }
   });
 
@@ -533,9 +534,9 @@ describe('validator field names', () => {
   });
 
   it('should translate every field name a user can see', () => {
-    const dir = new URL('../src/calc/', import.meta.url);
+    const dir = new URL('../src/core/', import.meta.url);
     const names = new Set();
-    for (const file of readdirSync(dir).filter((f) => f.endsWith('.mjs'))) {
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
       const src = readFileSync(new URL(file, dir), 'utf8');
       // requirePositive(x, 'name') — these always render, since the helper's
       // errors interpolate {name}.

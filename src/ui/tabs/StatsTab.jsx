@@ -88,9 +88,11 @@ export default function StatsTab({ onRecord, onSave, restored }) {
     ];
   }, [out, parsed.a.values, t]);
 
-  const tailOpts = locale === 'zh'
-    ? [{ value: 'two', label: '双侧 (two)' }, { value: 'high', label: '高值 (high)' }, { value: 'low', label: '低值 (low)' }]
-    : [{ value: 'two', label: 'Two-tailed' }, { value: 'high', label: 'High tail' }, { value: 'low', label: 'Low tail' }];
+  const tailOpts = [
+    { value: 'two', label: t('uiV3.statsTailTwo') },
+    { value: 'high', label: t('uiV3.statsTailHigh') },
+    { value: 'low', label: t('uiV3.statsTailLow') },
+  ];
 
   return (
     <div className="lc-workbench" data-has-output={Boolean(summary || out || err) ? 'true' : 'false'}>
@@ -99,7 +101,7 @@ export default function StatsTab({ onRecord, onSave, restored }) {
           <FieldControl kind="textarea" label={t('stats.sampleA')} value={seriesA} onChange={setSeriesA} rows={3} fullWidth hint={t('stats.seriesHint')} error={parsed.a.bad.length ? t('stats.badNumbers', { values: parsed.a.bad.join(', ') }) : null} />
           <FieldControl kind="textarea" label={t('stats.sampleB')} value={seriesB} onChange={setSeriesB} rows={3} fullWidth hint={t('stats.seriesHint')} error={parsed.b.bad.length ? t('stats.badNumbers', { values: parsed.b.bad.join(', ') }) : null} />
           <FieldControl kind="number" label={t('stats.confidence')} value={confidence} onChange={setConfidence} min="1" hint={t('stats.confidenceHint')} />
-          <FieldControl kind="segmented" label={locale === 'zh' ? '离群值检验方向' : 'Outlier Tail'} value={tail} onChange={setTail} options={tailOpts} />
+          <FieldControl kind="segmented" label={t('uiV3.statsTailLabel')} value={tail} onChange={setTail} options={tailOpts} />
         </div>
       </WorkbenchForm>
       <WorkbenchOutput>

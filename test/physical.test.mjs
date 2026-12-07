@@ -309,8 +309,8 @@ describe('gibbsEnergy', () => {
 
 describe('crossoverTemperature', () => {
   it('should find the temperature where dG changes sign', () => {
-    // dH = 50 kJ/mol, dS = 100 J/(mol·K): T = 50000/100 = 500 K = 226.85 C.
-    const r = crossoverTemperature({ deltaH: 50, deltaS: 0.1 });
+    // dH = 50 kJ/mol, dS = 100 J/(mol·K): T = (50 * 1000) / 100 = 500 K = 226.85 C.
+    const r = crossoverTemperature({ deltaH: 50, deltaS: 100 });
     expect(r.tempK).toBeCloseTo(500, 6);
     expect(r.tempC).toBeCloseTo(226.85, 2);
     expect(r.exists).toBe(true);
@@ -319,24 +319,24 @@ describe('crossoverTemperature', () => {
   it('should say a crossover exists only when the signs match', () => {
     // Both positive: enthalpy opposes and entropy favours, so the balance tips
     // once and never again.
-    expect(crossoverTemperature({ deltaH: 50, deltaS: 0.1 }).exists).toBe(true);
-    expect(crossoverTemperature({ deltaH: -50, deltaS: -0.1 }).exists).toBe(true);
+    expect(crossoverTemperature({ deltaH: 50, deltaS: 100 }).exists).toBe(true);
+    expect(crossoverTemperature({ deltaH: -50, deltaS: -100 }).exists).toBe(true);
   });
 
   it('should report no crossover when the signs oppose', () => {
-    // dH negative and dS negative both favour or both oppose at every
-    // temperature; reporting a number would invent a transition.
-    const r = crossoverTemperature({ deltaH: -50, deltaS: 0.1 });
+    // dH negative and dS positive both favour at every temperature;
+    // reporting a number would invent a transition.
+    const r = crossoverTemperature({ deltaH: -50, deltaS: 100 });
     expect(r.exists).toBe(false);
     expect(r.direction).toBe('alwaysSame');
   });
 
   it('should name the direction of the crossover', () => {
     // Endothermic with positive entropy: spontaneous only above the crossover.
-    expect(crossoverTemperature({ deltaH: 50, deltaS: 0.1 }).direction)
+    expect(crossoverTemperature({ deltaH: 50, deltaS: 100 }).direction)
       .toBe('spontaneousAbove');
     // Exothermic with negative entropy: spontaneous only below it.
-    expect(crossoverTemperature({ deltaH: -50, deltaS: -0.1 }).direction)
+    expect(crossoverTemperature({ deltaH: -50, deltaS: -100 }).direction)
       .toBe('spontaneousBelow');
   });
 

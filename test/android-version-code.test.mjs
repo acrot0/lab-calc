@@ -70,10 +70,10 @@ describe('the gradle build reads it', () => {
     expect(gradle).not.toMatch(/versionCode\s+1\b/);
   });
 
-  it('should take versionCode from the build property', () => {
-    // Same shape as the versionName line above it, so there is one mechanism
-    // rather than two, and the build fails loudly if the script forgets to pass
-    // it instead of quietly shipping code 1 again.
-    expect(gradle).toMatch(/versionCode\s+project\.hasProperty\('appVersionCode'\)/);
+  it('should take versionCode from the build property and fail fast when missing', () => {
+    // Fails loudly with GradleException if -PappVersionCode is omitted, then
+    // reads the integer directly from the Gradle property.
+    expect(gradle).toMatch(/if\s*\(!project\.hasProperty\('appVersionCode'\)\)\s*\{[\s\S]*?throw new GradleException/);
+    expect(gradle).toMatch(/versionCode\s+project\.property\('appVersionCode'\)\.toString\(\)\.toInteger\(\)/);
   });
 });

@@ -78,15 +78,15 @@ function parseInhibitionTable(text) {
   return { errorKey: null, points, inhibitorLevels: inhibitorCols };
 }
 
-function buildMmPlotSpec(pts, fit, locale) {
+function buildMmPlotSpec(pts, fit, t) {
   const maxS = Math.max(pts.length ? arrayMax(pts.map((p) => p.s)) : 0, fit.km * 2.2) * 1.08;
   const curve = michaelisMentenCurve({ vmax: fit.vmax, km: fit.km, sMax: maxS, count: 80 });
   return {
-    title: locale === 'zh' ? 'Michaelis–Menten 饱和曲线' : 'Michaelis–Menten Saturation Curve',
+    title: t('uiV3.kineticsMmTitle'),
     xLabel: '[S]', xUnit: 'mM', yLabel: 'v₀',
     series: [
       { id: 'mm-curve', label: `Vmax=${fmtSci(fit.vmax, 3)}, Km=${fmtSci(fit.km, 3)}`, kind: 'line', color: OKABE_ITO_PALETTE[0], data: curve.map((p) => ({ x: p.s, y: p.v })) },
-      { id: 'mm-pts', label: locale === 'zh' ? '实验测点' : 'Observed', kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: pts.map((p) => ({ x: p.s, y: p.v })) },
+      { id: 'mm-pts', label: t('uiV3.kineticsObserved'), kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: pts.map((p) => ({ x: p.s, y: p.v })) },
     ],
     referenceLines: [
       { axis: 'x', value: fit.km, label: `Km = ${fmtSci(fit.km, 3)}` },
@@ -184,17 +184,17 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
 
   const activeModelName = inhOutcome?.res ? (selectedModel && inhOutcome.res.models[selectedModel] ? selectedModel : inhOutcome.res.bestModel) : null;
   const activeModel = activeModelName ? inhOutcome.res.models[activeModelName] : null;
-  const mmSpec = useMemo(() => (mmOutcome?.res ? buildMmPlotSpec(mmOutcome.pts, mmOutcome.res, locale) : null), [mmOutcome, locale]);
+  const mmSpec = useMemo(() => (mmOutcome?.res ? buildMmPlotSpec(mmOutcome.pts, mmOutcome.res, t) : null), [mmOutcome, t]);
   const inhSpec = useMemo(() => (inhOutcome?.res && activeModelName ? buildInhibitionPlotSpec(inhOutcome.res, activeModelName, plotView, t) : null), [inhOutcome, activeModelName, plotView, t]);
   const batchSpec = useMemo(() => {
     if (!batchOutcome?.parsed?.times?.length || !batchOutcome.res) return null;
     const { times, series } = batchOutcome.parsed;
     return {
-      title: locale === 'zh' ? '批量时间历程曲线' : 'Batch Kinetic Time Courses',
-      xLabel: locale === 'zh' ? '时间 t' : 'Time t', yLabel: locale === 'zh' ? '吸光度 / 信号' : 'Signal',
+      title: t('uiV3.kineticsBatchTitle'),
+      xLabel: t('uiV3.kineticsBatchX'), yLabel: t('uiV3.kineticsBatchY'),
       series: series.map((col, idx) => ({ id: `batch-${idx}`, label: col.name, kind: 'line', dashed: col.role === 'blank', data: times.map((tt, i) => ({ x: tt, y: col.values[i] })) })),
     };
-  }, [batchOutcome, locale]);
+  }, [batchOutcome, t]);
 
   const handleExportSvg = (prefix) => (svgText, preset) => {
     saveFile({ content: svgText, filename: `${prefix}-${preset}.svg`, mime: 'image/svg+xml;charset=utf-8' });
@@ -335,7 +335,7 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
 
             {inhSpec && (
               <div className="lc-plot-wrap">
-                <FieldControl kind="segmented" label={locale === 'zh' ? '图表视图' : 'Plot view'} value={plotView} onChange={setPlotView} options={[{ value: 'mm', label: t('kinetics.inhViewMm') }, { value: 'lb', label: t('kinetics.inhViewLb') }]} />
+                <FieldControl kind="segmented" label={t('kinetics.inhPlotSwitchLabel')} value={plotView} onChange={setPlotView} options={[{ value: 'mm', label: t('kinetics.inhPlotMm') }, { value: 'lb', label: t('kinetics.inhPlotLb') }]} />
                 <PlotToolbar spec={inhSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} onExportSvg={handleExportSvg(`kinetics-inh-${activeModelName}-${plotView}`)} locale={locale} />
                 <SciPlot {...inhSpec} height={280} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} />
               </div>

@@ -108,12 +108,13 @@ describe('illustration gradients', () => {
      * references pointing at them would disagree and every gradient would
      * silently render as none.
      */
-    const components = [...source.matchAll(/export function (Art\w+)\(\)/g)].map((m) => m[1]);
-    expect(components.length, '没有找到任何 Art 组件').toBeGreaterThan(0);
-    for (const name of components) {
-      const body = source.slice(source.indexOf(`export function ${name}()`));
-      const end = body.indexOf('\nexport function', 10);
-      const chunk = end > 0 ? body.slice(0, end) : body;
+    const matches = [...source.matchAll(/^(?:export )?function (Art\w+)\(\)/gm)];
+    expect(matches.length, '没有找到任何 Art 组件').toBeGreaterThan(0);
+    for (let i = 0; i < matches.length; i += 1) {
+      const name = matches[i][1];
+      const start = matches[i].index;
+      const end = i + 1 < matches.length ? matches[i + 1].index : source.length;
+      const chunk = source.slice(start, end);
       const calls = [...chunk.matchAll(/useGradientId\(\)/g)].length;
       expect(calls, `${name} 调用 useGradientId ${calls} 次，应为 1 次`).toBe(1);
     }

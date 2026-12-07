@@ -1618,7 +1618,7 @@ export interface FormulaSpec {
 export const FORMULAS: readonly FormulaSpec[] = [
   {
     id: 'weigh',
-    module: 'solution.mjs',
+    module: 'aqueous.ts',
     equation: 'm = c · V · M',
     source: 'Definition of molarity, c = n/V, rearranged. Molar masses are the '
       + 'IUPAC 2021 standard atomic weights, summed over the formula unit.',
@@ -1639,7 +1639,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'dilute',
-    module: 'solution.mjs',
+    module: 'aqueous.ts',
     equation: 'c₁V₁ = c₂V₂',
     source: 'Conservation of solute: the amount of solute is unchanged by adding '
       + 'solvent, so the product of concentration and volume is invariant.',
@@ -1660,7 +1660,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'series',
-    module: 'solution.mjs',
+    module: 'aqueous.ts',
     equation: 'Cₙ = C₀ / fⁿ',
     source: 'Repeated dilution: each step divides the concentration by the same '
       + 'factor, so n steps divide by f to the n.',
@@ -1678,7 +1678,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'percent',
-    module: 'titration.mjs',
+    module: 'aqueous.ts',
     equation: 'm = %w/v · V / 100',
     source: 'Definition of weight-by-volume percent: grams of solute per 100 mL of solution.',
     assumptions: [
@@ -1693,7 +1693,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'reagent',
-    module: 'reagent.mjs',
+    module: 'aqueous.ts',
     equation: 'c = 10 · ρ · w / M',
     source: 'Concentrated-reagent molarity from the bottle label: density, mass '
       + 'fraction and molar mass. The factor 10 converts %w/w and g/mL into mol/L.',
@@ -1714,7 +1714,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'ph',
-    module: 'titration.mjs',
+    module: 'aqueous.ts',
     equation: 'pH = ½(pKa − lg c)',
     source: 'Weak-acid dissociation with the autoionisation of water neglected. '
       + 'The exact form solves a quadratic in [H⁺].',
@@ -1732,7 +1732,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'buffer',
-    module: 'buffer.mjs',
+    module: 'aqueous.ts',
     equation: 'pH = pKa + lg([A⁻]/[HA])',
     source: 'Henderson–Hasselbalch, from the acid dissociation equilibrium with [H⁺] solved for.',
     assumptions: [
@@ -1752,7 +1752,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'spectro',
-    module: 'curve.mjs',
+    module: 'spectro-calib.ts',
     equation: 'A = ε · c · l',
     source: "Beer–Lambert law, with ε from the user's own calibration rather "
       + 'than a table, because ε is instrument- and wavelength-specific.',
@@ -1778,7 +1778,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'curve',
-    module: 'curve.mjs',
+    module: 'spectro-calib.ts',
     equation: 'A = k·c + b',
     source: 'Least-squares regression of the calibration standards. The '
       + 'concentration of an unknown is read back by inverting the fit.',
@@ -1797,7 +1797,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'titrationCurve',
-    module: 'titration.mjs',
+    module: 'equilibrium.ts',
     equation: 'pH = f(V) by exact charge balance',
     source: 'The full charge-balance expression, solved for [H⁺] at each added '
       + 'volume rather than using the Henderson–Hasselbalch approximation, so '
@@ -1821,7 +1821,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'lab',
-    module: 'lab.mjs',
+    module: 'molbio.ts',
     equation: 'c = n / V,  n = m / M',
     source: 'Definitional relationships between mass, amount, volume and '
       + 'concentration, solved for whichever the user leaves blank.',
@@ -1845,7 +1845,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'colligative',
-    module: 'colligative.mjs',
+    module: 'physical-electro.ts',
     equation: 'ΔTb = i·Kb·m   ΔTf = i·Kf·m   Π = i·c·R·T',
     source: 'The colligative laws. Kb and Kf are tabulated per solvent; R is '
       + '0.08205736608096 L·atm·mol⁻¹·K⁻¹ (CODATA 2018).',
@@ -1875,7 +1875,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'reaction',
-    module: 'reaction.mjs',
+    module: 'formula.ts',
     equation: 'n = m / M,  limiting reagent by smallest n/coefficient',
     source: 'Conservation of mass and the balanced equation. The balancer solves '
       + 'the null space of the element-by-species matrix.',
@@ -1898,7 +1898,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'electro',
-    module: 'electro.mjs',
+    module: 'physical-electro.ts',
     equation: 'E = E° − (RT/nF)·ln Q',
     source: 'Nernst equation. F = 96485.33212 C/mol and R = 8.314462618 '
       + 'J·mol⁻¹·K⁻¹ (CODATA 2018). At 25 °C the prefactor is 0.05916 V.',
@@ -1922,7 +1922,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'bio',
-    module: 'bio.mjs',
+    module: 'molbio.ts',
     equation: 'c = A₂₆₀·k/l   C₁V₁ = C₂V₂   c_oligo = A₂₆₀/(ε·l)'
       + '   t_d = t/log₂(N/N₀)   RCF = 1.118×10⁻⁵·r·rpm²'
       + '   v = V_max·[S]/(K_m+[S])',
@@ -1996,7 +1996,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'uncertainty',
-    module: 'uncertainty.mjs',
+    module: 'uncertainty.ts',
     equation: 'u_c(y) = √( Σ (∂f/∂xᵢ)² · u(xᵢ)² )   u(x) = a/√3',
     source: 'The GUM law of propagation of uncertainty (JCGM 100:2008). A '
       + 'tolerance stated as a bound is converted through a rectangular '
@@ -2018,7 +2018,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'stats',
-    module: 'stats.mjs',
+    module: 'stats-dist.ts',
     equation: 'x̄ = Σxᵢ/n   s = √( Σ(xᵢ−x̄)²/(n−1) )'
       + '   G = |x_out − x̄|/s   Q = gap/range'
       + '   t = |x̄₁−x̄₂| / √(s₁²/n₁ + s₂²/n₂)   F = s₁²/s₂²',
@@ -2045,7 +2045,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'analytical',
-    module: 'analytical.mjs',
+    module: 'spectro-calib.ts',
     equation: 'lg K′ = lg K − lg α_Y(H)   F = n·M_sought/M_weighed'
       + '   R = 2(t₂−t₁)/(w₁+w₂)   N = 16(t/w)²   LOD = 3.3·s_slope/slope',
     source: 'The conditional formation constant of an EDTA complex from the '
@@ -2077,7 +2077,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'physical',
-    module: 'physical.mjs',
+    module: 'physical-electro.ts',
     equation: 'r = k·[A]ⁿ   ln k = ln A − E_a/RT   Λ = κ/c   α = Λ/Λ₀'
       + '   ΔG = ΔH − TΔS   K = exp(−ΔG/RT)',
     source: 'The integrated rate laws for zero, first and second order; the '
@@ -2106,7 +2106,7 @@ export const FORMULAS: readonly FormulaSpec[] = [
   },
   {
     id: 'workflow',
-    module: 'workflow.mjs',
+    module: 'bench.ts',
     equation: 'xᵢ = fᵢ(uᵢ, {scale · yⱼ})   V_scaled = α · V_base',
     source: 'Sequential directed acyclic graph (DAG) protocol evaluator combining '
       + 'solution preparation, Henderson–Hasselbalch buffers, serial and 96-well '

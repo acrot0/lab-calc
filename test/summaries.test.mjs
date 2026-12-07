@@ -404,7 +404,19 @@ describe('recordSummary — the mode table matches the tabs', () => {
    */
   function modesOf(source) {
     const declared = source.match(/const MODES = \[([^\]]+)\]/);
-    if (declared) return declared[1].split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+    if (declared) {
+      const base = declared[1].split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+      const extra = source.match(/const ALL_MODES = \[\.\.\.MODES,\s*([^\]]+)\]/);
+      if (extra) {
+        for (const item of extra[1].split(',')) {
+          const clean = item.trim().replace(/^'|'$/g, '');
+          if (clean) base.push(clean);
+        }
+      }
+      return base;
+    }
+    const fieldOpts = source.match(/id="[a-z]+-mode"[\s\S]*?options=\{\[([\s\S]*?)\]\}/);
+    if (fieldOpts) return [...fieldOpts[1].matchAll(/value:\s*'([^']+)'/g)].map((m) => m[1]);
     const select = source.match(/<select[^>]*id="[a-z]+-mode"[^>]*>([\s\S]*?)<\/select>/);
     return select ? [...select[1].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]) : [];
   }

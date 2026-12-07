@@ -101,12 +101,12 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
     if (!mcResult?.histogram?.length) return null;
     const [lo, hi] = mcResult.shortestInterval;
     return {
-      title: locale === 'zh' ? 'JCGM 101 蒙特卡洛分布直方图 (32 bins)' : 'JCGM 101 Monte Carlo Distribution (32 bins)',
-      xLabel: out?.mode === 'weigh' ? 'C' : 'y', xUnit: out?.mode === 'weigh' ? 'mol/L' : undefined, yLabel: locale === 'zh' ? '概率密度' : 'Density',
+      title: t('uiV3.uncMcHistTitle'),
+      xLabel: out?.mode === 'weigh' ? 'C' : 'y', xUnit: out?.mode === 'weigh' ? 'mol/L' : undefined, yLabel: t('uiV3.uncMcDensity'),
       series: [{ id: 'mc-hist', label: `N = ${mcResult.trials.toLocaleString()}`, kind: 'area', data: mcResult.histogram.flatMap((b) => [{ x: b.binStart, y: b.density }, { x: b.binEnd, y: b.density }]) }],
       referenceLines: [{ axis: 'x', value: lo, label: '95% lo' }, { axis: 'x', value: mcResult.mean, label: 'μ' }, { axis: 'x', value: hi, label: '95% hi' }],
     };
-  }, [mcResult, out, locale]);
+  }, [mcResult, out, t]);
 
   const worked = useMemo(() => {
     if (f.mode === 'molarMass') {
@@ -168,8 +168,8 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
           )}
           {f.mode !== 'molarMass' && (
             <>
-              <FieldControl kind="toggle" label={locale === 'zh' ? 'JCGM 101 蒙特卡洛仿真' : 'JCGM 101 Monte Carlo'} value={f.mcEnabled} onChange={set('mcEnabled')} fullWidth={!f.mcEnabled} />
-              {f.mcEnabled && <FieldControl kind="segmented" label={locale === 'zh' ? '抽样次数' : 'Trials'} value={f.mcTrials} onChange={set('mcTrials')} options={[{ value: '5000', label: '5k' }, { value: '20000', label: '20k' }, { value: '50000', label: '50k' }]} />}
+              <FieldControl kind="toggle" label={t('uiV3.uncMcToggle')} value={f.mcEnabled} onChange={set('mcEnabled')} fullWidth={!f.mcEnabled} />
+              {f.mcEnabled && <FieldControl kind="segmented" label={t('uiV3.uncMcTrials')} value={f.mcTrials} onChange={set('mcTrials')} options={[{ value: '5000', label: '5k' }, { value: '20000', label: '20k' }, { value: '50000', label: '50k' }]} />}
             </>
           )}
         </div>
@@ -182,7 +182,7 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
           </ResultCard>
         )}
         {out?.mode === 'propagate' && (
-          <ResultCard title={t('uncertainty.mode_propagate')} value={`${fmt(out.quoted.value, 6)} ± ${fmt(out.quoted.unc, 4)}`} raw={out.combined.value} note={t('uncertainty.propagateNote', { rel: fmt(out.relative * 100, 4), rule: out.op === 'sum' ? t('uncertainty.ruleSum') : t('uncertainty.ruleProduct') })} warning={out.correlated ? t('uncertainty.correlatedNote', { groups: out.groups.join(', '), correlated: fmt(out.combined.unc, 6), independent: fmt(out.independent.unc, 6), ratio: out.independent.unc > 0 ? fmt(out.combined.unc / out.independent.unc, 3) : '—' }) : null} rows={[{ label: t('uncertainty.rawValue'), value: fmt(out.combined.value, 8), raw: out.combined.value }, { label: t('uncertainty.rawUnc'), value: fmt(out.combined.unc, 8), raw: out.combined.unc }, { label: t('uncertainty.figures'), value: String(significantFigures(out.combined) ?? '—') }]} onSave={run} locale={locale}>
+          <ResultCard title={t('uncertainty.mode_propagate')} value={`${fmt(out.quoted.value, 6)} ± ${fmt(out.quoted.unc, 4)}`} raw={out.combined.value} note={t('uncertainty.propagateNote', { rel: fmt(out.relative * 100, 4), rule: out.op === 'sum' ? t('uncertainty.ruleSum') : t('uncertainty.ruleProduct') })} warning={out.correlated ? t('uncertainty.correlatedNote', { groups: out.groups.join(', '), correlated: fmt(out.combined.unc, 8), independent: fmt(out.independent.unc, 8), ratio: out.independent.unc > 0 ? fmt(out.combined.unc / out.independent.unc, 3) : '—' }) : null} rows={[{ label: t('uncertainty.rawValue'), value: fmt(out.combined.value, 8), raw: out.combined.value }, { label: t('uncertainty.rawUnc'), value: fmt(out.combined.unc, 8), raw: out.combined.unc }, { label: t('uncertainty.figures'), value: String(significantFigures(out.combined) ?? '—') }]} onSave={run} locale={locale}>
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
             <UncertaintyBudget sources={budgetSources} combinedRelative={out.relative} monteCarlo={mcCoverage} defaultOpen locale={locale} />
           </ResultCard>

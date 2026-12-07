@@ -153,8 +153,10 @@ describe('dixonCritical', () => {
     expect(dixonCritical(6, 0.01)).toBeGreaterThan(dixonCritical(6, 0.05));
   });
 
-  it('should refuse a sample larger than the table covers', () => {
-    expect(() => dixonCritical(11)).toThrow();
+  it('should support Rorabacher n = 11..30 and refuse n > 30', () => {
+    expect(dixonCritical(11, 0.05)).toBeGreaterThan(0);
+    expect(dixonCritical(30, 0.05)).toBeCloseTo(0.374, 3);
+    expect(() => dixonCritical(31)).toThrow(/statsTooManyForDixon/);
   });
 });
 
@@ -187,9 +189,11 @@ describe('dixon', () => {
     expect(r.Q).toBeCloseTo(11 / 18, 10);
   });
 
-  it('should refuse more than ten points', () => {
-    // Beyond ten the tabulated values converge and Grubbs is the right test.
-    expect(() => dixon([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])).toThrow();
+  it('should support n = 11..30 (Rorabacher r21/r22) and refuse more than 30 points', () => {
+    const eleven = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 50];
+    expect(dixon(eleven).isOutlier).toBe(true);
+    const thirtyOne = Array.from({ length: 31 }, (_, i) => i + 1);
+    expect(() => dixon(thirtyOne)).toThrow(/statsTooManyForDixon/);
   });
 
   it('should return no outlier when the range is zero', () => {

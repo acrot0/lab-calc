@@ -33,9 +33,14 @@ describe('parseEquation', () => {
   });
 
   it('should reject a dangling plus rather than silently dropping a species', () => {
-    // "Fe2+ + e-" splits into an empty token; dropping it would balance an
-    // equation the user did not write.
-    expect(() => parseEquation('Fe2+ + e- -> Fe')).toThrow(/equationMalformed/);
+    // Double/leading separators must be rejected rather than producing empty tokens,
+    // while ionic charge signs like `Fe2+ + e- -> Fe` are parsed as valid species.
+    expect(() => parseEquation('Fe + + O2 -> Fe2O3')).toThrow(/equationMalformed/);
+    expect(() => parseEquation('+ Fe -> FeO')).toThrow(/equationMalformed/);
+    expect(parseEquation('Fe2+ + e- -> Fe')).toEqual({
+      reactants: ['Fe2+', 'e-'],
+      products: ['Fe'],
+    });
   });
 
   it('should not validate formulas — that is the balancer\'s job', () => {
@@ -269,7 +274,7 @@ describe('limitingReagent', () => {
     expect(() => limitingReagent({
       equation: EQ,
       amounts: [
-        { formula: 'H2', amount: 4, unit: 'lb' },
+        { formula: 'H2', amount: 4, unit: 'bushel' },
         { formula: 'O2', amount: 16, unit: 'g' },
       ],
     })).toThrow(/unknownUnit/);

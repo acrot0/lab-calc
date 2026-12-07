@@ -104,18 +104,19 @@ export default function PercentTab({ onRecord, onSave, restored }) {
             value={f.mode === 'prepare' ? fmtSci(shown.massG, 4) : fmt(shown.percent, 4)}
             raw={f.mode === 'prepare' ? shown.massG : shown.percent}
             unit={f.mode === 'prepare' ? t('percent.unit') : t('percent.unitPercent')}
-            uncertainty={measured?.uncText || undefined} warning={solubilityMsg}
+            uncertainty={measured?.uncText || undefined}
+            uncertaintyDetail={f.mode === 'prepare' && uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
+            warning={solubilityMsg}
             note={f.mode === 'prepare' ? t('percent.notePrepare', { volume: shown.volumeMl, molarity: fmtSci(shown.molarity, 4) }) : t('percent.notePercent', { percent: fmt(shown.percent, 4), formula: f.formula })}
             rows={f.mode === 'prepare'
               ? [{ label: t('percent.unit'), value: fmtSci(shown.massG, 4), unit: 'g', raw: shown.massG }, { label: t('percent.equivalentConc'), value: fmtSci(shown.molarity, 4), unit: 'mol/L', raw: shown.molarity }, { label: t('common.molarMass'), value: fmt(shown.molarMass, 3), unit: 'g/mol', raw: shown.molarMass }]
               : [{ label: t('percent.unitPercent'), value: fmt(shown.percent, 4), unit: '%', raw: shown.percent }, { label: t('common.concentration'), value: shown.molarity, unit: 'mol/L', raw: shown.molarity }, { label: t('common.molarMass'), value: fmt(shown.molarMass, 3), unit: 'g/mol', raw: shown.molarMass }]}
             onSave={run} locale={locale}
           >
-            {measured && <span className="sr-only"><span className="result-main">{measured.value}</span><span className="result-unc-value">{measured.uncValue}</span></span>}
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
             {f.mode === 'prepare' && uncOpen && (
               <UncertaintyBudget
-                className="unc-panel" defaultOpen locale={locale} combinedRelative={budget?.relative ?? NaN}
+                open={uncOpen} onToggle={() => setUncOpen((v) => !v)} locale={locale} combinedRelative={budget?.relative ?? NaN}
                 sources={budget ? [{ id: 'balance', label: t('unc.uncBalance'), value: budget.mass.value, standardUnc: budget.balance.unc, unit: 'g' }, { id: 'flask', label: t('unc.uncFlask'), value: budget.volume.value, standardUnc: budget.flask.unc, unit: 'mL' }] : []}
                 controls={
                   <div className="lc-form-grid">
@@ -124,7 +125,6 @@ export default function PercentTab({ onRecord, onSave, restored }) {
                     <FieldControl kind="number" label={t('unc.uncTemp')} value={f.tempC} onChange={set('tempC')} />
                     <FieldControl kind="number" label={t('unc.uncReadability')} value={f.readabilityG} onChange={set('readabilityG')} min="0" />
                     <FieldControl kind="number" label={t('unc.uncLinearity')} value={f.linearityG} onChange={set('linearityG')} min="0" fullWidth />
-                    {budget && <div className="lc-field lc-field--full unc-relative mono">{t('unc.uncRelative')} {fmtSci(budget.relative * 100, 3)}%</div>}
                   </div>
                 }
               />

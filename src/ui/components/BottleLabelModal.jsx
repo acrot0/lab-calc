@@ -55,11 +55,10 @@ function layoutGhsDiamonds(codes) {
   }));
 }
 
-function ghsSignalWord(codes, locale) {
+function ghsSignalWord(codes, t) {
   if (!codes.length) return '';
   const isDanger = codes.some((c) => DANGER_GHS_CODES.has(c));
-  if (locale === 'en') return isDanger ? 'DANGER' : 'WARNING';
-  return isDanger ? '危险' : '警告';
+  return isDanger ? t('uiV3.labelDanger') : t('uiV3.labelWarning');
 }
 
 function todayIso(now = new Date()) {
@@ -189,7 +188,7 @@ export default function BottleLabelModal({ open, onClose, initial }) {
 
   const hasGhs = selectedGhs.length > 0;
   const ghsLayout = layoutGhsDiamonds(selectedGhs);
-  const signalWord = ghsSignalWord(selectedGhs, locale);
+  const signalWord = ghsSignalWord(selectedGhs, t);
 
   const storageLabel = storage === 'RT' ? t('label.storageRt') : storage;
   const displayName = truncateText(name || t('label.namePlaceholder'), hasGhs ? 22 : 34);
@@ -501,9 +500,7 @@ export default function BottleLabelModal({ open, onClose, initial }) {
               className={`chip${monochrome ? ' is-active' : ''}`}
               onClick={() => setMonochrome((v) => !v)}
             >
-              {locale === 'en'
-                ? (monochrome ? 'Thermal Monochrome: ON' : 'Thermal Monochrome: OFF')
-                : (monochrome ? '热敏黑白模式：开' : '热敏黑白模式：关')}
+              {monochrome ? t('uiV3.labelMonoOn') : t('uiV3.labelMonoOff')}
             </button>
             {hasGhs && (
               <button
@@ -511,7 +508,7 @@ export default function BottleLabelModal({ open, onClose, initial }) {
                 className="link-btn"
                 onClick={() => setSelectedGhs([])}
               >
-                {locale === 'en' ? `Clear GHS (${selectedGhs.length})` : `清空 GHS（${selectedGhs.length}）`}
+                {t('uiV3.labelClearGhs', { n: selectedGhs.length })}
               </button>
             )}
           </div>
@@ -666,12 +663,12 @@ export default function BottleLabelModal({ open, onClose, initial }) {
 
             <div className="field">
               <span className="field-label">
-                {locale === 'en' ? 'UN GHS Hazard Pictograms (GHS01–GHS09)' : 'UN GHS 危险象形图（GHS01–GHS09）'}
+                {t('uiV3.labelGhsTitle')}
               </span>
               <div
                 className="lc-ghs-picker-grid"
                 role="group"
-                aria-label={locale === 'en' ? 'UN GHS hazard pictograms' : 'UN GHS 危险象形图'}
+                aria-label={t('uiV3.labelGhsAria')}
                 style={{ marginTop: 'var(--s2)' }}
               >
                 {GHS_CODES.map((code) => {
@@ -704,7 +701,7 @@ export default function BottleLabelModal({ open, onClose, initial }) {
         </div>
 
         <div className="modal-foot">
-          <span className="note">70 × 38 mm{monochrome ? (locale === 'en' ? ' · Monochrome' : ' · 单色热敏') : ''}</span>
+          <span className="note">70 × 38 mm{monochrome ? t('uiV3.labelMonoSuffix') : ''}</span>
           <div className="bottle-label-actions" style={{ display: 'flex', gap: 'var(--s2)' }}>
             <button type="button" className="control" onClick={handleDownloadSvg}>
               <Icons.download aria-hidden="true" />

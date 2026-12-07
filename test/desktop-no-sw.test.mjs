@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 /*
  * The desktop build must not register a service worker.
@@ -27,7 +27,6 @@ import { readFileSync } from 'node:fs';
 
 const viteConfig = readFileSync('vite.config.js', 'utf8');
 const mainJsx = readFileSync('src/ui/main.jsx', 'utf8');
-const desktopScript = readFileSync('scripts/package-desktop.mjs', 'utf8');
 const tauriConf = readFileSync('src-tauri/tauri.conf.json', 'utf8');
 
 describe('desktop build and the service worker', () => {
@@ -35,28 +34,26 @@ describe('desktop build and the service worker', () => {
     expect(viteConfig).toContain('__NO_SW__');
   });
 
-  it('should set that constant for the desktop mode only', () => {
-    // The web build keeps the worker: that is where offline has real value.
-    //
-    // The expression is evaluated rather than string-matched, because the
-    // define is written as a function of the mode — `mode === 'desktop'` — and
-    // a text assertion would either pin the spelling or pass for a value that
-    // happens to look right. Evaluating it asks the only question that matters:
-    // what does the build actually get?
+  it('should set that constant for packaged native modes (tauri & android) only', () => {
+    // The web PWA build keeps the worker: that is where offline caching has real value.
+    // Packaged native builds (Tauri & Android) serve assets from local disk and set __NO_SW__ = true.
+    expect(viteConfig).toMatch(/const isAndroid = mode === 'android'/);
+    expect(viteConfig).toMatch(/const isTauri = mode === 'tauri'/);
     const expr = /__NO_SW__:\s*([^,\n]+),/.exec(viteConfig)?.[1];
     expect(expr, '__NO_SW__ must be defined as an expression').toBeTruthy();
     // eslint-disable-next-line no-new-func
-    const resolve = new Function('mode', `return (${expr});`);
-    expect(resolve('desktop')).toBe(true);
-    expect(resolve('tauri')).toBe(true);
-    expect(resolve('web')).toBe(false);
-    expect(resolve(undefined)).toBe(false);
+    const resolve = new Function('mode', 'isAndroid', 'isTauri', `return (${expr});`);
+    expect(resolve('tauri', false, true)).toBe(true);
+    expect(resolve('android', true, false)).toBe(true);
+    expect(resolve('web', false, false)).toBe(false);
+    expect(resolve(undefined, false, false)).toBe(false);
   });
 
-  it('should not register when the constant is set', () => {
-    // The constant has to be *read* — a define nobody consumes is decoration.
-    expect(mainJsx).toMatch(/__NO_SW__/);
-    expect(mainJsx).toMatch(/!__NO_SW__|__NO_SW__\s*!==?\s*true/);
+  it('should not register when the constant is set (and actively cleans up stale SW)', () => {
+    // v3 branches with `if (__NO_SW__) { unregister + purge } else if ('serviceWorker' in navigator) { register }`.
+    expect(mainJsx).toMatch(/if\s*\(\s*__NO_SW__\s*\)/);
+    expect(mainJsx).toMatch(/unregister\(\)/);
+    expect(mainJsx).toMatch(/else\s+if\s*\([^)]*'serviceWorker' in navigator/);
   });
 
   it('should still guard on the API existing, for the web build', () => {
@@ -67,16 +64,13 @@ describe('desktop build and the service worker', () => {
 
   it('should route the Tauri build through the tauri mode (ESM split, no SW)', () => {
     // Tauri serves from `http://tauri.localhost` (native ESM support) and sets
-    // `__NO_SW__ = true` via `--mode tauri`, avoiding the 2 MB single-file IIFE
-    // needed only for Electron's `file://` origin while still disabling the SW.
+    // `__NO_SW__ = true` via `--mode tauri`, avoiding any single-file IIFE while
+    // still disabling the Service Worker.
     expect(tauriConf).toContain('--mode tauri');
   });
 
-  it('should not claim the API is unavailable under file://', () => {
-    // The comment that caused this asserted `navigator.serviceWorker` is
-    // unavailable under `file://`. True for Electron, false for Tauri — and it
-    // was the Tauri build that broke. A comment stating a fact about one
-    // packaging as though it held for both is how the bug got in.
-    expect(desktopScript).not.toMatch(/serviceWorker` is unavailable under file:\/\//);
+  it('should no longer ship the legacy Electron packaging script', () => {
+    expect(existsSync('scripts/package-desktop.mjs')).toBe(false);
+    expect(existsSync('scripts/package-tauri.mjs')).toBe(true);
   });
 });

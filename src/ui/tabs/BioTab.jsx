@@ -167,18 +167,68 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
   const worked = useMemo(() => {
     if (!shown || ['primerTm', 'protein', 'qpcr', 'gibson'].includes(shown.mode)) return [];
     const k = EXTINCTION[f.naType];
-    if (shown.mode === 'nucleic') return [{ term: 'c', value: t('common.worked_bioNucleic') }, { term: '', value: t('common.worked_bioNucleicStep', { a: fmt(n(f.a260), 4), k: fmt(k, 0), path: fmt(n(f.pathCm), 3), dil: fmtSci(n(f.dilution), 3), c: fmtSci(shown.concNgPerUl, 4) }) }];
+    if (shown.mode === 'nucleic') return [
+      { term: 'c', value: t('common.worked_bioNucleic') },
+      {
+        term: '',
+        value: t('common.worked_bioNucleicStep', {
+          a: fmt(n(f.a260), 4),
+          k: fmt(k, 0),
+          path: fmt(n(f.pathCm), 3),
+          dil: fmtSci(n(f.dilution), 3),
+          c: fmtSci(shown.concNgPerUl, 4),
+        }),
+      },
+    ];
     if (shown.mode === 'purity') return [{ term: 'A260/A280', value: t('common.worked_bioRatio280', { r: shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3) }) }, { term: 'A260/A230', value: t('common.worked_bioRatio230', { r: shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3) }) }];
-    if (shown.mode === 'dilution') return [{ term: 'V₁', value: t('common.worked_bioDilution') }, { term: '', value: t('common.worked_bioDilutionStep', { c2: fmtSci(n(f.targetConc), 4), v2: fmtSci(n(f.finalVol), 4), c1: fmtSci(n(f.stockConc), 4), v1: fmt(shown.sampleUl, 4) }) }];
+    if (shown.mode === 'dilution') return [{ term: 'V₁', value: t('common.worked_bioDilution') }, { term: '', value: t('common.worked_bioDilutionStep', { c2: fmtSci(n(f.targetConc), 4), v2: fmtSci(n(f.finalVol), 4), c1: fmtSci(n(f.stockConc), 4), v1: fmtSci(shown.sampleUl, 4) }) }];
     if (shown.mode === 'oligo') return [{ term: 'M', value: t('common.worked_bioOligoMass', { m: fmt(shown.molarMass, 2) }) }, { term: '', value: t('common.worked_bioOligoStep', { a: fmt(n(f.a260), 4), gc: fmt(shown.gc * 100, 1), c: fmt(shown.nmolPerUl, 4) }) }];
     if (shown.mode === 'seeding') return [{ term: 'V', value: t('common.worked_bioSeeding') }, { term: '', value: t('common.worked_bioSeedingStep', { c2: fmtSci(n(f.targetDensity), 3), v2: fmt(n(f.cultureVol), 3), c1: fmtSci(n(f.stockDensity), 3), v: fmt(shown.volumeUl, 3) }) }];
     if (shown.mode === 'doubling') return [{ term: 'n', value: t('common.worked_bioDoublings', { n: fmt(shown.doublings, 3) }) }, { term: '', value: t('common.worked_bioDoublingStep', { c1: fmtSci(n(f.cells0), 3), c2: fmtSci(n(f.cells1), 3), h: fmt(n(f.hours), 3), td: shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3) }) }];
     if (shown.mode === 'centrifuge') return [{ term: 'RCF', value: t('common.worked_bioRcf') }, { term: '', value: t('common.worked_bioRcfStep', { r: fmt(n(f.radius), 3), rpm: fmt(n(f.rpm), 0), rcf: fmtSci(shown.rcf, 4) }) }];
     if (shown.mode === 'ligation') {
       const refRow = shown.rows.find((row) => row.ratio === 3) ?? shown.rows[0];
-      return [{ term: 'pmol', value: t('common.worked_bioLigationVector', { ng: fmt(shown.vectorNg, 2), bp: fmt(shown.vectorBp, 0), pmol: fmtSci(shown.vectorPmol, 4) }) }, ...(refRow ? [{ term: `${refRow.ratio}:1`, value: t('common.worked_bioLigationInsert', { vectorNg: fmt(shown.vectorNg, 2), insertBp: fmt(shown.insertBp, 0), vectorBp: fmt(shown.vectorBp, 0), ratio: refRow.ratio, insertNg: fmt(refRow.insertNg, 2) }) }] : [])];
+      return [
+        {
+          term: 'pmol',
+          value: t('common.worked_bioLigationVector', {
+            ng: fmtSci(shown.vectorNg, 2),
+            bp: fmt(shown.vectorBp, 0),
+            pmol: fmtSci(shown.vectorPmol, 4),
+          }),
+        },
+        ...(refRow ? [{
+          term: `${refRow.ratio}:1`,
+          value: t('common.worked_bioLigationInsert', {
+            vectorNg: fmtSci(shown.vectorNg, 2),
+            insertBp: fmt(shown.insertBp, 0),
+            vectorBp: fmt(shown.vectorBp, 0),
+            ratio: refRow.ratio,
+            insertNg: fmtSci(refRow.insertNg, 2),
+          }),
+        }] : []),
+      ];
     }
-    if (shown.mode === 'hemo') return [{ term: 'cells/mL', value: t('common.worked_bioHemo') }, { term: 'live', value: t('common.worked_bioHemoStep', { live: fmt(n(f.liveCount), 0), squares: fmt(n(f.squares), 0), dil: fmt(n(f.dilutionFactor), 2), conc: fmtSci(shown.livePerMl, 4) }) }, { term: '%', value: t('common.worked_bioHemoViability', { live: fmt(n(f.liveCount), 0), total: fmt(shown.totalCounted, 0), pct: fmt(shown.viabilityPct, 1) }) }];
+    if (shown.mode === 'hemo') return [
+      { term: 'cells/mL', value: t('common.worked_bioHemo') },
+      {
+        term: 'live',
+        value: t('common.worked_bioHemoStep', {
+          live: fmt(n(f.liveCount), 0),
+          squares: fmt(n(f.squares), 0),
+          dil: fmt(n(f.dilutionFactor), 2),
+          conc: fmtSci(shown.livePerMl, 4),
+        }),
+      },
+      {
+        term: '%',
+        value: t('common.worked_bioHemoViability', {
+          live: fmt(n(f.liveCount), 0),
+          total: fmt(shown.totalCounted, 0),
+          pct: fmt(shown.viabilityPct, 1),
+        }),
+      },
+    ];
     return [{ term: 'Vmax', value: t('common.worked_bioVmax', { v: fmt(shown.vmax, 4) }) }, { term: 'Km', value: t('common.worked_bioKm', { k: fmt(shown.km, 4) }) }, { term: 'kcat/Km', value: t('common.worked_bioEff', { e: fmtSci(shown.efficiency, 4) }) }];
   }, [shown, f, t]);
 
@@ -260,12 +310,30 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
         {shown?.mode === 'ligation' && (() => {
           const hasV = shown.rows.some((r) => r.vectorUl != null), hasI = shown.rows.some((r) => r.insertUl != null);
           return (
-            <ResultCard title={t('bio.mode_ligation')} value={fmtSci(shown.vectorPmol, 4)} raw={shown.vectorPmol} unit="pmol" note={t('bio.ligationNote', { bp: fmt(shown.vectorBp, 0), ng: fmt(shown.vectorNg, 2) })} rows={[{ label: t('bio.ligationInsertBp'), value: `${fmt(shown.insertBp, 0)} bp`, raw: shown.insertBp }, ...(hasV ? [{ label: t('bio.ligationVectorVol'), value: fmt(shown.rows[0].vectorUl, 2), unit: 'µL', raw: shown.rows[0].vectorUl }] : [])]} onSave={run} locale={locale}>
+            <ResultCard
+              title={t('bio.mode_ligation')}
+              value={fmtSci(shown.vectorPmol, 4)}
+              raw={shown.vectorPmol}
+              unit="pmol"
+              note={t('bio.ligationNote', { bp: fmt(shown.vectorBp, 0), ng: fmtSci(shown.vectorNg, 2) })}
+              rows={[
+                { label: t('bio.ligationInsertBp'), value: `${fmt(shown.insertBp, 0)} bp`, raw: shown.insertBp },
+                ...(hasV ? [{ label: t('bio.ligationVectorVol'), value: fmtSci(shown.rows[0].vectorUl, 2), unit: 'µL', raw: shown.rows[0].vectorUl }] : []),
+              ]}
+              onSave={run}
+              locale={locale}
+            >
               <table className="series-table">
                 <thead><tr><th>{t('bio.ligationColRatio')}</th><th>{t('bio.ligationColInsertNg')}</th><th>{t('bio.ligationColInsertPmol')}</th>{hasV && <th>{t('bio.ligationColVectorUl')}</th>}{hasI && <th>{t('bio.ligationColInsertUl')}</th>}</tr></thead>
                 <tbody>
                   {shown.rows.map((r) => (
-                    <tr key={r.ratio}><th scope="row">{`${r.ratio}:1`}</th><td className="mono">{`${fmt(r.insertNg, 2)} ng`}</td><td className="mono">{`${fmtSci(r.insertPmol, 4)} pmol`}</td>{hasV && <td className="mono">{r.vectorUl != null ? `${fmt(r.vectorUl, 2)} µL` : '—'}</td>}{hasI && <td className="mono">{r.insertUl != null ? `${fmt(r.insertUl, 2)} µL` : '—'}</td>}</tr>
+                    <tr key={r.ratio}>
+                      <th scope="row">{`${r.ratio}:1`}</th>
+                      <td className="mono">{`${fmtSci(r.insertNg, 2)} ng`}</td>
+                      <td className="mono">{`${fmtSci(r.insertPmol, 4)} pmol`}</td>
+                      {hasV && <td className="mono">{r.vectorUl != null ? `${fmtSci(r.vectorUl, 2)} µL` : '—'}</td>}
+                      {hasI && <td className="mono">{r.insertUl != null ? `${fmtSci(r.insertUl, 2)} µL` : '—'}</td>}
+                    </tr>
                   ))}
                 </tbody>
               </table>

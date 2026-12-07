@@ -23,6 +23,8 @@ export interface ResultCardProps {
   digits?: number;
   /** Optional uncertainty string, e.g. "± 0.0024 g". */
   uncertainty?: string;
+  /** Optional relative uncertainty detail, e.g. "相对 0.034%". */
+  uncertaintyDetail?: string;
   rows?: readonly ResultRowItem[];
   note?: string;
   warning?: string | null;
@@ -87,6 +89,7 @@ export function ResultCard({
   unit = '',
   digits = 4,
   uncertainty,
+  uncertaintyDetail,
   rows = [],
   note,
   warning,
@@ -172,7 +175,7 @@ export function ResultCard({
 
   return (
     <section
-      className={`lc-result${className ? ` ${className}` : ''}`}
+      className={`lc-result result${className ? ` ${className}` : ''}`}
       aria-live="polite"
       aria-label={title}
     >
@@ -204,7 +207,12 @@ export function ResultCard({
         <RevealValue text={formattedPrimary} />
         {unit && <span className="lc-result-unit">{renderScientificText(unit)}</span>}
         {uncertainty && (
-          <span className="lc-result-unc">{formatTypographicMinus(uncertainty)}</span>
+          <span className="lc-result-unc result-unc">
+            <span className="result-unc-value">{formatTypographicMinus(uncertainty)}</span>
+            {uncertaintyDetail && (
+              <span className="result-unc-detail"> ({formatTypographicMinus(uncertaintyDetail)})</span>
+            )}
+          </span>
         )}
       </div>
 

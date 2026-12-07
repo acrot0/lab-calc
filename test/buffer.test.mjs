@@ -307,7 +307,8 @@ describe('plateMapToCsv', () => {
     });
 
     const csv = plateMapToCsv(plate);
-    const lines = csv.trimEnd().split('\n');
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    const lines = csv.slice(1).trimEnd().split('\n');
 
     // Header + 8 plate rows + 1 blank line + 1 table header + 8 non-empty wells = 19 lines
     expect(lines).toHaveLength(19);

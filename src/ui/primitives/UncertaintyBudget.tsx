@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { fmtMeasured, fmtSci } from '../format.mjs';
 import { formatTypographicMinus } from './WorkedSteps';
 
 export interface UncertaintySource {
@@ -35,6 +36,8 @@ export interface UncertaintyBudgetProps {
   /** Optional JCGM 101 Monte Carlo shortest coverage interval. */
   monteCarlo?: MonteCarloCoverage | null;
   locale?: 'zh' | 'en';
+  open?: boolean;
+  onToggle?: () => void;
   defaultOpen?: boolean;
   controls?: React.ReactNode;
   className?: string;
@@ -88,11 +91,18 @@ export function UncertaintyBudget({
   coverageFactor = 2,
   monteCarlo = null,
   locale = 'zh',
+  open: openProp,
+  onToggle,
   defaultOpen = false,
   controls,
   className = '',
 }: UncertaintyBudgetProps): React.ReactElement {
-  const [open, setOpen] = useState(defaultOpen);
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const open = openProp !== undefined ? openProp : internalOpen;
+  const handleToggle = (): void => {
+    if (onToggle) onToggle();
+    else setInternalOpen((v) => !v);
+  };
   const shares = useMemo(() => computeParetoShares(sources), [sources]);
 
   const expandedRelPct = Number.isFinite(combinedRelative)
@@ -118,36 +128,40 @@ export function UncertaintyBudget({
         trials: 'trials',
       };
 
+  const panelClasses = className.split(/\s+/).includes('unc-panel')
+    ? `lc-unc ${className}`
+    : `lc-unc unc-panel${className ? ` ${className}` : ''}`;
+
   return (
-    <div className={`lc-unc${className ? ` ${className}` : ''}`}>
+    <div className={panelClasses}>
       <button
         type="button"
-        className="lc-worked-toggle"
+        className="lc-worked-toggle unc-toggle"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={handleToggle}
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         <span>{t.toggle}</span>
-        {Number.isFinite(expandedRelPct) && (
-          <span className="badge-instrument">±{fmtNum(expandedRelPct, 3)}%</span>
+        {Number.isFinite(standardRelPct) && (
+          <span className="badge-instrument">{fmtSci(standardRelPct, 3)}%</span>
         )}
       </button>
 
       {open && (
-        <>
+        <div className="unc-body">
           {controls}
 
-          <div className="lc-unc-summary">
+          <div className="lc-unc-summary unc-relative">
             <span className="lc-result-row-label">{t.combined}</span>
             <strong className="mono">
-              {Number.isFinite(standardRelPct) ? `${fmtNum(standardRelPct, 3)}%` : '—'}
+              {Number.isFinite(standardRelPct) ? `${fmtSci(standardRelPct, 3)}%` : '—'}
             </strong>
           </div>
 
           <div className="lc-unc-summary">
             <span className="lc-result-row-label">{t.expanded}</span>
             <strong className="mono">
-              {Number.isFinite(expandedRelPct) ? `±${fmtNum(expandedRelPct, 3)}%` : '—'}
+              {Number.isFinite(expandedRelPct) ? `±${fmtSci(expandedRelPct, 3)}%` : '—'}
             </strong>
           </div>
 
@@ -180,20 +194,22 @@ export function UncertaintyBudget({
           )}
 
           {shares.length > 0 && (
-            <div className="lc-unc-rows">
-              {shares.map(({ source, pct }) => (
-                <div key={source.id} className="lc-unc-row">
-                  <span>{source.label}</span>
-                  <span className="mono">
-                    ± {fmtNum(source.standardUnc, 4)}
-                    {source.unit ? ` ${source.unit}` : ''}
-                  </span>
-                  <span className="mono lc-result-row-label">
-                    {pct >= 0.1 ? `${pct.toFixed(1)}%` : '<0.1%'}
-                  </span>
-                </div>
-              ))}
-            </div>
+            <dl className="lc-unc-rows unc-contrib">
+              {shares.map(({ source }) => {
+                const measuredUnc =
+                  source.value !== 0 && Number.isFinite(source.value)
+                    ? fmtMeasured(source.value, source.standardUnc, {
+                        unit: source.unit ? ` ${source.unit}` : '',
+                      }).uncText
+                    : `± ${fmtNum(source.standardUnc, 4)}${source.unit ? ` ${source.unit}` : ''}`;
+                return (
+                  <div key={source.id} className="lc-unc-row">
+                    <dt>{source.label}</dt>
+                    <dd className="mono">{formatTypographicMinus(measuredUnc)}</dd>
+                  </div>
+                );
+              })}
+            </dl>
           )}
 
           {monteCarlo && Number.isFinite(monteCarlo.low) && Number.isFinite(monteCarlo.high) && (
@@ -208,7 +224,7 @@ export function UncertaintyBudget({
               </strong>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

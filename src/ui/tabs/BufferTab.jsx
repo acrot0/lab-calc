@@ -79,16 +79,16 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
     try {
       const curve = bufferCapacityCurve({ pKa: pKaUsed, totalConc, span: 3, points: 81 });
       return {
-        title: locale === 'zh' ? '缓冲容量曲线 β(pH)' : 'Buffer Capacity Curve β(pH)',
+        title: t('uiV3.bufferCapTitle'),
         xLabel: 'pH', yLabel: 'β', yUnit: 'mol/(L·pH)',
         series: [
-          { id: 'beta-total', label: locale === 'zh' ? '总缓冲容量 β' : 'Total β', kind: 'line', color: OKABE_ITO_PALETTE[0], data: curve.points.map((pt) => ({ x: pt.ph, y: pt.total })) },
-          { id: 'beta-pair', label: locale === 'zh' ? '共轭酸碱对' : 'Buffer pair', kind: 'line', dashed: true, color: OKABE_ITO_PALETTE[2], data: curve.points.map((pt) => ({ x: pt.ph, y: pt.buffer })) },
+          { id: 'beta-total', label: t('uiV3.bufferCapTotal'), kind: 'line', color: OKABE_ITO_PALETTE[0], data: curve.points.map((pt) => ({ x: pt.ph, y: pt.total })) },
+          { id: 'beta-pair', label: t('uiV3.bufferCapPair'), kind: 'line', dashed: true, color: OKABE_ITO_PALETTE[2], data: curve.points.map((pt) => ({ x: pt.ph, y: pt.buffer })) },
         ],
         referenceLines: [{ axis: 'x', value: pKaUsed, label: `pKa = ${fmt(pKaUsed, 2)}` }, ...(Number.isFinite(workingPh) ? [{ axis: 'x', value: workingPh, label: `pH = ${fmt(workingPh, 2)}` }] : [])],
       };
     } catch { return null; }
-  }, [real, pka, total, ph, locale]);
+  }, [real, pka, total, ph, t]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -130,7 +130,7 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
   const calcLabelInitial = useMemo(() => out ? ({
     title: chosen ? t(`buffer.preset_${chosen.name}`) : t('buffer.labelCustomTitle'),
     concentration: `${fmtSci(n(total), 4)} mol/L · pH ${fmt(real?.ph ?? n(ph), 2)}`,
-    summary: [`${t('buffer.acid')} ${fmtSci(out.acidConc, 3)} M`, `${t('buffer.base')} ${fmtSci(out.baseConc, 3)} M`, ...(n(salt) > 0 ? [`${t('buffer.backgroundSalt')} ${fmt(n(salt), 3)} M`] : [])].join(' · '),
+    summary: [`${t('buffer.acid')} ${fmtSci(out.acidConc, 3)} M`, `${t('buffer.base')} ${fmtSci(out.baseConc, 3)} M`, ...(n(salt) > 0 ? [`${t('buffer.backgroundSalt')} ${fmtSci(n(salt), 3)} M`] : [])].join(' · '),
     lot: '', location: '', storage: 'RT',
   }) : null, [out, chosen, real, ph, total, salt, t]);
 

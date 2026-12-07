@@ -135,4 +135,10 @@
     border-radius: var(--r-full);
     flex-shrink: 0;
   }
+
+  /* Override SmilesDrawer hardcoded light/dark SVG atom label fills cleanly across all themes */
+  .molecule-svg text,
+  .molecule-svg .element {
+    fill: var(--text);
+  }
 }

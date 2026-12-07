@@ -59,16 +59,16 @@ function inputKeys() {
 
 /** A representative argument set per calculation, so each can actually run. */
 const CALLS = [
-  ['solution.mjs', 'massForMolarity', { formula: 'NaCl', molarity: 0.5, volumeMl: 500 }],
-  ['solution.mjs', 'stockFromSolid', { formula: 'NaOH', molarity: 1, volumeMl: 1000 }],
-  ['solution.mjs', 'dilution', { stockConc: 1, targetConc: 0.1, targetVolumeMl: 100 }],
-  ['buffer.mjs', 'bufferRecipe', { pKa: 4.76, targetPh: 5.76 }],
-  ['buffer.mjs', 'dilutionSeries', { stockConc: 1000, factor: 10, steps: 3 }],
-  ['buffer.mjs', 'hendersonHasselbalch', { pKa: 4.76, acidConc: 0.1, baseConc: 0.1 }],
-  ['titration.mjs', 'weakAcidPh', { pKa: 4.76, conc: 0.1 }],
-  ['titration.mjs', 'weakBasePh', { pKb: 4.75, conc: 0.1 }],
-  ['titration.mjs', 'equivalenceVolume', { analyteConc: 0.1, analyteVolumeMl: 25, titrantConc: 0.1 }],
-  ['titration.mjs', 'preparePercentSolution', { percent: 10, volumeMl: 250 }],
+  ['aqueous', 'massForMolarity', { formula: 'NaCl', molarity: 0.5, volumeMl: 500 }],
+  ['aqueous', 'stockFromSolid', { formula: 'NaOH', molarity: 1, volumeMl: 1000 }],
+  ['aqueous', 'dilution', { stockConc: 1, targetConc: 0.1, targetVolumeMl: 100 }],
+  ['aqueous', 'bufferRecipe', { pKa: 4.76, targetPh: 5.76 }],
+  ['aqueous', 'dilutionSeries', { stockConc: 1000, factor: 10, steps: 3 }],
+  ['aqueous', 'hendersonHasselbalch', { pKa: 4.76, acidConc: 0.1, baseConc: 0.1 }],
+  ['equilibrium', 'weakAcidPh', { pKa: 4.76, conc: 0.1 }],
+  ['equilibrium', 'weakBasePh', { pKb: 4.75, conc: 0.1 }],
+  ['equilibrium', 'equivalenceVolume', { analyteConc: 0.1, analyteVolumeMl: 25, titrantConc: 0.1 }],
+  ['aqueous', 'preparePercentSolution', { percent: 10, volumeMl: 250 }],
   /*
    * The colligative and electrochemistry paths.
    *
@@ -78,10 +78,10 @@ const CALLS = [
    * A coverage list only covers what is on it, so the modules whose tabs
    * record unusual key names belong here too.
    */
-  ['colligative.mjs', 'freezingPointDepression', { molality: 0.5, i: 1, kf: 1.86 }],
-  ['colligative.mjs', 'boilingPointElevation', { molality: 0.5, i: 1, kb: 0.512 }],
-  ['colligative.mjs', 'osmoticPressure', { molarity: 0.1, tempC: 25, i: 1 }],
-  ['electro.mjs', 'nernst', { e0: 1.1, n: 2, q: 1, tempC: 25 }],
+  ['physical-electro', 'freezingPointDepression', { molality: 0.5, i: 1, kf: 1.86 }],
+  ['physical-electro', 'boilingPointElevation', { molality: 0.5, i: 1, kb: 0.512 }],
+  ['physical-electro', 'osmoticPressure', { molarity: 0.1, tempC: 25, i: 1 }],
+  ['physical-electro', 'nernst', { e0: 1.1, n: 2, q: 1, tempC: 25 }],
 ];
 
 /** Output keys, from what the modules actually return. */
@@ -91,7 +91,7 @@ async function outputKeys() {
   for (const [mod] of CALLS) {
     if (!byModule.has(mod)) {
       // eslint-disable-next-line no-await-in-loop
-      byModule.set(mod, await import(`../src/calc/${mod}`));
+      byModule.set(mod, await import(`../src/core/${mod}.ts`));
     }
   }
   for (const [mod, fn, args] of CALLS) {

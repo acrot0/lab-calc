@@ -21,6 +21,11 @@ const ATTR_MAP: Record<string, string> = {
   'font-weight': 'fontWeight',
   'font-family': 'fontFamily',
   'text-anchor': 'textAnchor',
+  'letter-spacing': 'letterSpacing',
+  'word-spacing': 'wordSpacing',
+  'dominant-baseline': 'dominantBaseline',
+  'stop-color': 'stopColor',
+  'stop-opacity': 'stopOpacity',
   class: 'className',
 };
 

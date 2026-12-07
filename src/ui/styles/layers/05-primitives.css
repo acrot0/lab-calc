@@ -933,14 +933,27 @@
     min-width: 0;
   }
 
-  .card:has(> .card-results) {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    align-items: start;
+  .card.is-elements {
+    display: block;
   }
 
-  .card.is-elements,
   .card.is-single {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card-main > .field {
+    max-width: none;
+  }
+
+  @container card (min-width: 600px) {
+    .card:not(.is-elements) > .card-main .actions {
+      max-width: 560px;
+    }
+
+    .card:has(> .card-results):not(.is-elements) {
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      align-items: start;
+    }
   }
 
   .card-main,

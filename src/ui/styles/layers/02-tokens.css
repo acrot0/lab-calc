@@ -50,8 +50,8 @@
 
     /* Font families */
     --font: "Geist Variable", system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-    --font-display: var(--font);
-    --font-num: var(--font);
+    --font-display: "Geist Variable", system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --font-num: "Geist Variable", system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
     --font-code: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
 
     /* Motion — Operate mode: crisp 120–240ms feedback, non-overlapping move scale */
@@ -60,8 +60,9 @@
     --dur-fx-s: 120ms;
     --dur-fx-m: 180ms;
     --dur-fx-l: 240ms;
-    --dur-move-s: 280ms;
-    --dur-move-m: 360ms;
+    --dur-move-s: 300ms;
+    --dur-move-m: 380ms;
+    --dur-move-l: 480ms;
     --dur-fast: var(--dur-fx-s);
     --dur: var(--dur-fx-m);
 

@@ -186,27 +186,32 @@ describe('clear all marks rather than erases', () => {
       { id: 'a', at: '2026-09-27T10:00:00.000Z', kind: 'dilution', inputs: { c1: 1, v1: 1, c2: 1, v2: 1 } },
       { id: 'b', at: '2026-09-27T10:01:00.000Z', kind: 'dilution', inputs: { c1: 2, v1: 1, c2: 1, v2: 1 } },
     ]));
+    window.history.replaceState(null, '', '?tab=weigh');
 
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = makeRoot(container);
-    await act(async () => {
-      root.render(React.createElement(LocaleProvider, { store: null },
-        React.createElement(ThemeProvider, { store: null },
-          React.createElement(MaterialProvider, { store: null },
-            React.createElement(App)))));
-    });
+    try {
+      await act(async () => {
+        root.render(React.createElement(LocaleProvider, { store: null },
+          React.createElement(ThemeProvider, { store: null },
+            React.createElement(MaterialProvider, { store: null },
+              React.createElement(App)))));
+      });
 
-    const clearBtn = [...container.querySelectorAll('button')]
-      .find((b) => /全部清除|Clear all/.test(b.textContent));
-    expect(clearBtn, `no clear button; buttons=${[...container.querySelectorAll('button')].map((b) => b.textContent).join('|')}`).toBeTruthy();
-    // The first press arms the confirm; the second commits the clear.
-    await click(clearBtn);
-    await click(clearBtn);
+      const clearBtn = [...container.querySelectorAll('button')]
+        .find((b) => /全部清除|Clear all/.test(b.textContent));
+      expect(clearBtn, `no clear button; buttons=${[...container.querySelectorAll('button')].map((b) => b.textContent).join('|')}`).toBeTruthy();
+      // The first press arms the confirm; the second commits the clear.
+      await click(clearBtn);
+      await click(clearBtn);
 
-    const raw = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY));
-    expect(raw).toHaveLength(2);
-    expect(raw.every((e) => e.deletedAt)).toBe(true);
+      const raw = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY));
+      expect(raw).toHaveLength(2);
+      expect(raw.every((e) => e.deletedAt)).toBe(true);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   }, 30000);
 });
 
@@ -264,23 +269,28 @@ describe('history survives a page load', () => {
     globalThis.localStorage.clear();
     globalThis.localStorage.setItem('lab-calc.disclaimer-ack.v1', '1');
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+    window.history.replaceState(null, '', '?tab=weigh');
 
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
     roots.push(root);
-    await act(async () => {
-      root.render(React.createElement(LocaleProvider, { store: null },
-        React.createElement(ThemeProvider, { store: null },
-          React.createElement(MaterialProvider, { store: null },
-            React.createElement(App)))));
-    });
+    try {
+      await act(async () => {
+        root.render(React.createElement(LocaleProvider, { store: null },
+          React.createElement(ThemeProvider, { store: null },
+            React.createElement(MaterialProvider, { store: null },
+              React.createElement(App)))));
+      });
 
-    // The records are still in storage...
-    const after = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY));
-    expect(after.map((e) => e.id)).toEqual(['seed1', 'seed2']);
-    // ...and on screen.
-    expect(container.querySelectorAll('.history-list .history-item')).toHaveLength(2);
+      // The records are still in storage...
+      const after = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY));
+      expect(after.map((e) => e.id)).toEqual(['seed1', 'seed2']);
+      // ...and on screen.
+      expect(container.querySelectorAll('.history-list .history-item')).toHaveLength(2);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   }, 30000);
 
   it('should still save once the load has landed', async () => {

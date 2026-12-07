@@ -21,38 +21,24 @@ import { SCALE_FACTORS, scaleKind, preservedKeys } from '../scale-inputs.mjs';
 import { fieldLabel } from '../field-labels.mjs';
 import { ArtEmptyHistory, ArtEmptySearch } from './Illustrations.jsx';
 
-const TAMPER_REASON_TEXT = {
-  zh: {
-    hashMismatch: '数据载荷 SHA-256 摘要与封签不一致（文件内容已被修改）',
-    invalidSignature: 'ECDSA P-256 数字签名验证失败',
-    missingSignatureMaterial: 'v2 封签缺少签名或公钥材料',
-    signatureVerificationError: '签名验证过程出现异常',
-    malformedIntegrity: '完整性封签字段格式损坏',
-    invalidSha256: '封签中的 SHA-256 摘要格式无效',
-    unsupportedAlgorithm: '不支持的封签算法声明',
-    unsupportedSealVersion: '不支持的封签版本号',
-    unserializable: '备份数据无法规范化校验',
-    invalidJson: '备份文件 JSON 结构损坏',
-    notObject: '备份文件根节点不是有效对象',
-  },
-  en: {
-    hashMismatch: 'Payload SHA-256 digest does not match seal (file contents were modified)',
-    invalidSignature: 'ECDSA P-256 cryptographic signature verification failed',
-    missingSignatureMaterial: 'v2 seal is missing signature or public key material',
-    signatureVerificationError: 'Cryptographic signature verification threw an error',
-    malformedIntegrity: 'Integrity seal metadata is malformed',
-    invalidSha256: 'Integrity seal contains an invalid SHA-256 digest',
-    unsupportedAlgorithm: 'Unsupported seal algorithm identifier',
-    unsupportedSealVersion: 'Unsupported seal version',
-    unserializable: 'Backup payload could not be canonicalized for verification',
-    invalidJson: 'Backup JSON payload is corrupt',
-    notObject: 'Backup root payload is not an object',
-  },
+const TAMPER_REASON_KEY = {
+  hashMismatch: 'uiV3.tamperHashMismatch',
+  invalidSignature: 'uiV3.tamperInvalidSignature',
+  missingSignatureMaterial: 'uiV3.tamperMissingSignatureMaterial',
+  signatureVerificationError: 'uiV3.tamperSignatureVerificationError',
+  malformedIntegrity: 'uiV3.tamperMalformedIntegrity',
+  invalidSha256: 'uiV3.tamperInvalidSha256',
+  unsupportedAlgorithm: 'uiV3.tamperUnsupportedAlgorithm',
+  unsupportedSealVersion: 'uiV3.tamperUnsupportedSealVersion',
+  unserializable: 'uiV3.tamperUnserializable',
+  invalidJson: 'uiV3.tamperInvalidJson',
+  notObject: 'uiV3.tamperNotObject',
 };
 
-function describeTamperReason(reason, locale) {
-  const table = locale === 'en' ? TAMPER_REASON_TEXT.en : TAMPER_REASON_TEXT.zh;
-  return table[reason] ?? (locale === 'en' ? `Integrity failure (${reason || 'unknown'})` : `完整性校验异常（${reason || '未知原因'}）`);
+function describeTamperReason(reason, t) {
+  const key = TAMPER_REASON_KEY[reason];
+  if (key) return t(key);
+  return t('uiV3.tamperFallback', { reason: reason || t('uiV3.tamperUnknownReason') });
 }
 
 /*
@@ -499,9 +485,7 @@ export default function HistoryPanel({
         setTamperBlocked({ result, verification, acknowledged: false });
         setNotice({
           kind: 'err',
-          text: locale === 'en'
-            ? `Import blocked: backup failed integrity verification (${describeTamperReason(verification.reason, locale)}).`
-            : `已拦截导入：备份文件未通过完整性校验（${describeTamperReason(verification.reason, locale)}）。`,
+          text: t('uiV3.tamperImportBlocked', { reason: describeTamperReason(verification.reason, t) }),
         });
       } else {
         setTamperBlocked(null);
@@ -737,9 +721,9 @@ export default function HistoryPanel({
                   <span className="audit-verify-meta">
                     {[
                       verifyBanner.status === 'verified'
-                        ? (locale === 'en' ? 'v2 ECDSA P-256' : 'v2 ECDSA P-256 签名有效')
+                        ? t('uiV3.sealV2Valid')
                         : verifyBanner.status === 'legacy-verified'
-                          ? (locale === 'en' ? 'Legacy SHA-256 verified' : '旧版 SHA-256 校验通过')
+                          ? t('uiV3.sealLegacyValid')
                           : null,
                       verifyBanner.algorithm,
                       verifyBanner.sealedAt ? localStamp(verifyBanner.sealedAt, locale) : null,
@@ -756,11 +740,11 @@ export default function HistoryPanel({
                         expected: shortDigest(verifyBanner.expected) || verifyBanner.expected,
                         actual: verifyBanner.shortCode || shortDigest(verifyBanner.actual) || verifyBanner.actual || '—',
                       })
-                      : describeTamperReason(verifyBanner.reason, locale)}
+                      : describeTamperReason(verifyBanner.reason, t)}
                   </strong>
                   {verifyBanner.reason && (
                     <span className="audit-verify-meta">
-                      {describeTamperReason(verifyBanner.reason, locale)}
+                      {describeTamperReason(verifyBanner.reason, t)}
                     </span>
                   )}
                 </>
@@ -803,13 +787,11 @@ export default function HistoryPanel({
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s2)', fontWeight: 700, color: 'var(--err)' }}>
             <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />
             <span>
-              {locale === 'en'
-                ? 'Security Alert: Tampered Backup Blocked'
-                : '安全警报：已阻止导入疑似篡改的备份'}
+              {t('uiV3.tamperAlertTitle')}
             </span>
           </div>
           <p style={{ margin: 0, fontSize: 'var(--t-xs)', color: 'var(--ink-soft)' }}>
-            {describeTamperReason(tamperBlocked.verification?.reason, locale)}
+            {describeTamperReason(tamperBlocked.verification?.reason, t)}
           </p>
           <label
             style={{
@@ -830,9 +812,7 @@ export default function HistoryPanel({
               style={{ marginTop: 2, accentColor: 'var(--err)' }}
             />
             <span>
-              {locale === 'en'
-                ? 'I understand this backup failed cryptographic integrity verification and may contain altered laboratory records.'
-                : '我已知晓该备份未通过加密完整性校验，其中实验记录可能已被篡改。'}
+              {t('uiV3.tamperAckText')}
             </span>
           </label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s2)', alignItems: 'center' }}>
@@ -843,11 +823,11 @@ export default function HistoryPanel({
                 setTamperBlocked(null);
                 setNotice({
                   kind: 'ok',
-                  text: locale === 'en' ? 'Tampered backup import cancelled.' : '已取消导入未通过校验的备份。',
+                  text: t('uiV3.tamperCancelNotice'),
                 });
               }}
             >
-              {locale === 'en' ? 'Cancel import' : '取消导入'}
+              {t('uiV3.tamperCancelBtn')}
             </button>
             <button
               type="button"
@@ -863,7 +843,7 @@ export default function HistoryPanel({
                 commitImport(pending);
               }}
             >
-              {locale === 'en' ? 'Force import anyway' : '确认风险并强制导入'}
+              {t('uiV3.tamperForceBtn')}
             </button>
           </div>
         </div>

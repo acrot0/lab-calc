@@ -16,7 +16,7 @@ import { LABELLED_KEYS } from '../src/ui/field-labels.mjs';
  */
 
 const UI = path.resolve(import.meta.dirname, '../src/ui');
-const CALC = path.resolve(import.meta.dirname, '../src/calc');
+const CALC = path.resolve(import.meta.dirname, '../src/core');
 
 /** Every .jsx/.mjs file under a directory, recursively. */
 function filesUnder(dir) {

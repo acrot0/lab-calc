@@ -141,6 +141,16 @@ const spectro = byMode({
       r2: Number.isFinite(f?.r2) ? fmt(f.r2, 4) : '?',
     });
   },
+  fivepl: (i, o, t) => {
+    const f = o?.fit && typeof o.fit === 'object' ? o.fit : null;
+    const label = f?.direction === 'decreasing' ? t('spectro.fourPlIc50') : t('spectro.fourPlEc50');
+    return t('summaries.spectroFivepl', {
+      label,
+      ec50: Number.isFinite(f?.ec50) ? fmtSci(f.ec50, 3) : '?',
+      g: Number.isFinite(f?.g) ? fmt(f.g, 2) : '?',
+      r2: Number.isFinite(f?.r2) ? fmt(f.r2, 4) : '?',
+    });
+  },
   concentration: (i, o, t) => t('summaries.spectroConc', {
     absorbance: fmt(o.absorbance, 4), conc: fmt(o.conc, 8),
   }),
@@ -184,6 +194,11 @@ const lab = byMode({
       range,
     });
   },
+  equalizer: (i, o, t) => t('summaries.labEqualizer', {
+    n: Array.isArray(o?.samples) ? o.samples.length : 0,
+    conc: fmtSci(o?.targetConc ?? i?.targetConc, 3),
+    vol: fmt(o?.targetVolumeUl ?? i?.targetVolumeUl, 1),
+  }),
 }, 'moles');
 
 const colligative = byMode({
@@ -208,6 +223,11 @@ const reaction = byMode({
   }),
   balance: (i, o, t) => t('summaries.reactionBalance', { equation: o.equation ?? i.equation }),
   stoichiometry: (i, o, t) => stoichiometry(i, o, t),
+  hrms: (i, o, t) => t('summaries.reactionHrms', {
+    formula: i.hrmsFormula ?? i.formula ?? '?',
+    mono: fmt(o.monoisotopic ?? o.mono, 4),
+    avg: fmt(o.averageMass ?? o.avgMw, 4),
+  }),
 }, 'balance');
 
 /*

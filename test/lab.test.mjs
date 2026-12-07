@@ -104,15 +104,16 @@ describe('cfuPerMl', () => {
 
 describe('nucleicAcid', () => {
   it('should give pmol/µL for a dsDNA sample', () => {
-    // 100 ng/µL of 1000 bp dsDNA: 1 pmol = 0.66 µg, so 0.1 µg/µL = 0.1515 pmol/µL
+    // Unified NEB/IUPAC dsDNA residue mass = 650 Da/bp:
+    // 100 ng/µL of 1000 bp dsDNA: 100×1000 / (1000×650) = 0.153846 pmol/µL
     const r = nucleicAcid({ concNgPerUl: 100, lengthBp: 1000 });
-    expect(r.pmolPerUl).toBeCloseTo(0.1515, 4);
+    expect(r.pmolPerUl).toBeCloseTo(100 / 650, 6);
   });
 
   it('should give the copy number per µL', () => {
-    // 0.1515 pmol/µL × 6.022e23 / 1e12 = 9.12e10 copies/µL
+    // (100/650) pmol/µL × 6.02214076e23 / 1e12 = 9.2648e10 copies/µL
     const r = nucleicAcid({ concNgPerUl: 100, lengthBp: 1000 });
-    expect(r.copiesPerUl).toBeCloseTo(9.12e10, -8);
+    expect(r.copiesPerUl).toBeCloseTo(9.2648e10, -8);
   });
 
   it('should use the single-strand residue mass for ssDNA', () => {
@@ -128,16 +129,16 @@ describe('nucleicAcid', () => {
   });
 
   it('should scale the total mass by the sample volume', () => {
-    // 100 ng/µL in 50 µL = 5000 ng
+    // 100 ng/µL in 50 µL = 5000 ng; 50 × (100/650) = 7.6923 pmol
     const r = nucleicAcid({ concNgPerUl: 100, lengthBp: 1000, volumeUl: 50 });
     expect(r.totalNg).toBeCloseTo(5000, 6);
-    expect(r.totalPmol).toBeCloseTo(7.5758, 3);
+    expect(r.totalPmol).toBeCloseTo(5000 / 650, 4);
   });
 
   it('should solve for the concentration needed to hit a copy number', () => {
-    // 1e10 copies/µL of 1000 bp dsDNA → 1e10×1000×660/6.022e14 = 10.96 ng/µL
+    // 1e10 copies/µL of 1000 bp dsDNA → 1e10×1000×650/6.02214076e14 = 10.7935 ng/µL
     const r = nucleicAcid({ copiesPerUl: 1e10, lengthBp: 1000 });
-    expect(r.concNgPerUl).toBeCloseTo(10.96, 1);
+    expect(r.concNgPerUl).toBeCloseTo(10.7935, 2);
   });
 
   it('should round-trip concentration through copy number', () => {

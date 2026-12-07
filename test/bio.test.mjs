@@ -127,9 +127,11 @@ describe('dilutionToTarget', () => {
 });
 
 describe('oligoConc', () => {
-  it('should compute the molar mass of a known oligo', () => {
-    // A 20-mer of all A: 20 × 313.21 = 6264.2 g/mol.
-    expect(oligoConc(1, 'A'.repeat(20)).molarMass).toBeCloseTo(6264.2, 1);
+  it('should compute the molar mass of a known oligo (with 5\'-OH terminal correction)', () => {
+    // A 20-mer of all A (unphosphorylated 5'-OH): 20 × 313.21 − 61.96 = 6202.24 g/mol.
+    expect(oligoConc(1, 'A'.repeat(20)).molarMass).toBeCloseTo(6202.24, 1);
+    // Optional 5'-phosphorylated form restores the full residue sum: 6264.2 g/mol.
+    expect(oligoConc(1, 'A'.repeat(20), { phosphorylated5Prime: true }).molarMass).toBeCloseTo(6264.2, 1);
   });
 
   it('should compute concentration in nmol/µL', () => {
@@ -144,9 +146,12 @@ describe('oligoConc', () => {
   });
 
   it('should compute mass concentration in µg/mL', () => {
-    // c × M = 3.6075e-6 mol/L × 6264.2 g/mol = 0.022600 g/L = 22.60 µg/mL
+    // 5'-OH A20: c × M = 3.6075e-6 mol/L × 6202.24 g/mol = 22.375 µg/mL
     const r = oligoConc(1, 'A'.repeat(20));
-    expect(r.ugPerMl).toBeCloseTo(22.6, 2);
+    expect(r.ugPerMl).toBeCloseTo(22.375, 2);
+    // 5'-PO4 A20: c × M = 3.6075e-6 mol/L × 6264.2 g/mol = 22.60 µg/mL
+    const phos = oligoConc(1, 'A'.repeat(20), { phosphorylated5Prime: true });
+    expect(phos.ugPerMl).toBeCloseTo(22.6, 2);
   });
 
   it('should be consistent between the molar and mass results', () => {
@@ -268,18 +273,31 @@ describe('centrifuge', () => {
 });
 
 describe('kFactor', () => {
-  it('should compute the clearing constant from the radius', () => {
-    // k = 2.53e5 / r
-    expect(kFactor(10).k).toBeCloseTo(25300, 6);
+  it('should compute the authentic Beckman ultracentrifuge clearing factor from radii and speed', () => {
+    // k = [ln(r_max / r_min) / ω²] × (10¹³ / 3600), ω = 2π·rpm / 60
+    const rpm = 50000;
+    const omega = (2 * Math.PI * rpm) / 60;
+    const expectedK = (Math.log(10 / 5) / (omega * omega)) * (1e13 / 3600);
+    const res = kFactor({ rMaxCm: 10, rMinCm: 5, rpm });
+    expect(res.k).toBeCloseTo(expectedK, 6);
+    expect(res.omegaRadPerSec).toBeCloseTo(omega, 6);
   });
 
-  it('should compute the time to pellet at a target RCF', () => {
-    // t = k / RCF; 25300 / 10000 = 2.53 minutes.
-    expect(kFactor(10, null, null, 10000).timeMin).toBeCloseTo(2.53, 6);
+  it('should require a speed (rpm or rcf) rather than inventing a radius-only constant', () => {
+    expect(() => kFactor(10)).toThrow(/kFactorNeedsSpeed/);
   });
 
-  it('should return a null time when no target is given', () => {
-    expect(kFactor(10).timeMin).toBeNull();
+  it('should compute the time to pellet from a Svedberg coefficient', () => {
+    // t(h) = k / S; t(min) = t(h) × 60.
+    const res = kFactor({ rMaxCm: 10, rMinCm: 5, rpm: 50000, svedberg: 100 });
+    expect(res.timeHours).toBeCloseTo(res.k / 100, 9);
+    expect(res.timeMin).toBeCloseTo((res.k / 100) * 60, 9);
+  });
+
+  it('should return a null time when no Svedberg target is given', () => {
+    const res = kFactor({ rMaxCm: 10, rMinCm: 5, rpm: 50000 });
+    expect(res.timeHours).toBeNull();
+    expect(res.timeMin).toBeNull();
   });
 });
 

@@ -118,9 +118,16 @@ export default function PhysicalTab({ onRecord, onSave, restored }) {
       { term: t('physical.tempSpan'), value: t('common.worked_ArrheniusSpan', { span: fmt(out.fit.tempSpanC, 3), n: out.fit.n }) },
     ];
     if (out.mode === 'conductivity') return [
-      { term: t('common.formula'), value: t('common.worked_CondLambda', { kappa: fmt(out.mc.kappaSPerCm, 6), conc: fmtSci(n(f.condConc), 5), lambda: fmt(out.mc.lambda, 5) }) },
+      {
+        term: t('common.formula'),
+        value: t('common.worked_CondLambda', {
+          kappa: fmtSci(out.mc.kappaSPerCm, 6),
+          conc: fmtSci(n(f.condConc), 5),
+          lambda: fmtSci(out.mc.lambda, 5),
+        }),
+      },
       { term: t('physical.alpha'), value: t('common.worked_CondAlpha', { lambda: fmt(out.mc.lambda, 5), limiting: fmt(n(f.limiting), 5), percent: fmt(out.dis.percent, 4) }) },
-      ...(out.ost ? [{ term: t('physical.ka'), value: t('common.worked_CondKa', { conc: fmt(n(f.condConc), 5), alpha: fmt(out.dis.alpha, 5), ka: fmtSci(out.ost.Ka, 4) }) }] : []),
+      ...(out.ost ? [{ term: t('physical.ka'), value: t('common.worked_CondKa', { conc: fmtSci(n(f.condConc), 5), alpha: fmt(out.dis.alpha, 5), ka: fmtSci(out.ost.Ka, 4) }) }] : []),
     ];
     if (out.mode === 'thermo') return [
       { term: t('common.formula'), value: t('common.worked_ThermoGibbs', { dh: fmt(n(f.deltaH), 5), temp: fmt(out.g.tempK, 4), ds: fmt(n(f.deltaS), 5), dg: fmt(out.g.deltaG, 4) }) },

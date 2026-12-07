@@ -186,36 +186,62 @@ describe('scaleWorkflowSteps & scaled evaluation', () => {
 });
 
 describe('link warnings & error isolation', () => {
-  it('degrades gracefully on self, forward, missing step, and missing field links', () => {
-    const steps = [
+  it('throws workflowCycle on cyclic and self-referencing links (Kahn DAG)', () => {
+    const cyclicSteps = [
       {
         id: 's1',
         type: 'weigh',
         inputs: { formula: 'NaCl', molarity: 1, volumeMl: 100 },
-        links: [
-          { targetField: 'molarity', sourceStepId: 's1', sourceField: 'molarity' },
-          { targetField: 'volumeMl', sourceStepId: 's2', sourceField: 'targetVolumeMl' },
-          { targetField: 'formula', sourceStepId: 'does-not-exist', sourceField: 'formula' },
-        ],
+        links: [{ targetField: 'volumeMl', sourceStepId: 's2', sourceField: 'targetVolumeMl' }],
       },
       {
         id: 's2',
         type: 'dilute',
         inputs: { stockConc: 1, targetConc: 0.1, targetVolumeMl: 50 },
+        links: [{ targetField: 'stockConc', sourceStepId: 's1', sourceField: 'molarity' }],
+      },
+    ];
+    expect(() => evaluateWorkflow(cyclicSteps)).toThrow(/workflowCycle/);
+
+    const selfLoop = [
+      {
+        id: 's1',
+        type: 'weigh',
+        inputs: { formula: 'NaCl', molarity: 1, volumeMl: 100 },
+        links: [{ targetField: 'molarity', sourceStepId: 's1', sourceField: 'molarity' }],
+      },
+    ];
+    expect(() => evaluateWorkflow(selfLoop)).toThrow(/workflowCycle/);
+  });
+
+  it('resolves non-cyclic forward links in topological order and warns on missing step/field', () => {
+    const steps = [
+      {
+        id: 's1',
+        type: 'dilute',
+        inputs: { stockConc: 1, targetConc: 0.1, targetVolumeMl: 50 },
         links: [
-          { targetField: 'stockConc', sourceStepId: 's1', sourceField: 'noSuchField' },
+          { targetField: 'stockConc', sourceStepId: 's2', sourceField: 'molarity' },
+          { targetField: 'targetVolumeMl', sourceStepId: 'does-not-exist', sourceField: 'volumeMl' },
+          { targetField: 'targetConc', sourceStepId: 's2', sourceField: 'noSuchField' },
         ],
+      },
+      {
+        id: 's2',
+        type: 'weigh',
+        inputs: { formula: 'NaCl', molarity: 2, volumeMl: 100 },
+        links: [],
       },
     ];
 
     const res = evaluateWorkflow(steps);
     expect(res.ok).toBe(true);
+    expect(res.executionOrder).toEqual(['s2', 's1']);
+    expect(res.steps[0].effectiveInputs.stockConc).toBe(2);
     expect(res.steps[0].warnings.map((w) => w.reason)).toEqual([
-      'selfLink',
-      'forwardLink',
       'missingSourceStep',
+      'missingSourceField',
     ]);
-    expect(res.steps[1].warnings.map((w) => w.reason)).toEqual(['missingSourceField']);
   });
 
   it('records step error without crashing remaining independent steps', () => {

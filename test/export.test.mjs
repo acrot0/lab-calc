@@ -81,18 +81,18 @@ describe('escapeCsvField', () => {
     expect(escapeCsvField('=1,2')).toBe(`"'=1,2"`);
   });
 
-  it('should accept prefixing a negative number as the cost of the guard', () => {
+  it('should preserve bare finite negative numbers while neutralising negative formula payloads', () => {
     /*
-     * A deliberate tradeoff, pinned so it is a decision rather than a
-     * surprise. `-` is a real formula lead — `-2+3` evaluates to 1 — so it
-     * cannot be exempted by shape without reopening the hole for every
-     * expression. The cost is a text cell reading `-14.61` gaining a leading
-     * quote, which Excel and LibreOffice hide on display.
-     *
-     * The calculated numbers are not affected: `flatten` writes them as
-     * `质量 (g)=-14.61`, so the cell begins with the label, not the sign.
+     * Hardened v3 CSV guard: bare finite negative numeric literals (`-14.61`,
+     * `-1.5e-4`) are safe numeric cells and stay unprefixed so spreadsheets can
+     * plot/sum them, while any negative expression (`-2+3`, `-cmd|calc`,
+     * `-SUM(A1)`) is still neutralised with a leading quote.
      */
-    expect(escapeCsvField(-14.61)).toBe("'-14.61");
+    expect(escapeCsvField(-14.61)).toBe('-14.61');
+    expect(escapeCsvField('-14.61')).toBe('-14.61');
+    expect(escapeCsvField('-1.5e-4')).toBe('-1.5e-4');
+    expect(escapeCsvField('-SUM(A1)')).toBe("'-SUM(A1)");
+    expect(escapeCsvField('-cmd|calc')).toBe("'-cmd|calc");
     expect(escapeCsvField('质量 (g)=-14.61')).toBe('质量 (g)=-14.61');
   });
 });

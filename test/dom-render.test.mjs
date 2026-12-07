@@ -385,7 +385,8 @@ describe('tab mounting with effects', () => {
       expect(button, 'the curve tab should have a calculate button').toBeTruthy();
       await act(async () => { button.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 
-      expect(canvas.calls.length, 'the chart should have drawn something').toBeGreaterThan(0);
+      const svgMarks = container.querySelectorAll('svg.lc-plot-svg path, svg.lc-plot-svg circle, svg.lc-plot-svg polyline');
+      expect(canvas.calls.length + svgMarks.length, 'the chart should have drawn something').toBeGreaterThan(0);
       await unmount();
     } finally {
       canvas.restore();

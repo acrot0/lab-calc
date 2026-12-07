@@ -182,7 +182,9 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
         {out ? (
           <ResultCard
             title={t('tabs.weigh')} value={fmtSci(out.massG, 3)} raw={out.massG} unit={t('weigh.unit')}
-            uncertainty={measured?.uncText || undefined} note={t('weigh.note', { volume: out.finalVolumeMl })}
+            uncertainty={measured?.uncText || undefined}
+            uncertaintyDetail={uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
+            note={t('weigh.note', { volume: out.finalVolumeMl })}
             rows={[
               ...(actualMassG !== null ? [{ label: t('weigh.actualMass', { purity: selectedBottle.purity }), value: fmtSci(actualMassG, 4), unit: t('weigh.unit'), raw: actualMassG }] : []),
               { label: t('common.molarMass'), value: fmt(out.molarMass, 3), unit: 'g/mol', raw: out.molarMass },
@@ -191,28 +193,24 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
             ]}
             onSave={run} locale={locale}
           >
-            {measured && <span className="sr-only"><span className="result-main">{measured.value}</span><span className="result-unc-value">{measured.uncValue}</span></span>}
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
-            {uncOpen && (
-              <UncertaintyBudget
-                className="unc-panel" defaultOpen locale={locale} combinedRelative={budget?.relative ?? NaN}
-                sources={budget ? [
-                  { id: 'balance', label: t('unc.uncBalance'), value: budget.mass.value, standardUnc: budget.balance.unc, unit: t('weigh.unit') },
-                  { id: 'mm', label: t('common.molarMass'), value: budget.molarMass.molarMass, standardUnc: budget.molarMass.unc, unit: 'g/mol' },
-                  { id: 'flask', label: t('unc.uncFlask'), value: n(f.volume), standardUnc: budget.flask.unc, unit: 'mL' },
-                ] : []}
-                controls={
-                  <div className="lc-form-grid">
-                    <FieldControl kind="number" label={t('unc.uncFlaskSize')} value={f.flaskMl} onChange={set('flaskMl')} min="1" />
-                    <FieldControl kind="select" label={t('unc.uncGrade')} value={f.flaskGrade} onChange={set('flaskGrade')} options={[{ value: 'A', label: t('unc.uncGradeA') }, { value: 'B', label: t('unc.uncGradeB') }]} />
-                    <FieldControl kind="number" label={t('unc.uncTemp')} value={f.tempC} onChange={set('tempC')} />
-                    <FieldControl kind="number" label={t('unc.uncReadability')} value={f.readabilityG} onChange={set('readabilityG')} min="0" />
-                    <FieldControl kind="number" label={t('unc.uncLinearity')} value={f.linearityG} onChange={set('linearityG')} min="0" fullWidth />
-                    {budget && <div className="lc-field lc-field--full unc-relative mono">{t('unc.uncRelative')} <strong>{fmtSci(budget.relative * 100, 3)}%</strong></div>}
-                  </div>
-                }
-              />
-            )}
+            <UncertaintyBudget
+              open={uncOpen} onToggle={() => setUncOpen((v) => !v)} locale={locale} combinedRelative={budget?.relative ?? NaN}
+              sources={budget ? [
+                { id: 'balance', label: t('unc.uncBalance'), value: budget.mass.value, standardUnc: budget.balance.unc, unit: t('weigh.unit') },
+                { id: 'mm', label: t('common.molarMass'), value: budget.molarMass.molarMass, standardUnc: budget.molarMass.unc, unit: 'g/mol' },
+                { id: 'flask', label: t('unc.uncFlask'), value: n(f.volume), standardUnc: budget.flask.unc, unit: 'mL' },
+              ] : []}
+              controls={
+                <div className="lc-form-grid">
+                  <FieldControl kind="number" label={t('unc.uncFlaskSize')} value={f.flaskMl} onChange={set('flaskMl')} min="1" />
+                  <FieldControl kind="select" label={t('unc.uncGrade')} value={f.flaskGrade} onChange={set('flaskGrade')} options={[{ value: 'A', label: t('unc.uncGradeA') }, { value: 'B', label: t('unc.uncGradeB') }]} />
+                  <FieldControl kind="number" label={t('unc.uncTemp')} value={f.tempC} onChange={set('tempC')} />
+                  <FieldControl kind="number" label={t('unc.uncReadability')} value={f.readabilityG} onChange={set('readabilityG')} min="0" />
+                  <FieldControl kind="number" label={t('unc.uncLinearity')} value={f.linearityG} onChange={set('linearityG')} min="0" fullWidth />
+                </div>
+              }
+            />
           </ResultCard>
         ) : !err && !showHydrate && <div className="lc-empty"><ApparatusArt tab="weigh" size={56} /></div>}
         {showHydrate && (
@@ -235,7 +233,13 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
             {hydrateCalc.error && <div className="lc-banner lc-banner--err msg-err" role="alert">{hydrateCalc.error}</div>}
             {hydrateCalc.result && (
               <div className="lc-result-rows">
-                <div className="lc-result-row"><span className="lc-result-row-label">{t('weigh.hydrateWeighLabel')}</span><span className="lc-result-row-val">{`${fmtSci(hydrateCalc.result.hydrateMassG, 4)} ${t('weigh.unit')} ${hydrateCalc.result.hydrateFormula} (×${fmt(hydrateCalc.result.factor, 4)})`}</span></div>
+                <div className="lc-result-row">
+                  <span className="lc-result-row-label">{t('weigh.hydrateWeighLabel')}</span>
+                  <span className="lc-result-row-val">
+                    {`${fmtSci(hydrateCalc.result.hydrateMassG, 4)} ${t('weigh.unit')} ${hydrateCalc.result.hydrateFormula} `}
+                    {`(×${fmt(hydrateCalc.result.factor, 4)})`}
+                  </span>
+                </div>
                 <div className="lc-result-row"><span className="lc-result-row-label">{t('weigh.hydrateReverseLabel')}</span><span className="lc-result-row-val">{`${fmtSci(hydrateCalc.result.anhydrousMassG, 4)} ${t('weigh.unit')} ${hydrateCalc.result.anhydrousFormula}`}</span></div>
               </div>
             )}

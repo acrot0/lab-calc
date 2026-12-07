@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SOLVENTS, DILUTE_LIMIT, R_GAS, colligative, osmoticPressure, molarMassFromFreezingPoint } from '../src/core/physical-electro';
+import { SOLVENTS, DILUTE_LIMIT, R_GAS, R_GAS_ATM, colligative, osmoticPressure, molarMassFromFreezingPoint } from '../src/core/physical-electro';
 
 /**
  * Reference values are hand-computed from the constants in the tables, which
@@ -104,8 +104,10 @@ describe('osmoticPressure', () => {
   });
 
   it('should agree with the gas constant it exports', () => {
-    // π = iMRT with R = 0.082057 L·atm·mol⁻¹·K⁻¹
-    expect(osmoticPressure({ molarity: 1, tempC: 0 }).atm).toBeCloseTo(R_GAS * 273.15, 9);
+    // π = iMRT with R_GAS_ATM = 0.082057 L·atm·mol⁻¹·K⁻¹ (and R_GAS = 8.3145 J·mol⁻¹·K⁻¹ in kPa)
+    const r = osmoticPressure({ molarity: 1, tempC: 0 });
+    expect(r.atm).toBeCloseTo(R_GAS_ATM * 273.15, 9);
+    expect(r.kPa).toBeCloseTo(R_GAS * 273.15, 3);
   });
 
   it('should reject a negative concentration', () => {

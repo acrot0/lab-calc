@@ -62,7 +62,30 @@ function formatCalls(source) {
  */
 function resultBlocks(source) {
   const blocks = [];
-  for (const m of source.matchAll(/<Result\b[\s\S]*?\/>/g)) blocks.push(m[0]);
+  const re = /<(?:Result|ResultCard)\b/g;
+  let m;
+  while ((m = re.exec(source)) !== null) {
+    let i = m.index + m[0].length;
+    let depth = 0;
+    let quote = null;
+    while (i < source.length) {
+      const ch = source[i];
+      if (quote) {
+        if (ch === '\\') { i += 2; continue; }
+        if (ch === quote) quote = null;
+      } else if (ch === '\'' || ch === '"' || ch === '`') {
+        quote = ch;
+      } else if (ch === '{') {
+        depth += 1;
+      } else if (ch === '}') {
+        depth = Math.max(0, depth - 1);
+      } else if (ch === '>' && depth === 0) {
+        blocks.push(source.slice(m.index, i + 1));
+        break;
+      }
+      i += 1;
+    }
+  }
   return blocks;
 }
 

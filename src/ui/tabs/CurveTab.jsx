@@ -10,9 +10,9 @@ import { recordSummary } from '../summaries.mjs';
 
 const ACID_TYPES = ['weakAcid', 'strongAcid', 'polyprotic'];
 const ACTIVITY_MODELS = [
-  { value: 'ideal', zh: '理想溶液 (γ = 1)', en: 'Ideal (γ = 1)' },
-  { value: 'davies', zh: 'Davies 活度模型', en: 'Davies Activity' },
-  { value: 'edebye', zh: '扩展 Debye–Hückel', en: 'Extended Debye–Hückel' },
+  { value: 'ideal', labelKey: 'uiV3.curveActivityIdeal' },
+  { value: 'davies', labelKey: 'uiV3.curveActivityDavies' },
+  { value: 'edebye', labelKey: 'uiV3.curveActivityEdebye' },
 ];
 const DEFAULT_TITRATION_ROWS = '0, 2.88\n4, 3.71\n8, 4.04\n12, 4.26\n16, 4.43\n20, 4.58\n24, 4.73\n28, 4.87\n32, 5.01\n36, 5.17\n40, 5.36\n44, 5.63\n46, 5.82\n48, 6.14\n50, 9.01\n52, 11.29\n54, 11.58\n58, 11.87\n62, 12.03\n66, 12.14\n70, 12.22';
 const SWEEP_PH_GRID = Array.from({ length: 49 }, (_, i) => 1 + i * 0.25);
@@ -29,17 +29,17 @@ function parseRows(text) {
   });
 }
 
-function buildTitrationSpec(out, locale) {
+function buildTitrationSpec(out, t) {
   if (!out?.points?.length) return null;
   return {
-    title: locale === 'zh' ? '酸碱滴定曲线 (pH vs V)' : 'Acid–Base Titration Curve',
-    xLabel: locale === 'zh' ? '滴定剂体积 V' : 'Titrant Volume V', xUnit: 'mL', yLabel: 'pH', yDomain: [0, 14],
+    title: t('uiV3.curveTitrationTitle'),
+    xLabel: t('uiV3.curveTitrantVol'), xUnit: 'mL', yLabel: 'pH', yDomain: [0, 14],
     series: [{ id: 'ph', label: 'pH(V)', kind: 'line', color: OKABE_ITO_PALETTE[0], data: out.points.map((p) => ({ x: p.volumeMl, y: p.ph })) }],
     referenceLines: [...(out.eqVolumes ?? []).map((v, i) => ({ axis: 'x', value: v, label: `Veq${out.eqVolumes.length > 1 ? i + 1 : ''} = ${fmt(v, 2)} mL` })), { axis: 'y', value: 7, label: 'pH 7' }],
   };
 }
 
-function buildAcidSpeciationSpec(acidType, pka, pkaList, locale) {
+function buildAcidSpeciationSpec(acidType, pka, pkaList, t) {
   if (acidType === 'strongAcid') return null;
   try {
     const spec = acidType === 'polyprotic' ? { pKas: parsePkaList(pkaList) } : { pKa: n(pka) };
@@ -47,14 +47,14 @@ function buildAcidSpeciationSpec(acidType, pka, pkaList, locale) {
     const curve = speciationCurve(spec);
     if (!curve?.points?.length || !curve.labels?.length) return null;
     return {
-      title: locale === 'zh' ? '酸碱物种分布分数 α(pH)' : 'Acid–Base Speciation Fractions α(pH)',
-      xLabel: 'pH', yLabel: locale === 'zh' ? '分布分数 α' : 'Fraction α', xDomain: [0, 14], yDomain: [0, 1.05],
+      title: t('uiV3.curveAlphaTitle'),
+      xLabel: 'pH', yLabel: t('uiV3.curveAlphaY'), xDomain: [0, 14], yDomain: [0, 1.05],
       series: curve.labels.map((lbl, idx) => ({ id: `alpha-${idx}`, label: lbl, kind: 'line', color: OKABE_ITO_PALETTE[idx % OKABE_ITO_PALETTE.length], data: curve.points.map((pt) => ({ x: pt.ph, y: pt.fractions[idx] ?? 0 })) })),
     };
   } catch { return null; }
 }
 
-function buildMeasuredSpecs(rows, located, locale) {
+function buildMeasuredSpecs(rows, located, t) {
   if (!rows?.length || !located) return null;
   const sorted = [...rows].filter((r) => Number.isFinite(r.volumeMl) && Number.isFinite(r.ph)).sort((a, b) => a.volumeMl - b.volumeMl);
   if (sorted.length < 2) return null;
@@ -65,16 +65,16 @@ function buildMeasuredSpecs(rows, located, locale) {
   }
   return {
     curveSpec: {
-      title: locale === 'zh' ? '实测滴定曲线与化学计量点' : 'Measured Titration & Equivalence Point',
+      title: t('uiV3.curveMeasuredTitle'),
       xLabel: 'V', xUnit: 'mL', yLabel: 'pH',
       series: [
         { id: 'obs-l', label: 'pH', kind: 'line', color: OKABE_ITO_PALETTE[0], data: sorted.map((r) => ({ x: r.volumeMl, y: r.ph })) },
-        { id: 'obs-p', label: locale === 'zh' ? '测点' : 'Samples', kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: sorted.map((r) => ({ x: r.volumeMl, y: r.ph })) },
+        { id: 'obs-p', label: t('uiV3.curveSamples'), kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: sorted.map((r) => ({ x: r.volumeMl, y: r.ph })) },
       ],
       referenceLines: [{ axis: 'x', value: located.volumeMl, label: `Veq = ${fmt(located.volumeMl, 2)} mL` }],
     },
     derivSpec: deriv.length > 1 ? {
-      title: locale === 'zh' ? '一阶微商曲线 ΔpH / ΔV' : 'First Derivative ΔpH / ΔV',
+      title: t('uiV3.curveDerivTitle'),
       xLabel: 'V', xUnit: 'mL', yLabel: 'ΔpH / ΔV',
       series: [{ id: 'dpdv', label: 'ΔpH/ΔV', kind: 'line', color: OKABE_ITO_PALETTE[2], data: deriv }],
       referenceLines: [{ axis: 'x', value: located.volumeMl, label: `Veq = ${fmt(located.volumeMl, 2)} mL` }],
@@ -170,9 +170,9 @@ export default function CurveTab({ onRecord, onSave, restored }) {
     } catch (e) { setErr(errorMessage(e, t)); setLocated(null); }
   }
 
-  const titrationSpec = useMemo(() => buildTitrationSpec(out, locale), [out, locale]);
-  const acidAlphaSpec = useMemo(() => (out ? buildAcidSpeciationSpec(acidType, pka, pkaList, locale) : null), [out, acidType, pka, pkaList, locale]);
-  const measuredSpecs = useMemo(() => (located ? buildMeasuredSpecs(located.rows, located, locale) : null), [located, locale]);
+  const titrationSpec = useMemo(() => buildTitrationSpec(out, t), [out, t]);
+  const acidAlphaSpec = useMemo(() => (out ? buildAcidSpeciationSpec(acidType, pka, pkaList, t) : null), [out, acidType, pka, pkaList, t]);
+  const measuredSpecs = useMemo(() => (located ? buildMeasuredSpecs(located.rows, located, t) : null), [located, t]);
   const activeErr = mode === 'speciation' ? eqOutcome?.err : err;
   const hasOutput = Boolean((mode === 'model' && out) || (mode === 'measured' && located) || (mode === 'speciation' && eqOutcome?.point) || activeErr);
 
@@ -190,7 +190,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
           <FieldControl kind="select" id="curve-mode" label={t('curve.mode')} value={mode} onChange={(v) => { setMode(v); setErr(null); }} fullWidth options={[
             { value: 'model', label: t('curve.mode_model') },
             { value: 'measured', label: t('curve.mode_measured') },
-            { value: 'speciation', label: locale === 'zh' ? '多平衡物种分布与活度耦合 (Davies / Debye–Hückel)' : 'Multi-Equilibrium Speciation & Activity Coupling' },
+            { value: 'speciation', label: t('uiV3.curveModeSpeciation') },
           ]} />
           {mode === 'model' && (
             <>
@@ -205,10 +205,10 @@ export default function CurveTab({ onRecord, onSave, restored }) {
           {mode === 'measured' && <FieldControl kind="textarea" id="titration-rows" label={t('curve.rows')} value={rowsText} onChange={setRowsText} rows={8} hint={t('curve.rowsHint')} fullWidth />}
           {mode === 'speciation' && (
             <>
-              <FieldControl kind="select" id="eq-preset" label={locale === 'zh' ? '体系预设' : 'Equilibrium System'} value={presetId} onChange={(id) => { setPresetId(id); const found = EQUILIBRIUM_PRESETS.find((p) => p.id === id); if (found) setEqPh(String(found.spec.ph)); }} hint={locale === 'zh' ? activePreset.question.zh : activePreset.question.en} fullWidth options={EQUILIBRIUM_PRESETS.map((p) => ({ value: p.id, label: locale === 'zh' ? p.label.zh : p.label.en }))} />
-              <FieldControl kind="segmented" label={locale === 'zh' ? '离子活度耦合模型' : 'Activity Coefficient Model'} value={activityModel} onChange={setActivityModel} hint={locale === 'zh' ? '实时耦合 Davies (I ≤ 0.5 M) 或扩展 Debye–Hückel (I ≤ 0.1 M) 活度系数' : 'Couples Davies (I ≤ 0.5 M) or Extended Debye–Hückel (I ≤ 0.1 M) activity coefficients'} fullWidth options={ACTIVITY_MODELS.map((m) => ({ value: m.value, label: locale === 'zh' ? m.zh : m.en }))} />
+              <FieldControl kind="select" id="eq-preset" label={t('uiV3.curvePreset')} value={presetId} onChange={(id) => { setPresetId(id); const found = EQUILIBRIUM_PRESETS.find((p) => p.id === id); if (found) setEqPh(String(found.spec.ph)); }} hint={locale === 'zh' ? activePreset.question.zh : activePreset.question.en} fullWidth options={EQUILIBRIUM_PRESETS.map((p) => ({ value: p.id, label: locale === 'zh' ? p.label.zh : p.label.en }))} />
+              <FieldControl kind="segmented" label={t('uiV3.curveActivityModel')} value={activityModel} onChange={setActivityModel} hint={t('uiV3.curveActivityHint')} fullWidth options={ACTIVITY_MODELS.map((m) => ({ value: m.value, label: t(m.labelKey) }))} />
               <FieldControl kind="number" label="pH" value={eqPh} onChange={setEqPh} min="0" max="14" />
-              <FieldControl kind="number" label={locale === 'zh' ? '温度 (°C)' : 'Temperature (°C)'} value={eqTempC} onChange={setEqTempC} />
+              <FieldControl kind="number" label={t('uiV3.curveTempC')} value={eqTempC} onChange={setEqTempC} />
             </>
           )}
         </div>
@@ -220,7 +220,8 @@ export default function CurveTab({ onRecord, onSave, restored }) {
           <>
             <ResultCard
               title={t('curve.equivalenceVolume')} value={fmt(out.first.volumeMl, 3)} raw={out.first.volumeMl} unit={t('curve.equivalenceUnit')}
-              uncertainty={uncOpen && budget ? fmtMeasured(budget.volume.value, budget.volume.unc, { unit: ' mL' }).text : undefined}
+              uncertainty={uncOpen && budget ? fmtMeasured(budget.volume.value, budget.volume.unc, { unit: ' mL' }).uncText : undefined}
+              uncertaintyDetail={uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
               note={t('curve.equivalenceNote', { ph: fmt(out.first.ph, 3) })} warning={t('curve.warning')}
               rows={[
                 { label: t('curve.equivalenceVolume'), value: fmt(out.first.volumeMl, 3), unit: 'mL', raw: out.first.volumeMl },
@@ -274,13 +275,16 @@ export default function CurveTab({ onRecord, onSave, restored }) {
         {mode === 'speciation' && eqOutcome?.point && (
           <>
             <ResultCard
-              title={locale === 'zh' ? `${activePreset.label.zh} · 离子强度 I` : `${activePreset.label.en} · Ionic Strength I`}
+              title={t('uiV3.curveIonicTitle', { label: locale === 'zh' ? activePreset.label.zh : activePreset.label.en })}
               value={fmtSci(eqOutcome.point.ionicStrength, 4)} raw={eqOutcome.point.ionicStrength} unit="mol/L"
               note={`${activePreset.source} · ${eqOutcome.point.activityModel} @ ${fmt(eqOutcome.point.temperatureC, 1)} °C (${eqOutcome.point.iterations} iter)`}
-              warning={!eqOutcome.point.withinActivityRange ? (locale === 'zh' ? `当前离子强度 I = ${fmtSci(eqOutcome.point.ionicStrength, 3)} M 超出 ${eqOutcome.point.activityModel} 推荐适用范围` : `Ionic strength I = ${fmtSci(eqOutcome.point.ionicStrength, 3)} M exceeds ${eqOutcome.point.activityModel} validity range`) : null}
+              warning={!eqOutcome.point.withinActivityRange ? t('uiV3.curveIonicWarn', { i: fmtSci(eqOutcome.point.ionicStrength, 4), model: eqOutcome.point.activityModel }) : null}
               rows={[
-                ...eqOutcome.point.species.filter((s) => s.id !== 'H' && s.id !== 'OH').slice(0, 6).map((s) => ({ label: s.label || s.id, value: `${fmtSci(s.conc, 4)} (logC ${fmt(s.logC, 2)})`, unit: 'mol/L', raw: s.conc })),
-                ...eqOutcome.point.solids.map((sol) => ({ label: `${sol.id} (s)`, value: sol.present ? `${locale === 'zh' ? '沉淀析出' : 'Precipitated'} ${fmtSci(sol.precipitated, 4)} mol/L (SI=${fmt(sol.saturationIndex, 2)})` : `${locale === 'zh' ? '全部溶解' : 'Dissolved'} (SI=${fmt(sol.saturationIndex, 2)})` })),
+                ...eqOutcome.point.species.filter((s) => s.id !== 'H' && s.id !== 'OH').slice(0, 6).map((s) => {
+                  const logText = fmt(s.logC, 2);
+                  return { label: s.label || s.id, value: `${fmtSci(s.conc, 4)} (logC ${logText})`, unit: 'mol/L', raw: s.conc };
+                }),
+                ...eqOutcome.point.solids.map((sol) => ({ label: `${sol.id} (s)`, value: sol.present ? t('uiV3.curvePrecipitated', { amt: fmtSci(sol.precipitated, 4), si: fmt(sol.saturationIndex, 2) }) : t('uiV3.curveDissolved', { si: fmt(sol.saturationIndex, 2) }) })),
               ]}
               locale={locale}
             />

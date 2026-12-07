@@ -82,7 +82,12 @@ const setField = async (input, value) => {
 const byLabel = (c, re) => [...c.querySelectorAll('label')].find((l) => re.test(l.textContent));
 // `byLabel` returns the <label>; the input is its sibling inside `.field`,
 // which is the shape `NumField` renders.
-const fieldIn = (label) => label?.parentElement?.querySelector('input') ?? null;
+const fieldIn = (label) => (
+  label?.control
+  ?? label?.closest('.lc-field, .field')?.querySelector('input')
+  ?? label?.parentElement?.querySelector('input')
+  ?? null
+);
 
 describe('WeighTab uncertainty budget', () => {
   it('should not show an uncertainty until asked', async () => {

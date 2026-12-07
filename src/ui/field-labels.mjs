@@ -373,6 +373,13 @@ const COMMON = {
   aicc: { zh: 'AICc 准则值', en: 'AICc' },
   akaikeWeight: { zh: 'Akaike 权重', en: 'Akaike weight' },
   inhText: { zh: '抑制动力学数据表', en: 'Inhibition data table' },
+
+  /* --- v3.0 Lab Equalizer, Master Mix & Ionic Strength --- */
+  ions: { zh: '离子组成列表', en: 'Ion species' },
+  perReaction: { zh: '单反应配方', en: 'Per-reaction mix' },
+  targetVolumeUl: { zh: '目标终体积 (µL)', en: 'Target volume (µL)' },
+  minPipetteUl: { zh: '最小移液量 (µL)', en: 'Min pipette (µL)' },
+  plateFormat: { zh: '孔板规格', en: 'Plate format' },
 };
 
 

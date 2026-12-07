@@ -11,9 +11,15 @@ describe('service worker', () => {
     // only deletes caches whose name differs from CACHE. A browser holding a
     // stale shell then falls back to an index.html referencing hashed assets
     // from a previous build, and the app fails to boot offline.
-    const m = /const CACHE = `lab-calc-\$\{([A-Z_]+)\}`/.exec(src);
-    expect(m, 'CACHE must interpolate a build id').not.toBeNull();
-    expect(src).toContain('__BUILD_ID__');
+    expect(src, 'CACHE must embed __BUILD_ID__').toMatch(/const CACHE = ['`]lab-calc-.*__BUILD_ID__/);
+    expect(src).toContain('__PRECACHE_MANIFEST__');
+  });
+
+  it('should use controlled SKIP_WAITING instead of unconditional skipWaiting in install', () => {
+    const installBlock = /addEventListener\('install'[\s\S]*?\}\);/.exec(src)?.[0] ?? '';
+    expect(installBlock).toBeTruthy();
+    expect(installBlock).not.toContain('skipWaiting(');
+    expect(src).toMatch(/addEventListener\('message'[\s\S]*?SKIP_WAITING[\s\S]*?skipWaiting\(\)/);
   });
 
   it('should purge caches that are not the current build', () => {

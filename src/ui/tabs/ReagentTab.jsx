@@ -110,7 +110,14 @@ export default function ReagentTab({ onRecord, onSave, restored, resetSignal }) 
     if (f.mode === 'normality') {
       const M = (() => { try { return molarMass(f.formula); } catch { return 0; } })();
       return [
-        { term: 'N', value: t('common.worked_Normality', { conc: fmtSci(n(f.molarity), 4), n: fmt(n(f.nEq), 4), normality: fmt(shown.normality ?? 0, 4) }) },
+        {
+          term: 'N',
+          value: t('common.worked_Normality', {
+            conc: fmtSci(n(f.molarity), 4),
+            n: fmt(n(f.nEq), 4),
+            normality: fmtSci(shown.normality ?? 0, 4),
+          }),
+        },
         { term: t('reagent.equivalentWeight'), value: t('common.worked_EquivalentWeight', { molarMass: fmt(M, 4), n: fmt(n(f.nEq), 4), eq: fmt(shown.equivalentWeight ?? 0, 4) }) },
       ];
     }

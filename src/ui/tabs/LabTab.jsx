@@ -139,12 +139,30 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
       ...(shown.molarity != null ? [{ term: 'C', value: t('common.worked_LabMolarity', { moles: fmtSci(shown.moles ?? 0, 4), volume: fmt(n(f.volumeMl) / 1000, 4), conc: fmtSci(shown.molarity, 4) }) }] : []),
     ];
     if (shown.mode === 'cfu') return [{ term: t('common.worked_Cfu'), value: '' }, { term: 'CFU/mL', value: t('common.worked_CfuStep', { colonies: fmtSci(n(f.colonies), 4), plated: fmt(n(f.platedVolume), 4), dilution: fmtSci(n(f.dilutionFactor), 4), cfu: fmtSci(shown.cfuPerMl ?? 0, 4) }) }];
-    if (shown.mode === 'nucleic') return [{ term: t('common.worked_NaPmol'), value: '' }, { term: 'pmol/µL', value: t('common.worked_NaStep', { conc: fmtSci(shown.concNgPerUl ?? 0, 4), bp: fmt(n(f.lengthBp), 4), pmol: fmtSci(shown.pmolPerUl ?? 0, 4) }) }, { term: 'copies/µL', value: t('common.worked_NaCopies', { copies: fmtSci(shown.copiesPerUl ?? 0, 4) }) }];
+    if (shown.mode === 'nucleic') return [
+      { term: t('common.worked_NaPmol'), value: '' },
+      {
+        term: 'pmol/µL',
+        value: t('common.worked_NaStep', {
+          conc: fmtSci(shown.concNgPerUl ?? 0, 4),
+          bp: fmt(n(f.lengthBp), 4),
+          pmol: fmtSci(shown.pmolPerUl ?? 0, 4),
+        }),
+      },
+      { term: 'copies/µL', value: t('common.worked_NaCopies', { copies: fmtSci(shown.copiesPerUl ?? 0, 4) }) },
+    ];
     if (shown.mode === 'invivo') return [
       { term: 'C', value: t('common.worked_invivoConc', { dose: fmt(n(f.doseMgKg), 3), weight: fmt(n(f.weightG), 2), volUl: fmt(n(f.doseVolumeUl), 1), conc: fmtSci(shown.workingConcMgMl ?? 0, 4) }) },
       { term: 'V', value: t('common.worked_invivoVolume', { volUl: fmt(n(f.doseVolumeUl), 1), animals: fmt(n(f.animalCount), 0), overage: fmt(n(f.overagePct), 1), totalMl: fmt(shown.totalVolumeMl ?? 0, 3) }) },
-      { term: 'm', value: t('common.worked_invivoMass', { conc: fmtSci(shown.workingConcMgMl ?? 0, 4), totalMl: fmt(shown.totalVolumeMl ?? 0, 3), mass: fmt(shown.totalCompoundMg ?? 0, 4) }) },
-      ...(shown.dmsoStockConcMgMl != null ? [{ term: 'DMSO', value: t('common.worked_invivoDmsoStock', { mass: fmt(shown.totalCompoundMg ?? 0, 4), dmsoMl: fmt(shown.dmsoMl ?? 0, 3), stockConc: fmtSci(shown.dmsoStockConcMgMl, 4) }) }] : []),
+      { term: 'm', value: t('common.worked_invivoMass', { conc: fmtSci(shown.workingConcMgMl ?? 0, 4), totalMl: fmt(shown.totalVolumeMl ?? 0, 3), mass: fmtSci(shown.totalCompoundMg ?? 0, 4) }) },
+      ...(shown.dmsoStockConcMgMl != null ? [{
+        term: 'DMSO',
+        value: t('common.worked_invivoDmsoStock', {
+          mass: fmtSci(shown.totalCompoundMg ?? 0, 4),
+          dmsoMl: fmtSci(shown.dmsoMl ?? 0, 3),
+          stockConc: fmtSci(shown.dmsoStockConcMgMl, 4),
+        }),
+      }] : []),
     ];
     if (shown.mode === 'gel') return [
       { term: 'V', value: t('lab.gelWorkedTotal', { resVol: fmtSci(shown.resolvingVolumeMl, 3), count: shown.gelCount, resTotal: fmtSci(shown.totalResolvingMl, 3), stackVol: fmtSci(shown.stackingVolumeMl, 3), stackTotal: fmtSci(shown.totalStackingMl, 3) }) },
@@ -154,7 +172,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
     ];
     if (shown.mode === 'equalizer') return [
       { term: 'V_s', value: 'V_s = V_target × C_target / C_i', detail: `V_target = ${fmt(shown.targetVolumeUl, 2)} µL, C_target = ${fmtSci(shown.targetConc, 4)}` },
-      { term: 'V_d', value: 'V_d = V_target − V_s', detail: zh ? `总稀释液 ${fmt(shown.totalDiluentUl, 2)} µL · 最小移液 ${shown.minPipetteUl} µL` : `Total diluent ${fmt(shown.totalDiluentUl, 2)} µL · min pipette ${shown.minPipetteUl} µL` },
+      { term: 'V_d', value: 'V_d = V_target − V_s', detail: t('uiV3.labEqWorkedDetail', { diluent: fmt(shown.totalDiluentUl, 2), minPip: shown.minPipetteUl }) },
     ];
     return [{ term: 'n', value: t('common.worked_MixStep', { reactions: fmt(n(f.reactions), 4), excess: fmt(n(f.excess), 4), total: fmt(shown.totalReactions ?? 0, 2) }) }];
   }, [shown, f, t, zh]);
@@ -188,7 +206,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
       const { inputs, outputs } = computeLab(f, activePipettes);
       setSubmittedErr(null);
       const summary = f.mode === 'equalizer'
-        ? (zh ? `批量均一化：${outputs.samples.length} 个样本 → ${outputs.targetConc} (${outputs.targetVolumeUl} µL)` : `Equalizer: ${outputs.samples.length} samples → ${outputs.targetConc} (${outputs.targetVolumeUl} µL)`)
+        ? t('uiV3.labEqSummary', { n: outputs.samples.length, conc: outputs.targetConc, vol: outputs.targetVolumeUl })
         : recordSummary({ kind: 'lab', inputs, outputs }, t);
       saveRecord({ kind: 'lab', inputs, outputs, summary });
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
@@ -199,7 +217,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
     saveFile(new Blob([shown.csv], { type: 'text/csv;charset=utf-8' }), `equalizer-${shown.plateFormat}w.csv`, 'text/csv;charset=utf-8');
   }
 
-  const eqLabel = zh ? '批量浓度均一化 (Equalizer)' : 'Batch Concentration Equalizer';
+  const eqLabel = t('uiV3.labEqLabel');
 
   return (
     <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
@@ -209,7 +227,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
           <>
             <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
             {benchData && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setBenchOpen(true)}><Icons.scale size={ICON_SIZE.inline} aria-hidden="true" /> {t('bench.open')}</button>}
-            {shown?.mode === 'equalizer' && <button type="button" className="lc-btn lc-btn--ghost" onClick={exportEqCsv}>{zh ? '导出 Opentrons / Hamilton CSV' : 'Export Opentrons / Hamilton CSV'}</button>}
+            {shown?.mode === 'equalizer' && <button type="button" className="lc-btn lc-btn--ghost" onClick={exportEqCsv}>{t('uiV3.labEqExportCsv')}</button>}
           </>
         }
       >
@@ -274,11 +292,11 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
           )}
           {f.mode === 'equalizer' && (
             <>
-              <FieldControl kind="textarea" id="lab-eq-samples" label={zh ? '样本清单（每行：样本ID, 浓度 [, 可用体积µL]）' : 'Samples (per line: SampleID, Conc [, AvailVol_uL])'} value={f.eqSamplesText} onChange={set('eqSamplesText')} rows={6} hint={zh ? '支持从 Excel / Nanodrop / Qubit 直接粘贴（逗号、制表符或空格分隔）' : 'Paste directly from Excel / NanoDrop / Qubit (comma, tab, or space separated)'} fullWidth />
-              <FieldControl kind="number" id="lab-eq-target-conc" label={zh ? '目标浓度' : 'Target Conc'} value={f.eqTargetConc} onChange={set('eqTargetConc')} min="0" />
-              <FieldControl kind="number" id="lab-eq-target-vol" label={zh ? '目标终体积 (µL)' : 'Target Volume (µL)'} value={f.eqTargetVolUl} onChange={set('eqTargetVolUl')} min="0" />
-              <FieldControl kind="number" id="lab-eq-min-pip" label={zh ? '最小移液量 (µL)' : 'Min Pipette (µL)'} value={f.eqMinPipetteUl} onChange={set('eqMinPipetteUl')} min="0.1" />
-              <FieldControl kind="segmented" label={zh ? '孔板规格' : 'Plate Format'} value={f.eqPlateFormat} onChange={set('eqPlateFormat')} options={[{ value: '96', label: '96-well' }, { value: '384', label: '384-well' }]} />
+              <FieldControl kind="textarea" id="lab-eq-samples" label={t('uiV3.labEqSamples')} value={f.eqSamplesText} onChange={set('eqSamplesText')} rows={6} hint={t('uiV3.labEqSamplesHint')} fullWidth />
+              <FieldControl kind="number" id="lab-eq-target-conc" label={t('uiV3.labEqTargetConc')} value={f.eqTargetConc} onChange={set('eqTargetConc')} min="0" />
+              <FieldControl kind="number" id="lab-eq-target-vol" label={t('uiV3.labEqTargetVol')} value={f.eqTargetVolUl} onChange={set('eqTargetVolUl')} min="0" />
+              <FieldControl kind="number" id="lab-eq-min-pip" label={t('uiV3.labEqMinPip')} value={f.eqMinPipetteUl} onChange={set('eqMinPipetteUl')} min="0.1" />
+              <FieldControl kind="segmented" label={t('uiV3.labEqPlateFormat')} value={f.eqPlateFormat} onChange={set('eqPlateFormat')} options={[{ value: '96', label: '96-well' }, { value: '384', label: '384-well' }]} />
             </>
           )}
         </div>
@@ -334,30 +352,30 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
         )}
         {shown?.mode === 'equalizer' && (
           <ResultCard
-            title={eqLabel} value={`${shown.okCount}/${shown.samples.length}`} raw={shown.okCount} unit={zh ? '就绪' : 'ready'}
-            warning={shown.flaggedCount > 0 ? (zh ? `${shown.flaggedCount} 个样本存在浓度不足、体积不足或低于最小移液阈值告警` : `${shown.flaggedCount} sample(s) flagged for under-concentration, insufficient volume, or sub-threshold pipetting`) : null}
+            title={eqLabel} value={`${shown.okCount}/${shown.samples.length}`} raw={shown.okCount} unit={t('uiV3.labEqReady')}
+            warning={shown.flaggedCount > 0 ? t('uiV3.labEqFlaggedWarn', { n: shown.flaggedCount }) : null}
             rows={[
-              { label: zh ? '总稀释液体积' : 'Total Diluent', value: fmt(shown.totalDiluentUl, 2), unit: 'µL', raw: shown.totalDiluentUl },
-              { label: zh ? '总样本移液量' : 'Total Sample', value: fmt(shown.totalSampleUl, 2), unit: 'µL', raw: shown.totalSampleUl },
-              { label: zh ? '孔板数' : 'Plates', value: `${shown.plateMap.plateCount} × ${shown.plateFormat}-well`, raw: shown.plateMap.plateCount },
+              { label: t('uiV3.labEqTotalDiluent'), value: fmt(shown.totalDiluentUl, 2), unit: 'µL', raw: shown.totalDiluentUl },
+              { label: t('uiV3.labEqTotalSample'), value: fmt(shown.totalSampleUl, 2), unit: 'µL', raw: shown.totalSampleUl },
+              { label: t('uiV3.labEqPlates'), value: `${shown.plateMap.plateCount} × ${shown.plateFormat}-well`, raw: shown.plateMap.plateCount },
             ]}
             onSave={run} locale={locale}
           >
             <div style={{ overflowX: 'auto' }}>
               <table className="series-table">
-                <thead><tr><th>{zh ? '孔位' : 'Well'}</th><th>{zh ? '样本' : 'Sample'}</th><th>{zh ? '原浓度' : 'Conc'}</th><th>{zh ? '样本 µL' : 'Sample µL'}</th><th>{zh ? '稀释液 µL' : 'Diluent µL'}</th><th>{zh ? '状态 / 建议' : 'Status'}</th></tr></thead>
+                <thead><tr><th>{t('uiV3.labEqColWell')}</th><th>{t('uiV3.labEqColSample')}</th><th>{t('uiV3.labEqColConc')}</th><th>{t('uiV3.labEqColSampleUl')}</th><th>{t('uiV3.labEqColDiluentUl')}</th><th>{t('uiV3.labEqColStatus')}</th></tr></thead>
                 <tbody>
                   {shown.samples.map((p) => (
                     <tr key={`${p.destWell}-${p.index}`}>
                       <th scope="row" className="mono">{p.destWell}</th><td>{p.id}</td><td className="mono">{fmtSci(p.conc, 4)}</td>
                       <td className="mono">{fmt(p.sampleVolumeUl, 2)}</td><td className="mono">{fmt(p.diluentVolumeUl, 2)}</td>
-                      <td><span className={`inv-badge ${p.status === 'ok' ? 'is-ok' : p.status === 'sub_threshold' ? 'is-expiring' : 'is-expired'}`}>{p.status === 'ok' ? 'OK' : p.status === 'under_concentrated' ? (zh ? '浓度不足' : 'Under-conc') : p.status === 'insufficient_volume' ? (zh ? '余量不足' : 'Low vol') : (zh ? `超下限 · 建议 1:${p.recommendedIntermediateDilution} 预稀释` : `Sub-min · 1:${p.recommendedIntermediateDilution} pre-dilute`)}</span></td>
+                      <td><span className={`inv-badge ${p.status === 'ok' ? 'is-ok' : p.status === 'sub_threshold' ? 'is-expiring' : 'is-expired'}`}>{p.status === 'ok' ? 'OK' : p.status === 'under_concentrated' ? t('uiV3.labEqUnderConc') : p.status === 'insufficient_volume' ? t('uiV3.labEqLowVol') : t('uiV3.labEqSubMin', { factor: p.recommendedIntermediateDilution })}</span></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div aria-label={zh ? '孔板预览' : 'Plate preview'} style={{ display: 'grid', gridTemplateColumns: `repeat(${shown.plateMap.cols}, minmax(0, 1fr))`, gap: '2px', marginTop: 'var(--s3)' }}>
+            <div aria-label={t('uiV3.labEqPlatePreview')} style={{ display: 'grid', gridTemplateColumns: `repeat(${shown.plateMap.cols}, minmax(0, 1fr))`, gap: '2px', marginTop: 'var(--s3)' }}>
               {shown.plateMap.grid.flatMap((row, r) => row.map((cell, cIdx) => (
                 <span key={`${r}-${cIdx}`} title={cell ? `${cell.destWell} ${cell.id}: ${fmt(cell.sampleVolumeUl, 2)} + ${fmt(cell.diluentVolumeUl, 2)} µL (${cell.status})` : `${String.fromCharCode(65 + r)}${cIdx + 1}`} style={{ height: shown.plateFormat === 384 ? '8px' : '14px', borderRadius: '3px', background: !cell ? 'var(--surface-3)' : cell.status === 'ok' ? 'var(--accent)' : cell.status === 'sub_threshold' ? 'var(--warn-ink)' : 'var(--err-ink)', opacity: cell ? 0.85 : 0.35 }} />
               )))}

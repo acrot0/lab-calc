@@ -41,7 +41,7 @@ function recordedKinds() {
   for (const file of fs.readdirSync(TABS)) {
     if (!file.endsWith('.jsx')) continue;
     const src = fs.readFileSync(path.join(TABS, file), 'utf8');
-    for (const m of src.matchAll(/onRecord\(\{[\s\S]{0,120}?kind:\s*'([A-Za-z]+)'/g)) {
+    for (const m of src.matchAll(/(?:(?:onRecord|saveRecord)\(\{|const\s+entry\s*=\s*\{)[\s\S]{0,120}?kind:\s*'([A-Za-z]+)'/g)) {
       if (!out.has(m[1])) out.set(m[1], []);
       out.get(m[1]).push(file);
     }
@@ -60,7 +60,7 @@ function recordedKinds() {
 const KIND_ALIASES = {
   massForMolarity: 'weigh', stockFromSolid: 'weigh', dilution: 'dilute',
   dilutionSeries: 'series', bufferRecipe: 'buffer', phCalc: 'ph',
-  percentSolution: 'percent', titrationCurve: 'titrationCurve',
+  percentSolution: 'percent', titrationCurve: 'titrationCurve', kinetics: 'bio',
 };
 
 const RECORDED = recordedKinds();
@@ -171,7 +171,7 @@ describe('the README feature table', () => {
    * app does what they need.
    */
   const APP = fs.readFileSync(path.resolve(TABS, '../App.jsx'), 'utf8');
-  const TAB_COUNT = [...APP.matchAll(/Component:\s*\w+Tab/g)].length;
+  const TAB_COUNT = [...APP.matchAll(/Component:\s*(?:lazy\(\(\)\s*=>\s*import\(['"][^'"]+Tab\.jsx['"]\)\)|\w+Tab)/g)].length;
 
   it('should have found the tabs in App.jsx', () => {
     expect(TAB_COUNT, 'the App.jsx tab table was not matched').toBeGreaterThan(15);
