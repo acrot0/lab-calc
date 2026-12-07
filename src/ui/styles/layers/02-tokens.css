@@ -57,12 +57,18 @@
     /* Motion — Operate mode: crisp 120–240ms feedback, non-overlapping move scale */
     --ease: cubic-bezier(0.2, 0, 0, 1);
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-fx-crisp: cubic-bezier(0.2, 0, 0, 1);
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring-spatial: cubic-bezier(0.16, 1, 0.3, 1);
     --dur-fx-s: 120ms;
     --dur-fx-m: 180ms;
     --dur-fx-l: 240ms;
+    --dur-enter: 200ms;
+    --dur-exit: 150ms;
     --dur-move-s: 300ms;
     --dur-move-m: 380ms;
     --dur-move-l: 480ms;
+    --bg-grad: none;
     --dur-fast: var(--dur-fx-s);
     --dur: var(--dur-fx-m);
 

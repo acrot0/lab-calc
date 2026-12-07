@@ -136,6 +136,31 @@
     flex-shrink: 0;
   }
 
+  .lc-plot-wrap,
+  .lc-plot-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .msg-err {
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-sm);
+    border: 1px solid var(--err-line);
+    background: var(--err-soft);
+    color: var(--err);
+    font-size: var(--t-sm);
+    line-height: 1.5;
+  }
+
+  .lc-banner--info {
+    border: 1px solid var(--rule-strong);
+    background: var(--surface-2);
+    color: var(--ink-soft);
+  }
+
   /* Override SmilesDrawer hardcoded light/dark SVG atom label fills cleanly across all themes */
   .molecule-svg text,
   .molecule-svg .element {

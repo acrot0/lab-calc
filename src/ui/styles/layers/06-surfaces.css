@@ -831,9 +831,7 @@
 
   .calc-drawer {
     position: fixed;
-    right: var(--s4);
-    bottom: var(--kb-inset, 0px);
-    z-index: 55;
+    z-index: 75;
     width: min(360px, calc(100vw - var(--s6)));
     max-height: min(820px, calc(100dvh - var(--kb-inset, 0px) - var(--s6)));
     display: flex;
@@ -871,6 +869,11 @@
       display: none;
     }
     .calc-drawer {
+      left: var(--s2);
+      right: var(--s2);
+      top: auto;
+      bottom: calc(var(--kb-inset, 0px) + var(--s2));
+      width: auto;
       max-height: calc(100dvh - var(--kb-inset, 0px) - var(--s4));
     }
   }

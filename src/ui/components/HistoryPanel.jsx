@@ -987,6 +987,8 @@ export default function HistoryPanel({
                     top: 0,
                     left: 0,
                     width: '100%',
+                    paddingBottom: '8px',
+                    boxSizing: 'border-box',
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                 >
