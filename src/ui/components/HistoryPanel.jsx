@@ -453,12 +453,12 @@ export default function HistoryPanel({
 
   function commitImport(result) {
     const source = allEntries ?? entries;
-    if (result.entries.length === 0) {
+    if (result.entries.length === 0 && result.groups.length === 0) {
       setNotice({ kind: 'err', text: t('history.importErr_empty') });
       return;
     }
     const before = source.length;
-    onImport(result.entries);
+    onImport(result.entries, result.groups);
     onImportExtras?.(result);
     // The count reported is what the merge actually kept, not what the file
     // held — otherwise importing the same file twice claims new records.
@@ -506,8 +506,8 @@ export default function HistoryPanel({
           <Icons.history size={ICON_SIZE.inline} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
           {t('history.title')}
         </h2>
-        {(allEntries ?? entries).length > 0 && (
-          <div className="head-actions">
+        <div className="head-actions">
+          {(allEntries ?? entries).length > 0 && (
             <div className="export-wrap">
               <button
                 className="link-btn"
@@ -546,33 +546,35 @@ export default function HistoryPanel({
                 </div>
               )}
             </div>
-            <button className="link-btn" onClick={() => fileRef.current?.click()}>
-              <Icons.upload size={ICON_SIZE.inline} style={{ verticalAlign: '-1px', marginRight: 3 }} aria-hidden="true" />
-              {t('history.import')}
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              aria-label={t('history.import')}
-              onChange={(e) => doImport(e.target.files?.[0])}
-            />
-            <button type="button" className="link-btn" onClick={() => verifyFileRef.current?.click()}>
-              <Icons.check size={ICON_SIZE.inline} style={{ verticalAlign: '-1px', marginRight: 3 }} aria-hidden="true" />
-              {t('history.verifyBackup')}
-            </button>
-            <input
-              ref={verifyFileRef}
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              aria-label={t('history.verifyBackup')}
-              onChange={(e) => verifyBackupFile(e.target.files?.[0])}
-            />
-            {/* Disabled when there is nothing left to clear: the button marks
+          )}
+          <button className="link-btn" onClick={() => fileRef.current?.click()}>
+            <Icons.upload size={ICON_SIZE.inline} style={{ verticalAlign: '-1px', marginRight: 3 }} aria-hidden="true" />
+            {t('history.import')}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            aria-label={t('history.import')}
+            onChange={(e) => doImport(e.target.files?.[0])}
+          />
+          <button type="button" className="link-btn" onClick={() => verifyFileRef.current?.click()}>
+            <Icons.check size={ICON_SIZE.inline} style={{ verticalAlign: '-1px', marginRight: 3 }} aria-hidden="true" />
+            {t('history.verifyBackup')}
+          </button>
+          <input
+            ref={verifyFileRef}
+            type="file"
+            accept="application/json,.json"
+            className="sr-only"
+            aria-label={t('history.verifyBackup')}
+            onChange={(e) => verifyBackupFile(e.target.files?.[0])}
+          />
+          {(allEntries ?? entries).length > 0 && (
+            /* Disabled when there is nothing left to clear: the button marks
                 records rather than erasing them, so with an empty live list it
-                would silently do nothing and look broken. */}
+                would silently do nothing and look broken. */
             <button
               className="link-btn"
               onClick={() => {
@@ -610,8 +612,8 @@ export default function HistoryPanel({
             >
               {confirming === 'all' ? t('history.confirmClearAll') : t('history.clearAll')}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {colsOpen && (

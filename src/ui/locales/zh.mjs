@@ -1386,6 +1386,7 @@ export const zh = {
      * 只说「保存失败」等于让用户知道坏消息却不给出口。
      */
     saveFailedTitle: '历史已停止保存',
+    savingRecords: '正在保存实验记录…',
     saveFailedBody: '存储空间已满，或浏览器不允许写入。新算的记录在刷新后会丢失 —— 请立即导出备份。',
     saveFailedExport: '导出备份',
     untitled: '未命名计算',

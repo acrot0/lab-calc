@@ -1,13 +1,13 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Icons, ICON_SIZE } from './icons.jsx';
 import {
-  resolveStore, loadHistory, saveHistory, addEntry, removeEntry, restoreEntry, clearHistory,
-  planReplay, replayInputs, setEntryMeta, setEntryNote, visibleEntries, deletedEntries, MAX_ENTRIES,
+  resolveStore, addEntry, boundHistory, removeEntry, restoreEntry, clearHistory,
+  planReplay, replayInputs, setEntryMeta, setEntryNote, visibleEntries, deletedEntries,
 } from './history.mjs';
 import { scaleInputs, recompute } from './scale-inputs.mjs';
 import { recordSummary } from './summaries.mjs';
 import {
-  loadGroups, saveGroups, createGroup, renameGroup, removeGroup, setGroupNote, assignGroup,
+  createGroup, renameGroup, removeGroup, setGroupNote, assignGroup, migrateGroups, MAX_GROUPS,
 } from './groups.mjs';
 import { SAVE_FAILED } from './save-file.mjs';
 import { PERSIST_UNKNOWN, requestPersistence, shouldRequest } from './durability.mjs';
@@ -31,6 +31,8 @@ import {
   cycleTab, isTyping, matchShortcut, shouldIgnore, worksWhileTyping,
 } from './shortcuts.mjs';
 import { groupOf } from './nav-groups.mjs';
+import { useRecords } from './use-records.mjs';
+import { downloadBundle, mergeEntries } from './export.mjs';
 
 const NoticeModal = lazy(() => import('./components/NoticeModal.jsx'));
 const NavEditor = lazy(() => import('./components/NavEditor.jsx'));
@@ -87,17 +89,6 @@ function initialTab() {
   }
 }
 
-function useRecordState() {
-  const current = useRef([]);
-  const [value, setValue] = useState(current.current);
-  const update = useCallback((next) => {
-    // Evaluate record actions once so React cannot replay ledger writes.
-    current.current = typeof next === 'function' ? next(current.current) : next;
-    setValue(current.current);
-  }, []);
-  return [value, update];
-}
-
 export default function App({ store: storeProp, ledger = null }) {
   const { t, locale } = useI18n();
   const { resolved } = useTheme();
@@ -106,8 +97,7 @@ export default function App({ store: storeProp, ledger = null }) {
 
   const [tab, setTab] = useState(initialTab);
   const [tabDir, setTabDir] = useState(0);
-  const [entries, setEntries] = useRecordState();
-  const [groups, setGroups] = useRecordState();
+  const { entries, groups, ready, saveFailed, pending, edit } = useRecords(store, ledger);
   const [restored, setRestored] = useState(null);
   const [resetSignal, setResetSignal] = useState(0);
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -118,8 +108,6 @@ export default function App({ store: storeProp, ledger = null }) {
   const [navEditorOpen, setNavEditorOpen] = useState(false);
   const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [pulseKey, setPulseKey] = useState(0);
-  const [hydrated, setHydrated] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [persistence, setPersistence] = useState(PERSIST_UNKNOWN);
   const [swUpdateFn, setSwUpdateFn] = useState(null);
@@ -188,89 +176,63 @@ export default function App({ store: storeProp, ledger = null }) {
   }, []);
   useEffect(() => { backNavRef.current?.resync(); }, [noticeOpen, quickJumpOpen, calcOpen, ackd]);
 
-  // Single-store hydration & persistence (gated on `hydrated` to prevent mount wipe)
   useEffect(() => {
-    setEntries(loadHistory(store));
-    setGroups(loadGroups(store));
     const acked = hasAcknowledged(store);
     setAckd(acked);
     if (!acked) setNoticeOpen(true);
-    setHydrated(true);
   }, [store]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    setSaveFailed(!saveHistory(store, entries));
-  }, [store, entries, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    saveGroups(store, groups);
-  }, [store, groups, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated || saveFailed || !shouldRequest(persistence)) return undefined;
+    if (!ready || saveFailed || !shouldRequest(persistence)) return undefined;
     let cancelled = false;
     requestPersistence().then((result) => {
       if (!cancelled) setPersistence(result);
     });
     return () => { cancelled = true; };
-  }, [hydrated, saveFailed, persistence]);
+  }, [ready, saveFailed, persistence]);
 
-  const appendLedgerEvent = useCallback((type, payload, snapshots) => {
-    if (!ledger) return;
-    ledger.appendEvent({ type, payload, snapshots }).catch(() => {});
-  }, [ledger]);
+  const changeHistory = useCallback((type, payload, update) => {
+    edit(type, payload, (book) => ({ ...book, entries: update(book.entries) }));
+  }, [edit]);
 
   const fieldDefaults = useMemo(() => defaultsOf(fields), [fields]);
-  const record = useCallback((entry) => {
-    setEntries((prev) => {
-      const seeded = Object.keys(fieldDefaults).length > 0
-        ? { ...entry, meta: { ...fieldDefaults, ...(entry?.meta ?? {}) } }
-        : entry;
-      const next = addEntry(prev, seeded);
-      appendLedgerEvent('HISTORY_ADD', seeded, { history: next });
-      return next;
-    });
+  const saveRecord = useCallback((entry) => {
+    const [row] = addEntry([], entry);
+    changeHistory('HISTORY_ADD', row, (list) => boundHistory([row, ...list.filter((item) => item.id !== row.id)]));
     setPulseKey((k) => k + 1);
-  }, [fieldDefaults, appendLedgerEvent]);
+  }, [changeHistory]);
+
+  const record = useCallback((entry) => {
+    const seeded = Object.keys(fieldDefaults).length > 0
+      ? { ...entry, meta: { ...fieldDefaults, ...(entry?.meta ?? {}) } }
+      : entry;
+    saveRecord(seeded);
+  }, [fieldDefaults, saveRecord]);
 
   const scaleRecord = useCallback((entry, factor) => {
-    const scaled = scaleInputs(replayInputs(entry), factor);
-    const outputs = recompute(entry?.kind, scaled);
+    const inputs = scaleInputs(replayInputs(entry), factor);
+    const outputs = recompute(entry?.kind, inputs);
     if (!outputs) return;
-    setEntries((prev) => {
-      const item = {
-        kind: entry.kind,
-        inputs: scaled,
-        outputs,
-        summary: recordSummary({ kind: entry.kind, inputs: scaled, outputs }, t),
-        scaledFrom: { id: entry.id, factor },
-      };
-      const next = addEntry(prev, item);
-      appendLedgerEvent('HISTORY_ADD', item, { history: next });
-      return next;
+    saveRecord({
+      kind: entry.kind, inputs, outputs,
+      summary: recordSummary({ kind: entry.kind, inputs, outputs }, t),
+      scaledFrom: { id: entry.id, factor },
     });
-    setPulseKey((k) => k + 1);
-  }, [t, appendLedgerEvent]);
+  }, [t, saveRecord]);
 
-  const remove = useCallback((id) => setEntries((prev) => {
-    const next = removeEntry(prev, id);
-    appendLedgerEvent('HISTORY_REMOVE', { id }, { history: next });
-    return next;
-  }), [appendLedgerEvent]);
-
-  const restore = useCallback((id) => setEntries((prev) => {
-    const next = restoreEntry(prev, id);
-    appendLedgerEvent('HISTORY_RESTORE', { id }, { history: next });
-    return next;
-  }), [appendLedgerEvent]);
-
-  const clear = useCallback(() => setEntries((prev) => {
-    const next = clearHistory(prev);
-    appendLedgerEvent('HISTORY_CLEAR', { count: prev.length }, { history: next });
-    return next;
-  }), [appendLedgerEvent]);
+  const remove = useCallback((id) => {
+    const now = new Date();
+    changeHistory('HISTORY_REMOVE', { id }, (list) => removeEntry(list, id, now));
+  }, [changeHistory]);
+  const restore = useCallback((id) => changeHistory('HISTORY_RESTORE', { id },
+    (list) => restoreEntry(list, id)), [changeHistory]);
+  const clear = useCallback(() => {
+    const ids = [...new Set(visibleEntries(entries).map((entry) => entry.id))];
+    const selected = new Set(ids);
+    const now = new Date();
+    changeHistory('HISTORY_CLEAR', { ids }, (list) => boundHistory(list.map((entry) =>
+      selected.has(entry.id) ? clearHistory([entry], now)[0] : entry)));
+  }, [changeHistory, entries]);
 
   const visible = useMemo(() => visibleEntries(entries), [entries]);
   const deleted = useMemo(() => deletedEntries(entries), [entries]);
@@ -288,33 +250,42 @@ export default function App({ store: storeProp, ledger = null }) {
     return count;
   }, [visible]);
 
+  const changeGroups = useCallback((payload, update) => {
+    edit('GROUPS_SET', payload, (book) => ({ ...book, groups: update(book.groups) }));
+  }, [edit]);
   const makeGroup = useCallback((name) => {
-    let made = null;
-    setGroups((prev) => {
-      const r = createGroup(prev, name);
-      made = r.group;
-      appendLedgerEvent('GROUPS_SET', { action: 'create', group: made }, { groups: r.groups });
-      return r.groups;
-    });
-    return made;
-  }, [appendLedgerEvent]);
-
-  const rename = useCallback((id, name) => setGroups((prev) => renameGroup(prev, id, name)), []);
-  const noteGroup = useCallback((id, note) => setGroups((prev) => setGroupNote(prev, id, note)), []);
+    const { group } = createGroup(groups, name);
+    if (!group) return null;
+    changeGroups({ action: 'create', group }, (list) => list.length < MAX_GROUPS && !list.some((g) => g.id === group.id)
+      ? [...list, group] : list);
+    return group;
+  }, [changeGroups, groups]);
+  const rename = useCallback((id, name) => changeGroups({ action: 'rename', id, name },
+    (list) => renameGroup(list, id, name)), [changeGroups]);
+  const noteGroup = useCallback((id, note) => changeGroups({ action: 'note', id, note },
+    (list) => setGroupNote(list, id, note)), [changeGroups]);
   const dropGroup = useCallback((id) => {
-    setEntries((prev) => removeGroup([], id, prev).entries);
-    setGroups((prev) => removeGroup(prev, id, []).groups);
-  }, []);
+    edit('GROUPS_SET', { action: 'remove', id }, (book) => {
+      const { entries, groups } = removeGroup(book.groups, id, book.entries);
+      return { ...book, entries, groups };
+    });
+  }, [edit]);
   const setRecordGroup = useCallback((id, groupId) => {
-    setEntries((prev) => assignGroup(prev, id, groupId));
-  }, []);
-  const setMeta = useCallback((id, patch) => setEntries((prev) => setEntryMeta(prev, id, patch)), []);
-  const setNote = useCallback((id, note) => setEntries((prev) => setEntryNote(prev, id, note)), []);
+    edit('HISTORY_UPDATE', { id, groupId }, (book) => {
+      if (groupId && !book.groups.some((group) => group.id === groupId)) return book;
+      return { ...book, entries: assignGroup(book.entries, id, groupId) };
+    });
+  }, [edit]);
+  const setMeta = useCallback((id, patch) => changeHistory('HISTORY_UPDATE', { id, patch },
+    (list) => setEntryMeta(list, id, patch)), [changeHistory]);
+  const setNote = useCallback((id, note) => changeHistory('HISTORY_UPDATE', { id, note },
+    (list) => setEntryNote(list, id, note)), [changeHistory]);
 
   const exportExtras = useCallback(() => ({
+    groups,
     inventory: loadInventory(store),
     timers: loadTimers(store),
-  }), [store]);
+  }), [groups, store]);
 
   const importExtras = useCallback((result) => {
     if (!result?.ok) return;
@@ -322,14 +293,15 @@ export default function App({ store: storeProp, ledger = null }) {
     if (result.timers?.length) saveTimers(store, mergeById(loadTimers(store), result.timers));
   }, [store]);
 
-  const importEntries = useCallback(async (incoming) => {
-    const { mergeEntries } = await import('./export.mjs');
-    setEntries((prev) => {
-      const next = mergeEntries(prev, incoming, MAX_ENTRIES);
-      appendLedgerEvent('BUNDLE_IMPORT', { count: incoming?.length ?? 0 }, { history: next });
-      return next;
-    });
-  }, [appendLedgerEvent]);
+  const importEntries = useCallback((incoming, restoredGroups = []) => {
+    const groups = migrateGroups(restoredGroups);
+    edit('BUNDLE_IMPORT', { ids: incoming.map((entry) => entry.id), groupIds: groups.map((group) => group.id) },
+      (book) => ({
+        ...book,
+        entries: boundHistory(mergeEntries(book.entries, incoming)),
+        groups: migrateGroups([...book.groups, ...groups]),
+      }));
+  }, [edit]);
 
   const replay = useCallback((entry) => {
     const plan = planReplay(entry);
@@ -414,6 +386,7 @@ export default function App({ store: storeProp, ledger = null }) {
           </div>
         )}
 
+        {pending > 0 && !saveFailed && <span role="status">{t('history.savingRecords')}</span>}
         {saveFailed && (
           <div className="save-failed" role="alert">
             <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />
@@ -422,8 +395,7 @@ export default function App({ store: storeProp, ledger = null }) {
               <span>{t('history.saveFailedBody')}</span>
             </div>
             <button type="button" className="save-failed-export" onClick={async () => {
-              const { downloadBundle } = await import('./export.mjs');
-              setExportFailed((await downloadBundle(entries)) === SAVE_FAILED);
+              setExportFailed((await downloadBundle(entries, exportExtras())) === SAVE_FAILED);
             }}>
               {t('history.saveFailedExport')}
             </button>

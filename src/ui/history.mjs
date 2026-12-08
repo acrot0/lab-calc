@@ -76,91 +76,35 @@ export function resolveStore(candidate) {
   }
 }
 
+export function normalizeHistory(rows, template = null) {
+  if (!Array.isArray(rows)) return [];
+  return migrateHistory(rows.filter((e) => e && typeof e === 'object' && typeof e.kind === 'string'), template);
+}
+
 export function loadHistory(store, template = null) {
-  const raw = store.getItem(STORAGE_KEY);
-  if (!raw) return [];
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    // A malformed row must not take the whole list with it.
-    return migrateHistory(
-      parsed.filter((e) => e && typeof e === 'object' && typeof e.kind === 'string'),
-      template,
-    );
+    return normalizeHistory(JSON.parse(store.getItem(STORAGE_KEY) ?? '[]'), template);
   } catch {
     return [];
   }
 }
 
-/**
- * Persist the history.
- *
- * The cap counts **visible** records, not total rows. Counting tombstones
- * would mean a user who deleted a hundred records silently started losing live
- * ones — the cap exists to bound what the list shows, and a deleted record
- * shows nothing. The tombstones are bounded separately, by `MAX_TOMBSTONES`.
- *
- * Returns `false` when the write fails — a full quota, Safari private mode, a
- * browser policy. **The caller must check it.** The whole feature is "every
- * calculation is kept", and a rejected write is the one way that promise
- * breaks without anything on screen changing: React state still holds the new
- * record, so the list looks right until the next load.
- */
+export function boundHistory(entries, max = MAX_ENTRIES) {
+  const live = [];
+  const deleted = [];
+  for (const entry of entries ?? []) {
+    if (!entry) continue;
+    if (entry.deletedAt) deleted.push(entry);
+    else if (live.length < max) live.push(entry);
+  }
+  if (deleted.length <= MAX_TOMBSTONES) return [...live, ...deleted];
+  deleted.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
+  return [...live, ...deleted.slice(0, MAX_TOMBSTONES)];
+}
+
 export function saveHistory(store, entries, max = MAX_ENTRIES) {
   try {
-    const all = entries ?? [];
-    /*
-     * Counted by position, not by id.
-     *
-     * The first version collected the surviving ids into a Set and filtered on
-     * membership — which silently kept everything when a record had no id,
-     * because `undefined` is not in the set and the filter's `e.deletedAt ||`
-     * arm did not save it either. Records without ids do occur: they are what
-     * the fixtures build, and an older hand-written bundle can produce them.
-     *
-     * Walking once and counting is both correct and simpler: keep tombstones
-     * until their own cap is reached, keep live records until theirs is, drop
-     * the rest.
-     *
-     * ## Why tombstones need a cap at all
-     *
-     * They used to be kept without limit, on the argument that they are small.
-     * Measured: 381 bytes each, and one "clear all" mints one per visible
-     * record. Ten clears reached 2 MB against a ~5 MB quota — the deleted
-     * records, which the user believes are gone, were on track to become the
-     * thing that stops new ones being saved. The cap keeps the audit trail's
-     * purpose (a deletion is recoverable) without letting it evict the present.
-     *
-     * **Most recently deleted first.** The tombstone a user is about to want
-     * back is the one they deleted a moment ago, not one from months ago.
-     */
-    const live = [];
-    const dead = [];
-    for (const e of all) {
-      if (!e) continue;
-      if (e.deletedAt) dead.push(e);
-      else if (live.length < max) live.push(e);
-    }
-    const deadKept = dead.length <= MAX_TOMBSTONES
-      ? dead
-      : dead
-        .map((e, i) => ({ e, i }))
-        .sort((a, b) => {
-          const byStamp = String(b.e.deletedAt).localeCompare(String(a.e.deletedAt));
-          // Ties keep the original order, so the result is deterministic.
-          return byStamp !== 0 ? byStamp : a.i - b.i;
-        })
-        .slice(0, MAX_TOMBSTONES)
-        .map((x) => x.e);
-    /*
-     * Live records first, then tombstones.
-     *
-     * Order inside the file is not what any reader uses — the list sorts by
-     * `at` and the trash sorts by `deletedAt` — but keeping the two groups
-     * contiguous makes the stored file readable when someone opens it, which
-     * is the file the user is told to keep as a backup.
-     */
-    store.setItem(STORAGE_KEY, JSON.stringify([...live, ...deadKept]));
+    store.setItem(STORAGE_KEY, JSON.stringify(boundHistory(entries, max)));
     return true;
   } catch {
     return false;

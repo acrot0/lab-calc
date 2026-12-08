@@ -1394,6 +1394,7 @@ export const en = {
      * nothing else.
      */
     saveFailedTitle: 'History has stopped saving',
+    savingRecords: 'Saving experiment records…',
     saveFailedBody: 'Storage is full, or the browser is blocking writes. Calculations made now will be gone after a reload — export a backup immediately.',
     saveFailedExport: 'Export backup',
     untitled: 'Untitled calculation',

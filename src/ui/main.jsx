@@ -8,9 +8,6 @@ import { createAuditLedger } from '../runtime/ledger';
 // Single shared store initialization across all providers, ledger, and App.
 const store = resolveStore();
 const ledger = createAuditLedger({ legacyStorage: store });
-ledger.init().catch(() => {
-  // Ledger automatically activates legacy_fallback if IndexedDB is unavailable.
-});
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -9,15 +9,14 @@
  *   transaction (prevents `TransactionInactiveError`).
  * - Writes are serialized across tabs via `navigator.locks.request('lab-calc-ledger-write')`
  *   with an in-memory promise mutex fallback when Web Locks is unavailable.
- * - 4-stage lossless migration from legacy `localStorage` keys NEVER deletes the
- *   original keys (frozen rollback safety net) and honours `?storage=legacy`.
+ * - Migration commits the initial records and audit event together while retaining the legacy keys.
  * - Honest cryptographic downgrade: when `crypto.subtle` is absent (e.g. plaintext
  *   LAN `http://`), events record `scheme: 'sha256-chain-insecure-context'` with
  *   pure-JS SHA-256 hash chaining rather than faking signatures.
  */
 
 export const LEDGER_DB_NAME = 'lab-calc-ledger';
-export const LEDGER_DB_VERSION = 1;
+export const LEDGER_DB_VERSION = 2;
 export const LEDGER_WRITE_LOCK = 'lab-calc-ledger-write';
 export const GENESIS_HASH = '0'.repeat(64);
 
@@ -91,7 +90,14 @@ export interface MigrationMetaRecord {
   v1Count: number;
   chainHead: string;
   lastSeq: number;
+  recordsPrimary?: true;
   reason?: string;
+}
+
+export interface RecordBook {
+  entries: unknown[];
+  groups: unknown[];
+  revision: number;
 }
 
 export interface LegacySnapshotBundle {
@@ -511,11 +517,75 @@ function openLedgerDb(dbName = LEDGER_DB_NAME): Promise<IDBDatabase> {
         db.createObjectStore('migration_meta', { keyPath: 'key' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    let blocked = false;
+    req.onsuccess = () => {
+      const db = req.result;
+      if (blocked) {
+        db.close();
+        return;
+      }
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
-    req.onblocked = () => reject(new Error('IndexedDB open blocked by another tab'));
+    req.onblocked = () => {
+      blocked = true;
+      reject(new Error('IndexedDB open blocked by another tab'));
+    };
   });
 }
+
+function readTail(store: IDBObjectStore): Promise<{ seq: number; hash: string }> {
+  return reqToPromise(store.openCursor(null, 'prev')).then((cursor) => {
+    const event = cursor?.value as LedgerEvent | undefined;
+    return event ? { seq: event.seq, hash: event.hash } : { seq: 0, hash: GENESIS_HASH };
+  });
+}
+
+async function readBook(db: IDBDatabase) {
+  const tx = db.transaction(['events', 'snapshots', 'migration_meta']);
+  const snaps = tx.objectStore('snapshots');
+  const [tail, meta, history, groups] = await Promise.all([
+    readTail(tx.objectStore('events')),
+    reqToPromise(tx.objectStore('migration_meta').get('status')) as Promise<MigrationMetaRecord | undefined>,
+    reqToPromise(snaps.get('history')) as Promise<SnapshotRecord<unknown[]> | undefined>,
+    reqToPromise(snaps.get('groups')) as Promise<SnapshotRecord<unknown[]> | undefined>,
+  ]);
+  return { tail, meta, history, groups };
+}
+
+async function commitAtHead(
+  db: IDBDatabase,
+  event: LedgerEvent,
+  meta: MigrationMetaRecord,
+  snapshots?: AppendEventInput['snapshots'],
+): Promise<boolean> {
+  const tx = db.transaction(['events', 'snapshots', 'migration_meta'], 'readwrite', { durability: 'strict' });
+  const done = txDone(tx);
+  const events = tx.objectStore('events');
+  const request = events.openCursor(null, 'prev');
+  let matched = false;
+  request.onsuccess = () => {
+    const head = request.result?.value as LedgerEvent | undefined;
+    if ((head?.hash ?? GENESIS_HASH) !== event.prevHash || (head?.seq ?? 0) + 1 !== event.seq) return;
+
+    try {
+      events.add(event);
+      const store = tx.objectStore('snapshots');
+      for (const [id, data] of Object.entries(snapshots ?? {})) {
+        store.put({ id, seq: event.seq, updatedAt: event.ts, data });
+      }
+      tx.objectStore('migration_meta').put(meta);
+      matched = true;
+    } catch {
+      tx.abort();
+    }
+  };
+  await done;
+  return matched;
+}
+
+const MAX_WRITE_ATTEMPTS = 12;
 
 function buildEventCanonical(fields: {
   seq: number;
@@ -539,20 +609,18 @@ function buildEventCanonical(fields: {
   });
 }
 
+function readStoredArray(key: string, storage?: StorageLike | null): unknown[] | null {
+  const parsed = safePrefGetJson<unknown>(key, null, storage);
+  return Array.isArray(parsed) ? parsed : null;
+}
+
 function readLegacyArray(key: string, storage?: StorageLike | null): unknown[] {
-  const parsed = safePrefGetJson<unknown>(key, [], storage);
-  return Array.isArray(parsed) ? parsed : [];
+  return readStoredArray(key, storage) ?? [];
 }
 
 export function readLegacySnapshotBundle(storage?: StorageLike | null): LegacySnapshotBundle {
-  const primaryHistory = readLegacyArray(LEGACY_KEYS.history, storage);
-  const altHistory = primaryHistory.length > 0
-    ? []
-    : readLegacyArray(LEGACY_KEYS.historyAlt, storage);
-  const history = primaryHistory.length > 0 ? primaryHistory : altHistory;
-
   return {
-    history,
+    history: readStoredArray(LEGACY_KEYS.history, storage) ?? readLegacyArray(LEGACY_KEYS.historyAlt, storage),
     groups: readLegacyArray(LEGACY_KEYS.groups, storage),
     fieldTemplate: readLegacyArray(LEGACY_KEYS.fieldTemplate, storage),
     customRecipes: readLegacyArray(LEGACY_KEYS.customRecipes, storage),
@@ -593,6 +661,7 @@ export class AuditLedger {
   private mode: 'idb_primary' | 'legacy_fallback' = 'legacy_fallback';
   private meta: MigrationMetaRecord | null = null;
   private cachedKey: KeystoreRecord | null = null;
+  private initialization: Promise<MigrationMetaRecord> | null = null;
 
   // Fallback in-memory ledger state when IDB is unavailable or `?storage=legacy`.
   private fallbackEvents: LedgerEvent[] = [];
@@ -614,10 +683,14 @@ export class AuditLedger {
   }
 
   /**
-   * Initialize the ledger, running the 4-stage lossless migration on first boot.
+   * Open the ledger and activate the authoritative record snapshots once.
    * Never throws on blocked IndexedDB or Safari private mode.
    */
-  async init(): Promise<MigrationMetaRecord> {
+  init(): Promise<MigrationMetaRecord> {
+    return this.initialization ??= this.initialize();
+  }
+
+  private async initialize(): Promise<MigrationMetaRecord> {
     if (this.forceLegacy || isLegacyForcedByUrl()) {
       return this.activateLegacyFallback('forced_legacy_flag');
     }
@@ -642,6 +715,8 @@ export class AuditLedger {
 
   close(): void {
     this.closeDbQuietly();
+    this.initialization = null;
+    this.cachedKey = null;
   }
 
   private closeDbQuietly(): void {
@@ -682,103 +757,67 @@ export class AuditLedger {
     return this.meta;
   }
 
-  /**
-   * 4-stage lossless migration from legacy localStorage into IndexedDB.
-   * Original localStorage keys are NEVER deleted (frozen rollback safety net).
-   */
   private async runFourStageBootstrap(): Promise<MigrationMetaRecord> {
     const db = this.db!;
-    const existingMeta = await this.readMetaFromDb(db);
-    if (existingMeta && existingMeta.status === 'idb_primary') {
-      this.mode = 'idb_primary';
-      this.meta = existingMeta;
-      await this.ensureSigningKey(db);
-      return existingMeta;
-    }
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
+      const prior = await readBook(db);
+      if (prior.meta?.recordsPrimary) return this.usePrimary(prior.meta);
 
-    // Stage 1: Read legacy localStorage snapshot (without mutating or deleting).
-    const legacyBundle = readLegacySnapshotBundle(this.legacyStorage);
-    const v1Count = countLegacyRecords(legacyBundle);
-    const now = new Date().toISOString();
+      const legacy = readLegacySnapshotBundle(this.legacyStorage);
+      const recover = prior.tail.seq > 0 && !prior.meta;
+      let interrupted: LegacySnapshotBundle | undefined;
+      if (recover) {
+        const first = (await this.readAllEventsFromDb(db))[0];
+        const verified = await this.verifyChainFromDb(db);
+        if (!verified.valid || first?.type !== 'MIGRATION_IMPORT_V1') {
+          throw new Error('Incomplete ledger migration could not be verified');
+        }
+        interrupted = (first.payload as { data?: LegacySnapshotBundle }).data;
+        if (!interrupted) throw new Error('Incomplete ledger migration lacks its source snapshot');
+      }
 
-    // Ensure signing key exists BEFORE opening any event write transaction.
-    const keyRecord = await this.ensureSigningKey(db);
-
-    // Check if an interrupted migration already wrote seq = 1.
-    const existingEvents = await this.readAllEventsFromDb(db);
-    let headEvent = existingEvents[existingEvents.length - 1];
-
-    // Stage 2: Emit seq = 1 MIGRATION_IMPORT_V1 (compute hash & sig outside IDB tx!).
-    if (!headEvent) {
-      const prepared = await this.prepareEvent({
-        seq: 1,
-        ts: now,
+      // Before promotion, the legacy UI owns its records. Keep the old audit
+      // snapshot in the promotion event so data from a failed legacy write can be recovered.
+      const rawHistory = readStoredArray(LEGACY_KEYS.history, this.legacyStorage)
+        ?? readStoredArray(LEGACY_KEYS.historyAlt, this.legacyStorage);
+      const rawGroups = readStoredArray(LEGACY_KEYS.groups, this.legacyStorage);
+      const entries = rawHistory ?? prior.history?.data ?? interrupted?.history ?? [];
+      const groups = rawGroups ?? prior.groups?.data ?? interrupted?.groups ?? [];
+      const snapshots = prior.meta ? { history: entries, groups } : {
+        history: entries,
+        groups,
+        fieldTemplate: interrupted?.fieldTemplate ?? legacy.fieldTemplate,
+        customRecipes: interrupted?.customRecipes ?? legacy.customRecipes,
+        activePipettes: interrupted?.activePipettes ?? legacy.activePipettes,
+      };
+      const event = await this.prepareEvent({
+        seq: prior.tail.seq + 1,
+        ts: new Date().toISOString(),
         actor: 'system:migration',
-        type: 'MIGRATION_IMPORT_V1',
-        payload: {
-          schema: 'v1-localStorage-snapshot',
-          v1Count,
-          counts: {
-            history: legacyBundle.history.length,
-            groups: legacyBundle.groups.length,
-            fieldTemplate: legacyBundle.fieldTemplate.length,
-            customRecipes: legacyBundle.customRecipes.length,
-            activePipettes: legacyBundle.activePipettes.length,
-          },
-          data: legacyBundle,
-        },
-        prevHash: GENESIS_HASH,
-        keyRecord,
+        type: prior.tail.seq ? 'HISTORY_REPLACE' : 'MIGRATION_IMPORT_V1',
+        payload: prior.tail.seq ? {
+          schema: 'record-authority-v2',
+          previous: { history: prior.history?.data ?? [], groups: prior.groups?.data ?? [] },
+          data: snapshots,
+        } : { schema: 'v1-localStorage-snapshot', data: legacy, v1Count: countLegacyRecords(legacy) },
+        prevHash: prior.tail.hash,
+        keyRecord: await this.ensureSigningKey(db),
       });
-
-      const tx = db.transaction(['events'], 'readwrite');
-      tx.objectStore('events').put(prepared);
-      await txDone(tx);
-      headEvent = prepared;
+      const meta: MigrationMetaRecord = {
+        key: 'status', status: 'idb_primary', recordsPrimary: true,
+        migratedAt: prior.meta?.migratedAt ?? event.ts,
+        v1Count: prior.meta?.v1Count ?? countLegacyRecords(legacy),
+        chainHead: event.hash, lastSeq: event.seq,
+      };
+      if (await commitAtHead(db, event, meta, snapshots)) return this.usePrimary(meta);
     }
+    throw new Error('Concurrent ledger migration did not settle');
+  }
 
-    // Stage 3: Verify count + 100% hash/signature chain integrity from persisted IDB.
-    const verification = await this.verifyChainFromDb(db);
-    const firstEvent = (await this.readAllEventsFromDb(db))[0];
-    const importedData = (firstEvent?.payload as { data?: LegacySnapshotBundle } | undefined)?.data;
-    const importedCount = importedData ? countLegacyRecords(importedData) : -1;
-
-    if (!verification.valid || importedCount !== v1Count) {
-      throw new Error(
-        `Stage 3 verification failed (valid=${verification.valid}, imported=${importedCount}, expected=${v1Count})`,
-      );
-    }
-
-    // Stage 4: Materialize instant cold-boot snapshots and promote to idb_primary.
-    const finalMeta: MigrationMetaRecord = {
-      key: 'status',
-      status: 'idb_primary',
-      migratedAt: now,
-      v1Count,
-      chainHead: headEvent.hash,
-      lastSeq: headEvent.seq,
-    };
-
-    const snapTx = db.transaction(['snapshots', 'migration_meta'], 'readwrite');
-    const snapStore = snapTx.objectStore('snapshots');
-    const snapEntries: Array<[SnapshotId, unknown]> = [
-      ['history', legacyBundle.history],
-      ['groups', legacyBundle.groups],
-      ['fieldTemplate', legacyBundle.fieldTemplate],
-      ['customRecipes', legacyBundle.customRecipes],
-      ['activePipettes', legacyBundle.activePipettes],
-    ];
-    for (const [id, data] of snapEntries) {
-      const rec: SnapshotRecord = { id, seq: headEvent.seq, updatedAt: now, data };
-      snapStore.put(rec);
-    }
-    snapTx.objectStore('migration_meta').put(finalMeta);
-    await txDone(snapTx);
-
-    // Note: legacy localStorage keys are intentionally preserved untouched.
+  private usePrimary(meta: MigrationMetaRecord): MigrationMetaRecord {
     this.mode = 'idb_primary';
-    this.meta = finalMeta;
-    return finalMeta;
+    this.meta = meta;
+    return meta;
   }
 
   /**
@@ -826,12 +865,19 @@ export class AuditLedger {
       publicKeyJwk,
     };
 
-    const writeTx = db.transaction(['keystore'], 'readwrite');
-    writeTx.objectStore('keystore').put(record);
-    await txDone(writeTx);
-
-    this.cachedKey = record;
-    return record;
+    const writeTx = db.transaction(['keystore'], 'readwrite', { durability: 'strict' });
+    const done = txDone(writeTx);
+    const store = writeTx.objectStore('keystore');
+    const req = store.getAll();
+    let selected = record;
+    req.onsuccess = () => {
+      const existing = (req.result as KeystoreRecord[]).find((k) => k.keyPair?.privateKey);
+      if (existing) selected = existing;
+      else store.add(record);
+    };
+    await done;
+    this.cachedKey = selected;
+    return selected;
   }
 
   /**
@@ -924,49 +970,58 @@ export class AuditLedger {
         return event;
       }
 
-      const db = this.db;
-      const keyRecord = await this.ensureSigningKey(db);
-
-      // Step 1: Read tail in a short readonly tx.
-      const tail = await this.readTailFromDb(db);
-      const nextSeq = tail.seq + 1;
-
-      // Step 2: Compute SHA-256 + ECDSA signature OUTSIDE any IDB transaction.
-      const event = await this.prepareEvent({
-        seq: nextSeq,
-        ts,
-        actor,
-        type: input.type,
-        payload: input.payload,
-        prevHash: tail.hash,
-        keyRecord,
-      });
-
-      const updatedMeta: MigrationMetaRecord = {
-        key: 'status',
-        status: 'idb_primary',
-        migratedAt: this.meta?.migratedAt ?? ts,
-        v1Count: this.meta?.v1Count ?? 0,
-        chainHead: event.hash,
-        lastSeq: nextSeq,
-      };
-
-      // Step 3: Commit synchronously inside a single readwrite IDB transaction.
-      const tx = db.transaction(['events', 'snapshots', 'migration_meta'], 'readwrite');
-      tx.objectStore('events').add(event);
-      if (input.snapshots) {
-        const snapStore = tx.objectStore('snapshots');
-        for (const [id, data] of Object.entries(input.snapshots) as Array<[SnapshotId, unknown]>) {
-          const rec: SnapshotRecord = { id, seq: nextSeq, updatedAt: ts, data };
-          snapStore.put(rec);
-        }
-      }
-      tx.objectStore('migration_meta').put(updatedMeta);
-      await txDone(tx);
-
-      this.meta = updatedMeta;
-      return event;
+      return this.writePrimary(() => ({ ...input, actor, ts }));
     });
+  }
+
+  async readRecords(): Promise<RecordBook> {
+    const book = await readBook(this.primaryDatabase());
+    return this.toRecordBook(book);
+  }
+
+  async updateRecords(
+    type: LedgerEventType,
+    payload: unknown,
+    update: (current: RecordBook) => Pick<RecordBook, 'entries' | 'groups'>,
+  ): Promise<RecordBook> {
+    return withWriteLock(async () => {
+      let next!: Pick<RecordBook, 'entries' | 'groups'>;
+      const event = await this.writePrimary((current) => {
+        next = update(current);
+        return { type, payload, snapshots: { history: next.entries, groups: next.groups } };
+      });
+      return { ...next, revision: event.seq };
+    });
+  }
+
+  private primaryDatabase(): IDBDatabase {
+    if (!this.db || this.mode !== 'idb_primary') throw new Error('IndexedDB record book is unavailable');
+    return this.db;
+  }
+
+  private toRecordBook(book: Awaited<ReturnType<typeof readBook>>): RecordBook {
+    return { entries: book.history?.data ?? [], groups: book.groups?.data ?? [], revision: book.tail.seq };
+  }
+
+  private async writePrimary(makeInput: (current: RecordBook) => AppendEventInput): Promise<LedgerEvent> {
+    const db = this.primaryDatabase();
+    const keyRecord = await this.ensureSigningKey(db);
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
+      const current = await readBook(db);
+      if (!current.meta?.recordsPrimary) throw new Error('Record authority has not been initialized');
+      const input = makeInput(this.toRecordBook(current));
+      const event = await this.prepareEvent({
+        seq: current.tail.seq + 1, prevHash: current.tail.hash, keyRecord,
+        ts: input.ts ?? new Date().toISOString(), actor: input.actor ?? this.defaultActor,
+        type: input.type, payload: input.payload,
+      });
+      const meta = { ...current.meta, chainHead: event.hash, lastSeq: event.seq };
+      if (await commitAtHead(db, event, meta, input.snapshots)) {
+        this.meta = meta;
+        return event;
+      }
+    }
+    throw new Error('Concurrent ledger write did not settle');
   }
 
   async getSnapshot<T = unknown>(id: SnapshotId, fallback: T): Promise<T> {
@@ -1052,12 +1107,6 @@ export class AuditLedger {
     };
   }
 
-  private async readMetaFromDb(db: IDBDatabase): Promise<MigrationMetaRecord | null> {
-    const tx = db.transaction(['migration_meta'], 'readonly');
-    const rec = await reqToPromise(tx.objectStore('migration_meta').get('status')) as MigrationMetaRecord | undefined;
-    return rec ?? null;
-  }
-
   private async readAllEventsFromDb(db: IDBDatabase): Promise<LedgerEvent[]> {
     const tx = db.transaction(['events'], 'readonly');
     const rows = await reqToPromise(tx.objectStore('events').getAll()) as LedgerEvent[];
@@ -1065,22 +1114,8 @@ export class AuditLedger {
     return rows;
   }
 
-  private async readTailFromDb(db: IDBDatabase): Promise<{ seq: number; hash: string }> {
-    const tx = db.transaction(['events'], 'readonly');
-    const store = tx.objectStore('events');
-    return new Promise<{ seq: number; hash: string }>((resolve, reject) => {
-      const req = store.openCursor(null, 'prev');
-      req.onsuccess = () => {
-        const cursor = req.result;
-        if (!cursor) {
-          resolve({ seq: 0, hash: GENESIS_HASH });
-          return;
-        }
-        const ev = cursor.value as LedgerEvent;
-        resolve({ seq: ev.seq, hash: ev.hash });
-      };
-      req.onerror = () => reject(req.error ?? new Error('Cursor read failed'));
-    });
+  private readTailFromDb(db: IDBDatabase): Promise<{ seq: number; hash: string }> {
+    return readTail(db.transaction(['events']).objectStore('events'));
   }
 
   private async verifyChainFromDb(db: IDBDatabase): Promise<ChainVerificationResult> {
