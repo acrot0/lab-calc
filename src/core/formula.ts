@@ -455,20 +455,15 @@ function parseSegmentRecursive(body: string, whole: string): Map<string, number>
 const FORMULA_CACHE_MAX = 256;
 const formulaCache = new Map<string, FormulaWithCharge>();
 
-export function parseFormulaWithCharge(formula: string): FormulaWithCharge {
+function readParsedFormula(formula: string): FormulaWithCharge {
   if (typeof formula !== 'string' || formula.trim().length === 0) {
     fail('formulaEmpty');
   }
 
   const trimmed = formula.trim();
   const cached = formulaCache.get(trimmed);
-  if (cached !== undefined) {
-    return {
-      elements: cached.elements.map((e) => ({ element: e.element, count: e.count })),
-      charge: cached.charge,
-      ...(cached.expandedFrom ? { expandedFrom: [...cached.expandedFrom] } : {}),
-    };
-  }
+  if (cached !== undefined) return cached;
+  if (/-d0+$/.test(trimmed)) fail('zeroSubscript', { formula: trimmed });
   const { formula: expanded, applied, deuterated } = expandShorthand(trimmed);
   const src = expanded.trim();
   if (src.length === 0) fail('formulaEmpty');
@@ -520,9 +515,11 @@ export function parseFormulaWithCharge(formula: string): FormulaWithCharge {
     if (deuterated > hydrogens) {
       fail('tooManyDeuteriums', { formula, asked: deuterated, available: hydrogens });
     }
+    const totalDeuterium = (totals.get('D') ?? 0) + deuterated;
+    if (totalDeuterium > MAX_MULTIPLIER) fail('malformedFormula', { formula: src });
     if (deuterated === hydrogens) totals.delete('H');
     else totals.set('H', hydrogens - deuterated);
-    totals.set('D', deuterated);
+    totals.set('D', totalDeuterium);
   }
 
   const elements: FormulaAtom[] = [...totals.entries()].map(([element, count]) => ({ element, count }));
@@ -533,12 +530,17 @@ export function parseFormulaWithCharge(formula: string): FormulaWithCharge {
     const oldest = formulaCache.keys().next().value;
     if (oldest !== undefined) formulaCache.delete(oldest);
   }
-  formulaCache.set(trimmed, {
-    elements: elements.map((e) => ({ element: e.element, count: e.count })),
-    charge,
-    ...(applied.length > 0 ? { expandedFrom: [...applied] } : {}),
-  });
+  formulaCache.set(trimmed, parsed);
   return parsed;
+}
+
+export function parseFormulaWithCharge(formula: string): FormulaWithCharge {
+  const { elements, charge, expandedFrom } = readParsedFormula(formula);
+  return {
+    elements: elements.map((atom) => ({ ...atom })),
+    charge,
+    ...(expandedFrom ? { expandedFrom: expandedFrom.map((item) => ({ ...item })) } : {}),
+  };
 }
 
 /**
@@ -571,7 +573,7 @@ function atomicMassOf(element: string): number {
 
 /** Molar mass in g/mol. */
 export function molarMass(formula: string): number {
-  return parseFormula(formula).reduce(
+  return readParsedFormula(formula).elements.reduce(
     (sum, { element, count }) => sum + atomicMassOf(element) * count,
     0,
   );
@@ -591,7 +593,7 @@ export interface MolarMassBreakdown {
 
 /** Term-by-term molar mass breakdown. */
 export function molarMassBreakdown(formula: string): MolarMassBreakdown {
-  const parts = parseFormula(formula);
+  const { elements: parts } = readParsedFormula(formula);
   const terms: MolarMassTerm[] = parts.map(({ element, count }) => {
     const atomic = atomicMassOf(element);
     return { element, count, atomic, contribution: atomic * count };

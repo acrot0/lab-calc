@@ -4,12 +4,10 @@ import './styles.css';
 import AppRoot from './AppRoot.jsx';
 import { resolveStore } from './history.mjs';
 import { createAuditLedger } from '../runtime/ledger';
-import { createStorageLedgerAdapter, historyStore } from './state/history-store';
 
 // Single shared store initialization across all providers, ledger, and App.
 const store = resolveStore();
-historyStore.setAdapter(createStorageLedgerAdapter(store));
-const ledger = createAuditLedger({ storage: store });
+const ledger = createAuditLedger({ legacyStorage: store });
 ledger.init().catch(() => {
   // Ledger automatically activates legacy_fallback if IndexedDB is unavailable.
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { molarMass, parseFormula, ATOMIC_WEIGHTS } from '../src/core/formula';
+import { expandShorthand, molarMass, parseFormula, parseFormulaWithCharge, ATOMIC_WEIGHTS } from '../src/core/formula';
 import { massForMolarity, dilution, stockFromSolid, hydrateConvert, serializeRecord, summarizeRecord } from '../src/core/aqueous';
 import { ELEMENTS } from '../src/core/elements';
 
@@ -181,6 +181,23 @@ describe('isotopes', () => {
     );
   });
 
+  it('should preserve existing deuterium when applying an isotope suffix', () => {
+    expect(molarMass('CH2D2-d1')).toBeCloseTo(molarMass('CHD3'), 12);
+    expect(molarMass('CH2D2-d2')).toBeCloseTo(molarMass('CD4'), 12);
+    const counts = Object.fromEntries(
+      parseFormula('NaCl·2D2O·H2O-d').map(({ element, count }) => [element, count]),
+    );
+    expect(counts).toEqual({ Na: 1, Cl: 1, O: 3, H: 1, D: 5 });
+  });
+
+  it('should reject zero labels and merged counts over the parser limit', () => {
+    expect(expandShorthand('DMSO-d0')).toMatchObject({ formula: 'C2H6OS', deuterated: 0 });
+    expect(() => parseFormula('DMSO-d0')).toThrow(expect.objectContaining({ code: 'zeroSubscript' }));
+    expect(() => parseFormula('DMSO-d000')).toThrow(expect.objectContaining({ code: 'zeroSubscript' }));
+    expect(() => parseFormula('D1000000000H-d1')).toThrow(expect.objectContaining({ code: 'malformedFormula' }));
+    expect(parseFormula('D999999999H-d1')).toEqual([{ element: 'D', count: 1e9 }]);
+  });
+
   it('should not put isotopes in the element table', () => {
     // D and T are formula notation, not elements. Adding them to the element
     // list would make elementBySymbol('D') return something and change what
@@ -191,6 +208,16 @@ describe('isotopes', () => {
 });
 
 describe('organic shorthand', () => {
+  it('should keep cached atoms and shorthand annotations independent of returned values', () => {
+    const formula = 'MeOH';
+    const expected = structuredClone(parseFormulaWithCharge(formula));
+    const result = parseFormulaWithCharge(formula);
+    result.elements[0].count = 99;
+    result.expandedFrom[0].count = '99';
+    expect(parseFormulaWithCharge(formula)).toEqual(expected);
+    expect(molarMass(formula)).toBeCloseTo(molarMass('CH4O'), 12);
+  });
+
   it('should expand alkyl groups', () => {
     expect(molarMass('MeOH')).toBeCloseTo(molarMass('CH3OH'), 6);
     expect(molarMass('Me2CO')).toBeCloseTo(molarMass('CH3COCH3'), 6);

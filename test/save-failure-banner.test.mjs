@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import AppRoot from '../src/ui/AppRoot.jsx';
+import { createAuditLedger } from '../src/runtime/ledger';
 import { STORAGE_KEY, BUNDLE_FORMAT_FOR_TEST } from './helpers/save-failure-fixtures.mjs';
 
 /*
@@ -106,12 +107,13 @@ async function settle() {
   }
 }
 
-async function renderApp(store) {
+async function renderApp(store, ledger) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
-  await act(async () => { root.render(React.createElement(AppRoot, { store })); });
+  const app = React.createElement(AppRoot, { store, ledger });
+  await act(async () => { root.render(ledger ? React.createElement(React.StrictMode, null, app) : app); });
   await settle();
   return root;
 }
@@ -260,7 +262,8 @@ describe('the banner clears when writes work again', () => {
     const s = installStorage({ refuse: true });
     try {
       await loadWeighTab();
-      const root = await renderApp(s.store);
+      const appendEvent = vi.fn(async () => {});
+      await renderApp(s.store, { appendEvent });
       expect(banner()).not.toBeNull();
 
       const click = (re) => [...document.querySelectorAll('button')]
@@ -281,6 +284,8 @@ describe('the banner clears when writes work again', () => {
       await act(async () => { calc.click(); });
       await settle();
       expect(banner()).toBeNull();
+      expect(appendEvent).toHaveBeenCalledTimes(1);
+      expect(appendEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'HISTORY_ADD' }));
     } finally {
       s.restore();
     }
@@ -288,6 +293,23 @@ describe('the banner clears when writes work again', () => {
 });
 
 describe('the storage key is unchanged', () => {
+  it('should leave the UI-owned legacy snapshot intact when the audit ledger falls back', async () => {
+    const s = installStorage({ seed: { [STORAGE_KEY]: '[]' } });
+    try {
+      const ledger = createAuditLedger({ legacyStorage: s.store, forceLegacy: true });
+      await ledger.init();
+      await ledger.appendEvent({
+        type: 'HISTORY_ADD',
+        payload: { id: 'test' },
+        snapshots: { history: [{ id: 'test' }] },
+      });
+      expect(await ledger.getSnapshot('history', [])).toEqual([{ id: 'test' }]);
+      expect(s.store.getItem(STORAGE_KEY)).toBe('[]');
+    } finally {
+      s.restore();
+    }
+  });
+
   it('should keep the v1 key so an existing history still loads', async () => {
     expect(STORAGE_KEY).toBe('lab-calc.history.v1');
   });

@@ -2,9 +2,8 @@
  * Local-first IndexedDB Append-Only Audit Ledger + Non-Extractable WebCrypto ECDSA P-256.
  *
  * Design invariants:
- * - Zero bare `localStorage` access: all preference and legacy reads are wrapped
- *   in `try/catch` with an in-memory fallback so Safari private mode and locked
- *   WebViews never throw `SecurityError`.
+ * - Preference and legacy reads use a guarded storage adapter with a default
+ *   value for Safari private mode and locked WebViews.
  * - Zero `await` inside an IndexedDB `readwrite` transaction: canonical SHA-256
  *   hashing and `crypto.subtle.sign` ALWAYS execute before opening the IDB
  *   transaction (prevents `TransactionInactiveError`).
@@ -142,12 +141,10 @@ export interface StorageLike {
  * Safe localStorage Preferences Wrapper (zero bare localStorage throws)
  * ========================================================================== */
 
-const memoryPrefs = new Map<string, string>();
-
 function getSafeLocalStorage(candidate?: StorageLike | null): StorageLike | null {
   try {
     const s = candidate ?? (typeof globalThis !== 'undefined' ? globalThis.localStorage : undefined);
-    if (!s || typeof s.getItem !== 'function' || typeof s.setItem !== 'function') return null;
+    if (!s || typeof s.getItem !== 'function') return null;
     return s;
   } catch {
     return null;
@@ -168,41 +165,9 @@ export function safePrefGet(
       if (val !== null) return val;
     }
   } catch {
-    // Fall through to in-memory map on SecurityError / QuotaExceededError.
+    // Storage may be unavailable when browser policy blocks access.
   }
-  return memoryPrefs.has(key) ? (memoryPrefs.get(key) ?? fallback) : fallback;
-}
-
-export function safePrefSet(
-  key: string,
-  value: string,
-  storage?: StorageLike | null,
-): boolean {
-  const str = String(value);
-  memoryPrefs.set(key, str);
-  try {
-    const s = getSafeLocalStorage(storage);
-    if (!s) return false;
-    s.setItem(key, str);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function safePrefRemove(
-  key: string,
-  storage?: StorageLike | null,
-): boolean {
-  memoryPrefs.delete(key);
-  try {
-    const s = getSafeLocalStorage(storage);
-    if (!s) return false;
-    s.removeItem(key);
-    return true;
-  } catch {
-    return false;
-  }
+  return fallback;
 }
 
 export function safePrefGetJson<T>(
@@ -216,18 +181,6 @@ export function safePrefGetJson<T>(
     return JSON.parse(raw) as T;
   } catch {
     return fallback;
-  }
-}
-
-export function safePrefSetJson(
-  key: string,
-  value: unknown,
-  storage?: StorageLike | null,
-): boolean {
-  try {
-    return safePrefSet(key, JSON.stringify(value), storage);
-  } catch {
-    return false;
   }
 }
 
@@ -960,9 +913,9 @@ export class AuditLedger {
         });
         this.fallbackEvents.push(event);
         if (input.snapshots) {
+          // The UI owns legacy persistence, including its quota and retention policy.
           for (const [id, data] of Object.entries(input.snapshots) as Array<[SnapshotId, unknown]>) {
             this.fallbackSnapshots.set(id, { id, seq, updatedAt: ts, data });
-            this.mirrorLegacySnapshot(id, data);
           }
         }
         if (this.meta) {
@@ -1014,17 +967,6 @@ export class AuditLedger {
       this.meta = updatedMeta;
       return event;
     });
-  }
-
-  private mirrorLegacySnapshot(id: SnapshotId, data: unknown): void {
-    const keyMap: Record<SnapshotId, string> = {
-      history: LEGACY_KEYS.history,
-      groups: LEGACY_KEYS.groups,
-      fieldTemplate: LEGACY_KEYS.fieldTemplate,
-      customRecipes: LEGACY_KEYS.customRecipes,
-      activePipettes: LEGACY_KEYS.activePipettes,
-    };
-    safePrefSetJson(keyMap[id], data, this.legacyStorage);
   }
 
   async getSnapshot<T = unknown>(id: SnapshotId, fallback: T): Promise<T> {

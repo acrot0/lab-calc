@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
@@ -392,6 +392,34 @@ describe('tab mounting with effects', () => {
       canvas.restore();
     }
   }, 30000);
+
+  it('should recompute the speciation point without rebuilding the sweep on pH edits', async () => {
+    const equilibrium = await import('../src/core/equilibrium');
+    const sweep = vi.spyOn(equilibrium, 'speciationSweep');
+    const speciate = vi.spyOn(equilibrium, 'speciate');
+    const { default: CurveTab } = await import('../src/ui/tabs/CurveTab.jsx');
+    const { container, unmount } = await mount(
+      React.createElement(LocaleProvider, { store: null },
+        React.createElement(CurveTab, { restored: { mode: 'speciation', eqPh: 7 } })),
+    );
+    try {
+      expect(sweep).toHaveBeenCalledTimes(1);
+      const phInput = container.querySelector('input[min="0"][max="14"]');
+      expect(phInput).toBeTruthy();
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      await act(async () => {
+        setValue.call(phInput, '8');
+        phInput.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(speciate).toHaveBeenLastCalledWith(expect.objectContaining({ ph: 8 }));
+      expect(sweep).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('svg.lc-plot-svg')).toBeTruthy();
+    } finally {
+      await unmount();
+      speciate.mockRestore();
+      sweep.mockRestore();
+    }
+  });
 });
 
 describe('element detail panel', () => {

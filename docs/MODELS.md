@@ -7,7 +7,7 @@
 
 ---
 
-## 1. 活度、离子强度与温度校正（`src/calc/activity.mjs`）
+## 1. 活度、离子强度与温度校正（`src/core/aqueous.ts`）
 
 在缓冲液、pH 计算与浓试剂模块中，系统同时提供理想溶液解与真实溶液校正解：
 
@@ -44,7 +44,7 @@ pH 计算页需要输入酸型电荷 $z$ 与背景离子强度 $I$（默认均�
 
 ---
 
-## 2. 精确电荷平衡滴定求解（`src/calc/curve.mjs`）
+## 2. 精确电荷平衡滴定求解（`src/core/equilibrium.ts`）
 
 滴定曲线不采用弱酸近似式 $[\mathrm{H}^+] \approx \sqrt{K_a C}$（该式假设酸几乎不解离，在等当点附近彻底失效）。系统在每一个滴定体积 $V$ 下直接数值求解电荷平衡方程：
 
@@ -62,7 +62,7 @@ $$[\mathrm{Na}^+] + [\mathrm{H}^+] = [\mathrm{OH}^-] + C_{\text{acid}} \cdot \ba
 
 ---
 
-## 3. 溶解度与多平衡联立求解（`src/calc/equilibrium.mjs`）
+## 3. 溶解度与多平衡联立求解（`src/core/equilibrium.ts`）
 
 单一溶度积 $K_{\text{sp}}$ 无法直接给出复杂配位或酸碱耦合体系的真实溶解度：
 
@@ -80,11 +80,11 @@ $$\mathrm{p}X = -\log_{10}[X]$$
 ### 3.2 内置体系与已知局限
 
 - **四个内置体系**：AgCl/水、AgCl/氨水、$\mathrm{CaCO_3}$/水、$\mathrm{Cu^{2+}}$–$\mathrm{NH_3}$ 逐级络合，均采用 **$25\ ^\circ\text{C}$、$I \to 0$** 的热力学常数并注明出处。
-- **模型边界**：本页不包含活度校正（输入常数必须为热力学常数，喂入条件常数会造成离子强度双重计算）；金属水解、混合配体及列表外离子对未计入模型。上述省略项均使模型系统性地**高估**溶解度（即预测值高于实际溶解量）。
+- **模型边界**：物种分布支持理想、Davies 和扩展 Debye–Hückel 三种活度模型。使用活度校正时应输入热力学常数。金属水解、混合配体和离子对只在模型显式声明时计入，遗漏物种对溶解度的影响方向随体系而变。
 
 ---
 
-## 4. 仪器先验驱动的不确定度预算（`src/calc/instruments.mjs`, `src/calc/uncertainty.mjs`）
+## 4. 仪器先验驱动的不确定度预算（`src/core/uncertainty.ts`）
 
 区别于要求用户手工填写每一项 $\pm u_i$ 的通用误差传播工具，Lab Calc 根据实验操作参数（浓度、体积、容量瓶/移液管等级）自动从内置标准公差表推导出合成不确定度与各分量方差贡献分解：
 
@@ -100,13 +100,13 @@ $$\mathrm{p}X = -\log_{10}[X]$$
 
 ---
 
-## 5. 电化学坐标窗口约定（`src/calc/electro.mjs`）
+## 5. 电化学坐标窗口约定（`src/core/physical-electro.ts`）
 
 Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm 1$），而非强行拉长到 $E = 0$。以丹尼尔电池（$E^\circ = 1.1\text{ V},\ n = 2$）为例，平衡常数满足 $\lg K = n E^\circ / 0.05916 \approx 37$；若强行绘制至平衡交点，曲线将被压缩成一条窄缝且超过 95% 的画布为空白。因此仅当平衡点落在工作点 $\pm 1$ 数量级窗口内时才在图上标出交点，否则仅在图注提示当前电池距离平衡的数量级距离。
 
 ---
 
-## 6. USP <621> / Ph. Eur. 2.2.46 色谱方法转移（`src/calc/instrumental.mjs`）
+## 6. USP <621> / Ph. Eur. 2.2.46 色谱方法转移（`src/core/spectro-calib.ts`）
 
 `hplcMethodTransfer` 按药典几何等效准则完成传统 HPLC 到亚二微米 UHPLC 色谱柱的尺度换算，并输出原方法与缩放后梯度对比曲线：
 
@@ -126,7 +126,7 @@ Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm
 
 ---
 
-## 7. DNA 寡核苷酸与双引物最近邻 $T_m$ 热力学（`src/calc/bio.mjs`）
+## 7. DNA 寡核苷酸与双引物最近邻 $T_m$ 热力学（`src/core/molbio.ts`）
 
 `oligoTm` 与 `primerPairTm` 采用双态（two-state）最近邻热力学模型计算单链 DNA 引物熔解温度及 PCR 退火温度起点：
 
@@ -142,7 +142,7 @@ Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm
 
 ---
 
-## 8. 有机合成化学计量、当量表与原子经济性（`src/calc/reaction.mjs`）
+## 8. 有机合成化学计量、当量表与原子经济性（`src/core/formula.ts`）
 
 `stoichiometryTable` 面向合成投料、纯度折算与放大计算，将限量反应物与各辅助试剂的物理形态统一到同一毫摩尔基准：
 
@@ -156,7 +156,7 @@ Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm
 
 ---
 
-## 9. 蛋白质理化参数、Pace 1995 $A_{280}$ 定量与 Kyte–Doolittle 疏水性曲线（`src/calc/bio.mjs`）
+## 9. 蛋白质理化参数、Pace 1995 $A_{280}$ 定量与 Kyte–Doolittle 疏水性曲线（`src/core/molbio.ts`）
 
 `proteinParams` 解析 FASTA 或单字母标准 20 种氨基酸序列，输出结构参数、紫外消光系数及疏水性剖面：
 
@@ -172,7 +172,7 @@ Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm
 
 ---
 
-## 10. qPCR 扩增效率与相对定量（Pfaffl 2001 / Livak / MIQE，`src/calc/bio.mjs`）
+## 10. qPCR 扩增效率与相对定量（Pfaffl 2001 / Livak / MIQE，`src/core/molbio.ts`）
 
 `qpcrEfficiency` 与 `qpcrRelative` 实现标准曲线效率评估及多样本相对基因表达计算：
 
@@ -187,7 +187,7 @@ Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm
 
 ---
 
-## 11. 96 孔板板内梯度稀释体积守恒与富余量缩放（`src/calc/buffer.mjs`）
+## 11. 96 孔板板内梯度稀释体积守恒与富余量缩放（`src/core/aqueous.ts`）
 
 `plateDilutionMap` 与 `plateMapToCsv` 面向标准 $8\times 12$（`A1`–`H12`）微孔板规划横向（`across`）或纵向（`down`）等比梯度稀释方案，保证每个工作孔最终反应体积恒定为 $V_{\text{well}}$：
 
@@ -200,7 +200,7 @@ Nernst 直线图横轴仅取当前工作点两侧各一个数量级（$\lg Q \pm
 
 ---
 
-## 12. 水合物与无水盐质量换算（`src/calc/solution.mjs`）
+## 12. 水合物与无水盐质量换算（`src/core/aqueous.ts`）
 
 `hydrateConvert` 支持「无水分子式 + 结晶水数 $n$」及直接解析含结晶水分子式（如 `CuSO4·5H2O`）两种模式，利用 IUPAC 原子量计算无水物摩尔质量 $M_{\text{anh}}$ 与水合物摩尔质量 $M_{\text{hyd}} = M_{\text{anh}} + n\,M_{\mathrm{H_2O}}$：
 
@@ -210,7 +210,7 @@ $$m_{\text{hyd}} = m_{\text{anh}}\cdot\frac{M_{\text{hyd}}}{M_{\text{anh}}},\qqu
 
 ---
 
-## 13. ELISA / 剂量–反应四参数 Logistic（4PL）回归与 $\mathrm{EC}_{50}/\mathrm{IC}_{50}$ 反推（`src/calc/reagent.mjs`：`fitFourPL`, `interpolateFourPL`）
+## 13. ELISA / 剂量–反应四参数 Logistic（4PL）回归与 $\mathrm{EC}_{50}/\mathrm{IC}_{50}$ 反推（`src/core/spectro-calib.ts`：`fitFourPL`, `interpolateFourPL`）
 
 `fitFourPL` 与 `interpolateFourPL` 面向 ELISA 标准曲线及激动/抑制剂量–反应曲线，采用对数浓度自变量 $\log_{10} x$ 构建四参数 Logistic 模型：
 
@@ -225,7 +225,7 @@ $$Y = \text{Bottom} + \frac{\text{Top} - \text{Bottom}}{1 + 10^{(\log_{10}\mathr
 
 ---
 
-## 14. Gibson Assembly / NEBuilder HiFi 多片段 DNA 组装（`src/calc/bio.mjs`：`gibsonAssembly`）
+## 14. Gibson Assembly / NEBuilder HiFi 多片段 DNA 组装（`src/core/molbio.ts`：`gibsonAssembly`）
 
 `gibsonAssembly` 规划 1 条线性化载体与 1–5 条插入片段（共 2–6 片段）的无痕组装体系：
 
@@ -239,7 +239,7 @@ $$Y = \text{Bottom} + \frac{\text{Top} - \text{Bottom}}{1 + 10^{(\log_{10}\mathr
 
 ---
 
-## 15. Laemmli 不连续 SDS-PAGE 凝胶配制（`src/calc/lab.mjs`：`sdsPageGel`, `SDS_PAGE_RANGES`）
+## 15. Laemmli 不连续 SDS-PAGE 凝胶配制（`src/core/molbio.ts`：`sdsPageGel`, `SDS_PAGE_RANGES`）
 
 `sdsPageGel` 依据 Laemmli (1970) 与 Bio-Rad Mini-PROTEAN 标准不连续 Tris–甘氨酸缓冲体系计算分离胶（$5\%\text{–}20\%\text{T}$）与浓缩胶（$3\%\text{–}6\%\text{T}$）配液表（支持 1–20 块胶批量缩放及 `30%` / `40%` 丙烯酰胺/双丙烯酰胺母液切换）：
 
@@ -251,7 +251,7 @@ $$Y = \text{Bottom} + \frac{\text{Top} - \text{Bottom}}{1 + 10^{(\log_{10}\mathr
 
 ---
 
-## 16. 4PL 回归 Delta-Method 95% 置信带与 $\mathrm{EC}_{50}$ 置信区间（`src/calc/reagent.mjs`：`fitFourPL`）
+## 16. 4PL 回归 Delta-Method 95% 置信带与 $\mathrm{EC}_{50}$ 置信区间（`src/core/spectro-calib.ts`：`fitFourPL`）
 
 在 Section 13 的四参数 Logistic 模型基础上，`fitFourPL` 依据 Bates & Watts (1988) 非线性回归渐近协方差理论，计算参数 95% 置信区间与整条曲线的逐点 95% 置信带（供 `SpectroTab` 半对数曲线渲染阴影带）：
 
@@ -266,7 +266,7 @@ $$Y = \text{Bottom} + \frac{\text{Top} - \text{Bottom}}{1 + 10^{(\log_{10}\mathr
 
 ---
 
-## 17. 酶抑制全球动力学（$K_i$）、$\mathrm{AIC}_c$ 模型优选与 Cheng–Prusoff 换算（`src/calc/kinetics.mjs`）
+## 17. 酶抑制全球动力学（$K_i$）、$\mathrm{AIC}_c$ 模型优选与 Cheng–Prusoff 换算（`src/core/kinetics.ts`）
 
 `evalInhibitionRate`、`fitEnzymeInhibition` 与 `chengPrusoff` 依据 Copeland《*Evaluation of Enzyme Inhibitors in Drug Discovery*》（2nd ed.）建立可逆酶抑制的全球多模型拟合与机制判别流程：
 
@@ -292,17 +292,17 @@ $$Y = \text{Bottom} + \frac{\text{Top} - \text{Bottom}}{1 + 10^{(\log_{10}\mathr
 
 ## 18. ALCOA+ 离线防篡改审计封签（`src/ui/audit-seal.mjs`：`canonicalizeJcs`, `sha256Hex`, `sealBundle`, `verifyBundle`, `sealReportSnapshot`）
 
-为在不依赖云端服务的前提下确保本地导出的 JSON 历史备份与打印 GLP 审计报告具备 ALCOA+ 完整性（Original / Accurate / Tamper-evident），系统采用标准密码学规范化与散列流水线：
+JSON 历史备份与打印快照采用确定性序列化和摘要。签名可用于核验导出内容，实验原始数据的真实性与法规合规需要独立证据。
 
 - **RFC 8785（JSON Canonicalization Scheme, JCS）确定性序列化**：`canonicalizeJcs` 将任意合法 JSON 值规约为唯一字节序列：
   - 数值须满足有限性（拒绝 `NaN`、`±Infinity` 与 `BigInt`），并将 `-0` 统一规范化为 `'0'`；
   - 数组保持元素顺序（内部 `undefined`/函数/符号按 JSON 规则序列化为 `null`）；
   - 对象先求取自身可枚举键，按严格 UTF-16 代码单元序（`a < b ? -1 : a > b ? 1 : 0`）递归升序排列，省略可忽略属性值后拼接无空白符的 I-JSON 紧凑字符串。
-- **FIPS 180-4 SHA-256 双轨摘要与验证**：`sha256Hex` 将 JCS 规范字符串按 UTF-8 编码为字节流，在安全上下文（`https://`、Tauri/Capacitor 原生壳）优先调用 Web Crypto API（`crypto.subtle.digest('SHA-256', bytes)`），在 `file://` 或局域网 `http://` 等非安全上下文自动无缝回退至零依赖纯 JavaScript SHA-256（`sha256BytesFallback`），输出 64 位小写十六进制摘要及 12 位大写分组校验短码（`shortDigest`，如 `A1B2-C3D4-E5F6`）。`verifyBundle` 对导入文件重新执行规范化摘要比对，准确区分无封签历史备份（`unsigned`）、完整有效（`valid`）、内容或元数据被篡改（`tampered`）及损坏输入（`invalid`）。
+- **FIPS 180-4 SHA-256 与 ECDSA P-256**：摘要优先使用 Web Crypto。缺少签名能力时可验证摘要链，链本身无法证明签名者身份。`src/export/bundle.ts` 区分 `verified`、`legacy-verified`、`tampered` 与 `unsigned`。
 
 ---
 
-## 19. 响应式实验流程串联 DAG 引擎与能力注册表（`src/calc/workflow.mjs`, `src/ui/procedure.mjs`）
+## 19. 响应式实验流程串联 DAG 引擎与能力注册表（`src/core/bench.ts`, `src/ui/procedure.mjs`）
 
 `evaluateWorkflow`、`scaleWorkflowSteps` 与 `CAPABILITY_REGISTRY` 将原本孤立的称量、稀释、缓冲、梯度、96 孔板、SDS-PAGE 制胶与 Gibson 组装模块组织为可组合、可缩放的有向无环图（DAG）实验流程引擎：
 

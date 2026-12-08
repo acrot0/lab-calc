@@ -7,7 +7,7 @@
  *
  * Usage:
  *   node scripts/arch-guard.mjs
- *   node scripts/arch-guard.mjs --only=imports|exports|icons|licences|design|purity
+ *   node scripts/arch-guard.mjs --only=imports|exports|icons|licences|design|purity|docs
  *   node scripts/arch-guard.mjs --strict-v3
  *   node scripts/arch-guard.mjs --verbose
  *   node scripts/arch-guard.mjs --only=licences --json
@@ -25,7 +25,7 @@ const STRICT_V3 = args.includes('--strict-v3');
 const VERBOSE = args.includes('--verbose');
 const AS_JSON = args.includes('--json');
 
-const ALL_CHECKS = ['imports', 'exports', 'purity', 'icons', 'licences', 'design'];
+const ALL_CHECKS = ['imports', 'exports', 'purity', 'icons', 'licences', 'design', 'docs'];
 const requested = new Set();
 for (const a of args) {
   if (a.startsWith('--only=')) {
@@ -1330,6 +1330,24 @@ function runDesignCheck(parsed) {
 // Runner
 // ---------------------------------------------------------------------------
 
+function runDocsCheck() {
+  const files = ['docs/MODELS.md', 'docs/DESIGN-NOTES.md', 'docs/research-value.zh.md'];
+  const errors = [];
+  for (const doc of files) {
+    const lines = fs.readFileSync(path.join(ROOT, doc), 'utf8').split(/\r?\n/);
+    for (const [index, line] of lines.entries()) {
+      for (const [, target] of line.matchAll(/`(src\/[\w./-]+)`/g)) {
+        if (!fs.existsSync(path.join(ROOT, target))) {
+          errors.push(`${doc}:${index + 1}: source reference ${target} is missing. Update the reference to the current implementation.`);
+        }
+      }
+    }
+  }
+  const summary = errors.length ? `FAIL  docs: ${errors.length} missing source reference(s)`
+    : `ok    docs: source references resolve in ${files.length} guides`;
+  return { name: 'docs', errors, summary };
+}
+
 async function main() {
   const needsAst = ['imports', 'exports', 'purity', 'icons', 'design'].some((k) => requested.has(k));
   const parsed = needsAst ? analyzeSourceFiles() : [];
@@ -1341,6 +1359,7 @@ async function main() {
   if (requested.has('icons')) reports.push(await runIconsCheck(parsed));
   if (requested.has('licences')) reports.push(runLicencesCheck());
   if (requested.has('design')) reports.push(runDesignCheck(parsed));
+  if (requested.has('docs')) reports.push(runDocsCheck());
 
   const elapsedMs = Math.round(performance.now() - START_MS);
   let totalErrors = 0;

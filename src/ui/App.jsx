@@ -18,7 +18,6 @@ import { useFields } from './FieldsContext.jsx';
 import { defaultsOf } from './field-template.mjs';
 import { tabDirection } from './tab-motion.mjs';
 import { scenarioFor } from './scenarios.mjs';
-import { createStorageLedgerAdapter, historyStore } from './state/history-store';
 import SettingsMenu from './components/SettingsMenu.jsx';
 import HistoryPanel from './components/HistoryPanel.jsx';
 import NavRail from './components/NavRail.jsx';
@@ -88,6 +87,17 @@ function initialTab() {
   }
 }
 
+function useRecordState() {
+  const current = useRef([]);
+  const [value, setValue] = useState(current.current);
+  const update = useCallback((next) => {
+    // Evaluate record actions once so React cannot replay ledger writes.
+    current.current = typeof next === 'function' ? next(current.current) : next;
+    setValue(current.current);
+  }, []);
+  return [value, update];
+}
+
 export default function App({ store: storeProp, ledger = null }) {
   const { t, locale } = useI18n();
   const { resolved } = useTheme();
@@ -96,8 +106,8 @@ export default function App({ store: storeProp, ledger = null }) {
 
   const [tab, setTab] = useState(initialTab);
   const [tabDir, setTabDir] = useState(0);
-  const [entries, setEntries] = useState([]);
-  const [groups, setGroups] = useState([]);
+  const [entries, setEntries] = useRecordState();
+  const [groups, setGroups] = useRecordState();
   const [restored, setRestored] = useState(null);
   const [resetSignal, setResetSignal] = useState(0);
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -180,7 +190,6 @@ export default function App({ store: storeProp, ledger = null }) {
 
   // Single-store hydration & persistence (gated on `hydrated` to prevent mount wipe)
   useEffect(() => {
-    historyStore.setAdapter(createStorageLedgerAdapter(store));
     setEntries(loadHistory(store));
     setGroups(loadGroups(store));
     const acked = hasAcknowledged(store);

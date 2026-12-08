@@ -19,24 +19,3 @@ export {
   type StorageLike,
   type ThemeId,
 } from './preferences-store';
-
-export {
-  DEFAULT_FIELD_TEMPLATE,
-  DEFAULT_PIPETTES,
-  INITIAL_HISTORY_STATE,
-  createHistoryStore,
-  createMemoryLedgerAdapter,
-  createStorageLedgerAdapter,
-  historyStore,
-  useHistorySelector,
-  useHistoryState,
-  type CustomRecipe,
-  type ExperimentGroup,
-  type FieldTemplateItem,
-  type HistoryEntry,
-  type HistoryState,
-  type HistoryStore,
-  type LedgerAdapter,
-  type LedgerSnapshot,
-  type PipetteProfile,
-} from './history-store';

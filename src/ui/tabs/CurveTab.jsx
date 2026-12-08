@@ -111,29 +111,43 @@ export default function CurveTab({ onRecord, onSave, restored }) {
 
   const activePreset = useMemo(() => EQUILIBRIUM_PRESETS.find((p) => p.id === presetId) ?? EQUILIBRIUM_PRESETS[0], [presetId]);
 
-  const eqOutcome = useMemo(() => {
+  const equilibriumSpec = useMemo(() => {
     if (mode !== 'speciation') return null;
+    const temp = n(eqTempC);
+    return { ...activePreset.spec, activityModel, temperatureC: Number.isFinite(temp) ? temp : 25 };
+  }, [mode, activePreset, activityModel, eqTempC]);
+
+  const eqSweep = useMemo(() => {
+    if (!equilibriumSpec) return null;
     try {
-      const phVal = n(eqPh), tempVal = n(eqTempC);
-      const baseSpec = { ...activePreset.spec, activityModel, temperatureC: Number.isFinite(tempVal) ? tempVal : 25 };
-      return { point: speciate({ ...baseSpec, ph: phVal }), sweep: speciationSweep(baseSpec, SWEEP_PH_GRID), err: null };
-    } catch (e) { return { point: null, sweep: null, err: errorMessage(e, t) }; }
-  }, [mode, activePreset, eqPh, activityModel, eqTempC, t]);
+      return { points: speciationSweep(equilibriumSpec, SWEEP_PH_GRID) };
+    } catch (error) { return { error }; }
+  }, [equilibriumSpec]);
+
+  const eqOutcome = useMemo(() => {
+    if (!equilibriumSpec) return null;
+    try {
+      const point = speciate({ ...equilibriumSpec, ph: n(eqPh) });
+      if (eqSweep?.error) throw eqSweep.error;
+      return { point, err: null };
+    } catch (error) { return { point: null, err: errorMessage(error, t) }; }
+  }, [equilibriumSpec, eqPh, eqSweep, t]);
 
   const eqPlotSpec = useMemo(() => {
-    if (!eqOutcome?.sweep?.length) return null;
-    const speciesIds = eqOutcome.sweep[0].species.filter((sp) => sp.id !== 'H' && sp.id !== 'OH').slice(0, 7);
+    const sweep = eqSweep?.points;
+    if (!eqOutcome?.point || !sweep?.length) return null;
+    const speciesIds = sweep[0].species.filter((sp) => sp.id !== 'H' && sp.id !== 'OH').slice(0, 7);
     const phVal = n(eqPh);
     return {
       title: `${locale === 'zh' ? activePreset.label.zh : activePreset.label.en} (${activityModel})`,
       xLabel: 'pH', yLabel: 'log₁₀[Species]', yUnit: 'mol/L', xDomain: [1, 13], yDomain: [-12, 0.5],
       series: speciesIds.map((sp, idx) => ({
         id: sp.id, label: sp.label || sp.id, kind: 'line', color: OKABE_ITO_PALETTE[idx % OKABE_ITO_PALETTE.length],
-        data: eqOutcome.sweep.map((res) => { const found = res.species.find((s) => s.id === sp.id); return { x: res.ph, y: found ? Math.max(-12, found.logC) : -12 }; }),
+        data: sweep.map((res) => { const found = res.species.find((s) => s.id === sp.id); return { x: res.ph, y: found ? Math.max(-12, found.logC) : -12 }; }),
       })),
       referenceLines: Number.isFinite(phVal) ? [{ axis: 'x', value: phVal, label: `pH = ${fmt(phVal, 2)}` }] : [],
     };
-  }, [eqOutcome, activePreset, activityModel, eqPh, locale]);
+  }, [eqOutcome, eqSweep, activePreset, activityModel, eqPh, locale]);
 
   const budget = useMemo(() => {
     if (!out) return null;
