@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { titrationCurve, findEquivalencePoint, equivalenceVolumes, locateEquivalencePoint, speciationCurve, speciate, speciationSweep, EQUILIBRIUM_PRESETS } from '../../core/equilibrium';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { locateEquivalencePoint, speciationCurve, speciate, EQUILIBRIUM_PRESETS } from '../../core/equilibrium';
 import { productUncertainty, glasswareUncertainty } from '../../core/uncertainty';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
@@ -7,6 +7,9 @@ import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
+import { createBackgroundCalculation } from '../../runtime/browser-calculations.mjs';
+import { computeTitration, computeEquilibrium } from '../../runtime/curve-jobs';
+import { isAbortError } from '../../runtime/calc-protocol';
 
 const ACID_TYPES = ['weakAcid', 'strongAcid', 'polyprotic'];
 const ACTIVITY_MODELS = [
@@ -30,11 +33,11 @@ function parseRows(text) {
 }
 
 function buildTitrationSpec(out, t) {
-  if (!out?.points?.length) return null;
+  if (!out?.volumes.length) return null;
   return {
     title: t('uiV3.curveTitrationTitle'),
     xLabel: t('uiV3.curveTitrantVol'), xUnit: 'mL', yLabel: 'pH', yDomain: [0, 14],
-    series: [{ id: 'ph', label: 'pH(V)', kind: 'line', color: OKABE_ITO_PALETTE[0], data: out.points.map((p) => ({ x: p.volumeMl, y: p.ph })) }],
+    series: [{ id: 'ph', label: 'pH(V)', kind: 'line', color: OKABE_ITO_PALETTE[0], data: Array.from(out.volumes, (volume, i) => ({ x: volume, y: out.pH[i] })) }],
     referenceLines: [...(out.eqVolumes ?? []).map((v, i) => ({ axis: 'x', value: v, label: `Veq${out.eqVolumes.length > 1 ? i + 1 : ''} = ${fmt(v, 2)} mL` })), { axis: 'y', value: 7, label: 'pH 7' }],
   };
 }
@@ -98,6 +101,10 @@ export default function CurveTab({ onRecord, onSave, restored }) {
   const [activityModel, setActivityModel] = useState(restored?.activityModel ?? 'davies');
   const [eqTempC, setEqTempC] = useState(restored?.temperatureC != null ? String(restored.temperatureC) : '25');
   const [out, setOut] = useState(null);
+  const [sweepState, setSweepState] = useState(null);
+  const [modelPending, setModelPending] = useState(false);
+  const jobs = useRef(null);
+  const modelRequest = useRef(null);
   const [located, setLocated] = useState(null);
   const [err, setErr] = useState(null);
   const [uncOpen, setUncOpen] = useState(false);
@@ -106,6 +113,16 @@ export default function CurveTab({ onRecord, onSave, restored }) {
   const [zoomed, setZoomed] = useState(false);
   const [resetZoomSignal, setResetZoomSignal] = useState(0);
 
+  useEffect(() => {
+    const titration = createBackgroundCalculation('titration', computeTitration, 10000);
+    const equilibrium = createBackgroundCalculation('equilibrium', computeEquilibrium, 10000);
+    jobs.current = { titration, equilibrium };
+    return () => { titration.dispose(); equilibrium.dispose(); jobs.current = null; };
+  }, []);
+  useEffect(() => {
+    setModelPending(false);
+    return () => modelRequest.current?.abort();
+  }, [mode, acidType, pka, pkaList, conc, volume, titrant]);
   useEffect(() => { setOut(null); setErr(null); }, [acidType, pka, pkaList, conc, volume, titrant]);
   useEffect(() => { setLocated(null); setErr(null); }, [rowsText]);
 
@@ -117,12 +134,19 @@ export default function CurveTab({ onRecord, onSave, restored }) {
     return { ...activePreset.spec, activityModel, temperatureC: Number.isFinite(temp) ? temp : 25 };
   }, [mode, activePreset, activityModel, eqTempC]);
 
-  const eqSweep = useMemo(() => {
-    if (!equilibriumSpec) return null;
-    try {
-      return { points: speciationSweep(equilibriumSpec, SWEEP_PH_GRID) };
-    } catch (error) { return { error }; }
+  useEffect(() => {
+    if (!equilibriumSpec) return undefined;
+    const request = new AbortController();
+    jobs.current.equilibrium.run({ spec: equilibriumSpec, pHValues: SWEEP_PH_GRID }, request.signal)
+      .then(({ sweep }) => {
+        if (!request.signal.aborted) setSweepState({ spec: equilibriumSpec, points: sweep });
+      })
+      .catch((error) => {
+        if (!request.signal.aborted && !isAbortError(error)) setSweepState({ spec: equilibriumSpec, error });
+      });
+    return () => request.abort();
   }, [equilibriumSpec]);
+  const eqSweep = sweepState?.spec === equilibriumSpec ? sweepState : null;
 
   const eqOutcome = useMemo(() => {
     if (!equilibriumSpec) return null;
@@ -161,17 +185,34 @@ export default function CurveTab({ onRecord, onSave, restored }) {
     } catch { return null; }
   }, [out, buretteMl, titrantRelPct, titrant]);
 
-  function runModel() {
+  async function runModel() {
+    modelRequest.current?.abort();
+    const request = new AbortController();
+    modelRequest.current = request;
+    setModelPending(true);
+    setOut(null);
+    setErr(null);
     try {
       const base = { conc: n(conc), volumeMl: n(volume), titrantConc: n(titrant) };
-      const spec = acidType === 'strongAcid' ? { ...base, strongAcid: true }
-        : acidType === 'polyprotic' ? (() => { const pKas = parsePkaList(pkaList); if (!pKas) throw new Error('pkaListInvalid'); return { ...base, pKas }; })()
-        : { ...base, pKa: n(pka) };
-      const eqVolumes = equivalenceVolumes(spec), first = findEquivalencePoint(spec), points = titrationCurve({ ...spec, points: 200 });
-      setOut({ points, eqVolumes, first }); setErr(null);
-      const inputs = acidType === 'polyprotic' ? { acidType, pKas: parsePkaList(pkaList), ...base } : { acidType, pKa: acidType === 'strongAcid' ? null : n(pka), ...base };
-      saveRecord({ kind: 'titrationCurve', inputs, outputs: { equivalenceMl: first.volumeMl, equivalencePh: first.ph }, summary: recordSummary({ kind: 'titrationCurve', inputs, outputs: { equivalenceMl: first.volumeMl, equivalencePh: first.ph } }, t) });
-    } catch (e) { setErr(e.message === 'pkaListInvalid' ? t('curve.pkaListHint') : errorMessage(e, t)); setOut(null); }
+      const pKas = acidType === 'polyprotic' ? parsePkaList(pkaList) : null;
+      if (acidType === 'polyprotic' && !pKas) throw new Error('pkaListInvalid');
+      const acid = pKas ? { pKas } : acidType === 'strongAcid' ? { strongAcid: true } : { pKa: n(pka) };
+      const result = await jobs.current.titration.run({ ...base, ...acid, points: 200 }, request.signal);
+      if (request.signal.aborted) return;
+      setOut(result);
+      const inputs = { acidType, ...base, ...(pKas ? { pKas } : { pKa: acid.pKa ?? null }) };
+      const outputs = { equivalenceMl: result.first.volumeMl, equivalencePh: result.first.ph };
+      saveRecord({ kind: 'titrationCurve', inputs, outputs, summary: recordSummary({ kind: 'titrationCurve', inputs, outputs }, t) });
+    } catch (error) {
+      if (!request.signal.aborted && !isAbortError(error)) {
+        setErr(error.message === 'pkaListInvalid' ? t('curve.pkaListHint') : errorMessage(error, t));
+      }
+    } finally {
+      if (modelRequest.current === request && !request.signal.aborted) {
+        modelRequest.current = null;
+        setModelPending(false);
+      }
+    }
   }
 
   function runMeasured() {
@@ -188,6 +229,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
   const acidAlphaSpec = useMemo(() => (out ? buildAcidSpeciationSpec(acidType, pka, pkaList, t) : null), [out, acidType, pka, pkaList, t]);
   const measuredSpecs = useMemo(() => (located ? buildMeasuredSpecs(located.rows, located, t) : null), [located, t]);
   const activeErr = mode === 'speciation' ? eqOutcome?.err : err;
+  const pending = mode === 'model' ? modelPending : Boolean(equilibriumSpec && !eqSweep && !activeErr);
   const hasOutput = Boolean((mode === 'model' && out) || (mode === 'measured' && located) || (mode === 'speciation' && eqOutcome?.point) || activeErr);
 
   return (
@@ -229,6 +271,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
       </WorkbenchForm>
 
       <WorkbenchOutput>
+        {pending && <span role="status">{t('curve.computing')}</span>}
         {activeErr && <div className="lc-banner lc-banner--err msg-err" role="alert">{activeErr}</div>}
         {mode === 'model' && out && (
           <>
@@ -305,7 +348,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
             {eqPlotSpec && <div className="lc-plot-wrap"><PlotToolbar spec={eqPlotSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...eqPlotSpec} height={290} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
           </>
         )}
-        {!hasOutput && <div className="lc-empty"><ApparatusArt tab="curve" size={56} /></div>}
+        {!hasOutput && !pending && <div className="lc-empty"><ApparatusArt tab="curve" size={56} /></div>}
       </WorkbenchOutput>
     </div>
   );

@@ -623,14 +623,16 @@ interface DisclaimerPoint {
   en: string;
 }
 
-function usedMetaFields(entries: ReadonlyArray<HistoryEntryLike>): MetaFieldDef[] {
+function usedMetaFields(
+  entries: ReadonlyArray<HistoryEntryLike>,
+  template: readonly MetaFieldDef[] = getTemplate().filter((field) => field !== null),
+): MetaFieldDef[] {
   const seen = new Set<string>();
   for (const e of entries) {
     if (e?.meta && typeof e.meta === 'object') {
       for (const k of Object.keys(e.meta)) seen.add(k);
     }
   }
-  const template = (getTemplate() as MetaFieldDef[]) ?? [];
   const ordered = template.filter((f) => seen.has(f.key));
   const orphans = [...seen]
     .filter((k) => !templateField(template, k))
@@ -650,31 +652,37 @@ export function detailColumns(entries: ReadonlyArray<HistoryEntryLike> | null | 
   inputKeys: string[];
   outputKeys: string[];
 } {
-  const inputKeys: string[] = [];
-  const outputKeys: string[] = [];
+  const inputKeys = new Set<string>();
+  const outputKeys = new Set<string>();
   for (const e of entries ?? []) {
     for (const k of Object.keys(e?.inputs ?? {})) {
-      if (!inputKeys.includes(k)) inputKeys.push(k);
+      inputKeys.add(k);
     }
     for (const k of Object.keys(e?.outputs ?? {})) {
-      if (!outputKeys.includes(k)) outputKeys.push(k);
+      outputKeys.add(k);
     }
   }
-  return { inputKeys, outputKeys };
+  return { inputKeys: [...inputKeys], outputKeys: [...outputKeys] };
+}
+
+interface RowOptions {
+  template?: readonly MetaFieldDef[];
+  limit?: number;
 }
 
 export function toXlsxRows(
   entries: ReadonlyArray<HistoryEntryLike> | null | undefined,
   locale: ExportLocale = 'zh',
+  options: RowOptions = {},
 ): unknown[][] {
   const list = entries ?? [];
-  const fields = usedMetaFields(list);
+  const fields = usedMetaFields(list, options.template);
   const noteLabel = locale === 'en' ? 'Note' : '备注';
   const baseCols = locale === 'en' ? CSV_COLUMNS_EN : CSV_COLUMNS_ZH;
   const rows: unknown[][] = [
     [...baseCols, noteLabel, ...fields.map((f) => labelOf(f, locale))],
   ];
-  for (const e of list) {
+  for (const e of options.limit === undefined ? list : list.slice(0, options.limit)) {
     rows.push([
       formatLocalStamp(e?.at, locale),
       formatKindName(e?.kind, locale),
@@ -691,14 +699,14 @@ export function toXlsxRows(
 export function toXlsxDetailedRows(
   entries: ReadonlyArray<HistoryEntryLike> | null | undefined,
   locale: ExportLocale = 'zh',
-  only?: { inputKeys?: string[]; outputKeys?: string[] },
+  only?: RowOptions & { inputKeys?: string[]; outputKeys?: string[] },
 ): unknown[][] {
   const list = entries ?? [];
-  const derived = detailColumns(list);
-  const inputKeys = only?.inputKeys ?? derived.inputKeys;
-  const outputKeys = only?.outputKeys ?? derived.outputKeys;
+  const derived = only?.inputKeys && only.outputKeys ? only : detailColumns(list);
+  const inputKeys = only?.inputKeys ?? derived.inputKeys ?? [];
+  const outputKeys = only?.outputKeys ?? derived.outputKeys ?? [];
   const io = locale === 'en' ? { in: 'in', out: 'out' } : { in: '输入', out: '结果' };
-  const fields = usedMetaFields(list);
+  const fields = usedMetaFields(list, only?.template);
   const noteLabel = locale === 'en' ? 'Note' : '备注';
   const header: unknown[] = [
     ...(DETAIL_META[locale] ?? DETAIL_META.zh),
@@ -708,7 +716,7 @@ export function toXlsxDetailedRows(
     ...fields.map((f) => labelOf(f, locale)),
   ];
   const rows: unknown[][] = [header];
-  for (const e of list) {
+  for (const e of only?.limit === undefined ? list : list.slice(0, only.limit)) {
     rows.push([
       formatLocalStamp(e?.at, locale),
       formatKindName(e?.kind, locale),
@@ -727,25 +735,24 @@ export function widthsFor(
   options: { min?: number; max?: number } = {},
 ): number[] {
   const { min = 8, max = 42 } = options;
-  let cols = 0;
-  for (let i = 0; i < rows.length; i += 1) {
-    const len = rows[i]!.length;
-    if (len > cols) cols = len;
-  }
-  const out: number[] = [];
-  for (let c = 0; c < cols; c += 1) {
-    let widest = 0;
-    for (let r = 0; r < rows.length; r += 1) {
-      const s = String(rows[r]![c] ?? '');
-      let width = 0;
-      for (const ch of s) {
-        width += /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦]/.test(ch) ? 2 : 1;
+  const widest: number[] = [];
+  const cap = max - 2;
+  for (const row of rows) {
+    for (let c = 0; c < row.length; c += 1) {
+      const previous = widest[c] ?? 0;
+      if (previous >= cap) {
+        widest[c] = previous;
+        continue;
       }
-      if (width > widest) widest = width;
+      let width = 0;
+      for (const ch of String(row[c] ?? '')) {
+        width += /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦]/.test(ch) ? 2 : 1;
+        if (width >= cap) break;
+      }
+      widest[c] = Math.max(previous, width);
     }
-    out.push(Math.min(max, Math.max(min, widest + 2)));
   }
-  return out;
+  return widest.map((width) => Math.min(max, Math.max(min, width + 2)));
 }
 
 export interface XlsxNotesDetail {
@@ -854,6 +861,7 @@ export interface XlsxPlanOptions {
   now?: Date;
   locale?: ExportLocale;
   appVersion?: string;
+  template?: readonly MetaFieldDef[];
 }
 
 export interface XlsxPlanResult {
@@ -877,6 +885,7 @@ export function xlsxPlan(
     now = new Date(),
     locale = 'zh',
     appVersion,
+    template,
   } = options;
   const zh = locale !== 'en';
   const which: XlsxView = XLSX_VIEWS.includes(view) ? view : 'record';
@@ -888,8 +897,8 @@ export function xlsxPlan(
   const outputKeys = which === 'data' ? keep(columns?.outputs, allOut) : allOut;
 
   const rows = which === 'data'
-    ? toXlsxDetailedRows(entries, locale, { inputKeys, outputKeys })
-    : toXlsxRows(entries, locale);
+    ? toXlsxDetailedRows(entries, locale, { inputKeys, outputKeys, template })
+    : toXlsxRows(entries, locale, { template });
 
   const notes = toXlsxNotes(locale, entries?.length ?? 0, {
     exported: formatLocalStamp(now.toISOString(), locale),
@@ -915,4 +924,15 @@ export function xlsxPlan(
     noteSheetName: zh ? '说明' : 'Notes',
     filename: `lab-calc-${tag[which]}-${day}.xlsx`,
   };
+}
+
+export async function buildHistoryWorkbook(entries: readonly HistoryEntryLike[], options: XlsxPlanOptions) {
+  const plan = xlsxPlan(entries, options);
+  const bytes = await toXlsxAsync(plan.rows, {
+    sheetName: plan.sheetName,
+    widths: plan.widths,
+    extraSheets: [{ name: plan.noteSheetName, rows: plan.notes, widths: plan.noteWidths }],
+    now: options.now,
+  });
+  return { bytes, filename: plan.filename };
 }

@@ -865,6 +865,7 @@ export const zh = {
     titrantConc: '滴定液浓度 (mol/L)',
     titrantHint: '强碱，如 NaOH',
     run: '计算并绘制',
+    computing: '正在计算曲线…',
     equivalenceUnit: 'mL 等当点',
     equivalenceNote: '第一个等当点 pH {ph}（弱酸被强碱滴定时大于 7）',
     equivalenceVolume: '等当点体积',
@@ -1386,6 +1387,7 @@ export const zh = {
      * 只说「保存失败」等于让用户知道坏消息却不给出口。
      */
     saveFailedTitle: '历史已停止保存',
+    exportingWorkbook: '正在生成 Excel 工作簿…',
     savingRecords: '正在保存实验记录…',
     saveFailedBody: '存储空间已满，或浏览器不允许写入。新算的记录在刷新后会丢失 —— 请立即导出备份。',
     saveFailedExport: '导出备份',

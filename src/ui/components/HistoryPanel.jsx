@@ -212,6 +212,7 @@ export default function HistoryPanel({
    * the click. This holds the format so the preview can show them first.
    */
   const [preview, setPreview] = useState(null);
+  const [workbooksPending, setWorkbooksPending] = useState(0);
   const [previewSealCode, setPreviewSealCode] = useState(null);
 
   useEffect(() => {
@@ -342,8 +343,10 @@ export default function HistoryPanel({
       });
       return;
     }
+    const workbook = format === 'xlsx' || format === 'xlsxData';
     setPreview({
       format,
+      workbook: workbook ? { rows: exportRows, columns: columns ?? undefined, locale } : null,
       plan: exportPreview(exportRows, {
         format,
         locale,
@@ -364,11 +367,9 @@ export default function HistoryPanel({
    * there and reports what happened; a caller that ignores the report is back
    * to the silent behaviour this replaced.
    *
-   * The .xlsx case additionally waits on a lazily-imported writer, which is
-   * where the fetch can fail — worth telling the user about rather than
-   * swallowing, which was already the behaviour here.
+   * Workbook downloads use the rows and options captured by the preview.
    */
-  async function doExport(format) {
+  async function doExport({ format, workbook }) {
     setMenuOpen(false);
     const rows = exportRows;
     let result = SAVE_VIA_SHARE;
@@ -382,10 +383,13 @@ export default function HistoryPanel({
       // ways, and the only thing the menu decides is which. Record is listed
       // first because it is the one that fits on screen — see `xlsxPlan`.
       const view = format === 'xlsxData' ? 'data' : 'record';
+      setWorkbooksPending((count) => count + 1);
       try {
-        result = await downloadXlsx(rows, { locale, view, columns: columns ?? undefined });
+        result = await downloadXlsx(workbook.rows, { locale: workbook.locale, view, columns: workbook.columns });
       } catch {
         result = SAVE_FAILED;
+      } finally {
+        setWorkbooksPending((count) => count - 1);
       }
     } else result = await downloadMarkdown(rows, locale);
 
@@ -690,7 +694,7 @@ export default function HistoryPanel({
             </>
           )}
           <div className="export-preview-actions">
-            <button type="button" className="primary" onClick={() => { doExport(preview.format); setPreview(null); }}>
+            <button type="button" className="primary" onClick={() => { doExport(preview); setPreview(null); }}>
               {t('history.previewConfirm')}
             </button>
             <button type="button" className="link-btn" onClick={() => setPreview(null)}>
@@ -699,6 +703,8 @@ export default function HistoryPanel({
           </div>
         </div>
       )}
+
+      {workbooksPending > 0 && <span role="status">{t('history.exportingWorkbook')}</span>}
 
       {verifyBanner && (() => {
         const isOk = verifyBanner.status === 'verified'

@@ -86,10 +86,22 @@ for (const ref of [...scripts.map((s) => s.src), ...stylesheets, ...preloads]) {
 
 // 2. Service worker build-id stamp check
 const swPath = path.join(DIST, 'sw.js');
+const workerAssets = fs.existsSync(path.join(DIST, 'assets'))
+  ? fs.readdirSync(path.join(DIST, 'assets')).filter((name) => /^calc\.worker-[\w-]+\.js$/.test(name))
+  : [];
+if (!workerAssets.length) errors.push('Missing built calculation Worker in dist/assets');
+for (const worker of workerAssets) {
+  if (!fs.statSync(path.join(DIST, 'assets', worker)).size) errors.push(`Empty calculation Worker: ${worker}`);
+}
 if (fs.existsSync(swPath)) {
   const swText = fs.readFileSync(swPath, 'utf8');
   if (swText.includes('__BUILD_ID__')) {
     errors.push('dist/sw.js still contains unreplaced __BUILD_ID__ placeholder');
+  }
+  for (const worker of workerAssets) {
+    if (!swText.includes(JSON.stringify(`./assets/${worker}`))) {
+      errors.push(`Calculation Worker missing from offline precache: ${worker}`);
+    }
   }
 }
 

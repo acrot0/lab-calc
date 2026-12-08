@@ -871,6 +871,7 @@ export const en = {
     titrantConc: 'Titrant concentration (mol/L)',
     titrantHint: 'Strong base, e.g. NaOH',
     run: 'Calculate and plot',
+    computing: 'Calculating the curve…',
     equivalenceUnit: 'mL equivalence',
     equivalenceNote: 'First equivalence at pH {ph} (above 7 for a weak acid titrated with a strong base)',
     equivalenceVolume: 'Equivalence volume',
@@ -1394,6 +1395,7 @@ export const en = {
      * nothing else.
      */
     saveFailedTitle: 'History has stopped saving',
+    exportingWorkbook: 'Preparing the Excel workbook…',
     savingRecords: 'Saving experiment records…',
     saveFailedBody: 'Storage is full, or the browser is blocking writes. Calculations made now will be gone after a reload — export a backup immediately.',
     saveFailedExport: 'Export backup',

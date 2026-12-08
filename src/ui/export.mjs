@@ -5,7 +5,6 @@
  */
 import {
   CSV_COLUMNS_ZH,
-  CSV_COLUMNS_EN,
   UTF8_BOM,
   escapeCsvField,
   formatLocalStamp,
@@ -18,7 +17,7 @@ import {
   toXlsxDetailedRows,
   toXlsxNotes,
   xlsxPlan,
-  toXlsxAsync,
+  buildHistoryWorkbook,
 } from '../export/xlsx-stream';
 import {
   BUNDLE_FORMAT,
@@ -29,6 +28,8 @@ import {
   toMarkdown,
 } from '../export/bundle';
 import { saveFile } from './save-file.mjs';
+import { getTemplate } from './field-template.mjs';
+import { createBackgroundCalculation } from '../runtime/browser-calculations.mjs';
 
 export {
   CSV_COLUMNS_ZH as CSV_COLUMNS,
@@ -70,29 +71,22 @@ export function formatBytes(bytes) {
 
 export function exportPreview(entries, { format = 'csv', locale = 'zh', columns, limit = 3 } = {}) {
   const list = entries ?? [];
-  if (format === 'xlsx' || format === 'xlsxData') {
-    const which = format === 'xlsxData' ? 'data' : 'record';
-    const { inputKeys: allIn, outputKeys: allOut } = detailColumns(list);
-    const keep = (req, known) => (req ? req.filter((k) => known.includes(k)) : known);
-    const rows = which === 'data'
-      ? toXlsxDetailedRows(list, locale, { inputKeys: keep(columns?.inputs, allIn), outputKeys: keep(columns?.outputs, allOut) })
-      : toXlsxRows(list, locale);
-    return {
-      format,
-      columns: (rows[0] ?? []).map(String),
-      total: list.length,
-      rows: rows.slice(1, 1 + limit).map((r) => r.map((c) => (c == null ? '' : String(c)))),
-    };
+  const rowLimit = Math.max(0, Math.trunc(Number(limit)) || 0);
+  let rows;
+  if (format === 'xlsxData') {
+    const { inputKeys, outputKeys } = detailColumns(list);
+    const keep = (requested, known) => requested ? requested.filter((key) => known.includes(key)) : known;
+    rows = toXlsxDetailedRows(list, locale, {
+      inputKeys: keep(columns?.inputs, inputKeys), outputKeys: keep(columns?.outputs, outputKeys), limit: rowLimit,
+    });
+  } else {
+    rows = toXlsxRows(list, locale, { limit: rowLimit });
   }
-  const baseCols = locale === 'en' ? CSV_COLUMNS_EN : CSV_COLUMNS_ZH;
-  const noteLabel = locale === 'en' ? 'Note' : '备注';
-  const xlsxRows = toXlsxRows(list, locale);
-  const header = xlsxRows[0] ? xlsxRows[0].map(String) : [...baseCols, noteLabel];
   return {
-    format: format === 'markdown' ? 'markdown' : 'csv',
-    columns: header,
+    format: format === 'xlsx' || format === 'xlsxData' || format === 'markdown' ? format : 'csv',
+    columns: rows[0].map(String),
     total: list.length,
-    rows: xlsxRows.slice(1, 1 + limit).map((r) => r.map((c) => (c == null ? '' : String(c)))),
+    rows: rows.slice(1).map((row) => row.map((cell) => (cell == null ? '' : String(cell)))),
   };
 }
 
@@ -133,14 +127,18 @@ export async function downloadSealedBundle(entries, opts = {}) {
 }
 
 export async function downloadXlsx(entries, { view = 'record', columns, now = new Date(), locale = 'zh' } = {}) {
-  const plan = xlsxPlan(entries, { view, columns, now, locale });
-  const bytes = await toXlsxAsync(plan.rows, {
-    sheetName: plan.sheetName,
-    widths: plan.widths,
-    extraSheets: [{ name: plan.noteSheetName, rows: plan.notes, widths: plan.noteWidths }],
-    now,
-  });
-  return saveFile(bytes, plan.filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const job = createBackgroundCalculation('xlsxExport',
+    ({ entries: items, options }) => buildHistoryWorkbook(items, options), 30000);
+  let workbook;
+  try {
+    workbook = await job.run({
+      entries: entries ?? [],
+      options: { view, columns, now, locale, template: getTemplate() },
+    });
+  } finally {
+    job.dispose();
+  }
+  return saveFile(workbook.bytes, workbook.filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 
 export function mergeEntries(existing, incoming, max = Infinity) {

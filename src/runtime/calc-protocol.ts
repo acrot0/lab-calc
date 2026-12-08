@@ -1,3 +1,9 @@
+import type {
+  EquivalencePointResult, SpeciationResult, SpeciationSweepSpec, SpeciateSpec, TitrationSpec,
+} from '../core/equilibrium';
+import type { HistoryEntryLike } from '../export/csv';
+import type { XlsxPlanOptions } from '../export/xlsx-stream';
+
 /**
  * Typed 7-channel Latest-Wins Transferable Worker RPC protocol & client.
  *
@@ -32,18 +38,17 @@ export const DEFAULT_WATCHDOG_MS = 2500;
 
 export interface CalcChannelMap {
   titration: {
-    payload: Record<string, unknown>;
-    result: Record<string, unknown> & {
-      volumes?: Float64Array | number[];
-      pH?: Float64Array | number[];
+    payload: TitrationSpec;
+    result: {
+      volumes: Float64Array;
+      pH: Float64Array;
+      first: EquivalencePointResult;
+      eqVolumes: number[];
     };
   };
   equilibrium: {
-    payload: Record<string, unknown>;
-    result: Record<string, unknown> & {
-      pHGrid?: Float64Array | number[];
-      fractions?: Float64Array[] | number[][];
-    };
+    payload: { spec: SpeciationSweepSpec; pHValues: readonly number[] } | SpeciateSpec;
+    result: { sweep: SpeciationResult[] } | { result: SpeciationResult };
   };
   curveFit: {
     payload: {
@@ -87,12 +92,12 @@ export interface CalcChannelMap {
   };
   xlsxExport: {
     payload: {
-      rows: unknown[][];
-      options?: Record<string, unknown>;
+      entries: readonly HistoryEntryLike[];
+      options: XlsxPlanOptions;
     };
     result: {
       bytes: Uint8Array;
-      filename?: string;
+      filename: string;
     };
   };
 }
@@ -119,6 +124,7 @@ export interface CalcRpcError {
   name: string;
   message: string;
   code?: string;
+  params?: Record<string, unknown>;
 }
 
 export type CalcRpcResponse<C extends CalcChannel = CalcChannel> =
@@ -182,6 +188,8 @@ export class CalcWorkerTimeoutError extends Error {
     this.timeoutMs = timeoutMs;
   }
 }
+
+export class CalcWorkerTransportError extends Error {}
 
 /**
  * Recursively collect unique transferable `ArrayBuffer`s from a payload/result.
@@ -282,7 +290,7 @@ export class CalcWorkerClient {
   cancelChannel(channel: CalcChannel, reason = 'Cancelled'): void {
     const active = this.activeByChannel.get(channel);
     if (!active) return;
-    this.settlePending(active, false, createAbortError(reason));
+    this.cancelPending(active, reason);
   }
 
   /**
@@ -303,7 +311,7 @@ export class CalcWorkerClient {
     // Latest-Wins: supersede any in-flight call on this channel.
     const prior = this.activeByChannel.get(channel);
     if (prior) {
-      this.settlePending(prior, false, createAbortError(`Superseded on channel "${channel}"`));
+      this.cancelPending(prior, `Superseded on channel "${channel}"`);
     }
 
     const id = this.nextId++;
@@ -336,7 +344,7 @@ export class CalcWorkerClient {
 
       if (options.signal) {
         const onAbort = () => {
-          this.settlePending(entry, false, createAbortError('Calculation aborted by caller'));
+          this.cancelPending(entry, 'Calculation aborted by caller');
         };
         options.signal.addEventListener('abort', onAbort, { once: true });
         entry.cleanupSignal = () => options.signal?.removeEventListener('abort', onAbort);
@@ -365,12 +373,14 @@ export class CalcWorkerClient {
   private ensureWorker(): WorkerLike | null {
     if (this.worker) return this.worker;
     if (this.workerDisabled || !this.workerFactory) return null;
-    if (typeof globalThis.Worker !== 'function' && !this.workerFactory) return null;
 
     try {
       const w = this.workerFactory();
       w.onmessage = (ev: MessageEvent) => this.handleWorkerMessage(ev);
-      w.onerror = (ev: ErrorEvent) => this.handleWorkerCrash(ev?.message || 'Worker error');
+      w.onerror = (ev: ErrorEvent) => {
+        ev.preventDefault?.();
+        this.handleWorkerCrash(ev.message || 'Worker error');
+      };
       w.onmessageerror = () => this.handleWorkerCrash('Worker message deserialization error');
       this.worker = w;
       return w;
@@ -410,11 +420,12 @@ export class CalcWorkerClient {
 
   private handleWorkerCrash(message: string): void {
     this.terminateWorker();
-    const err = new Error(message);
-    this.rejectAllPending(err);
+    this.rejectAllPending(new CalcWorkerTransportError(message));
     if (this.autoRespawn && !this.disposed && this.workerFactory) {
       this.respawnCount += 1;
       this.ensureWorker();
+    } else {
+      this.workerDisabled = true;
     }
   }
 
@@ -423,7 +434,7 @@ export class CalcWorkerClient {
     if (!msg || typeof msg !== 'object' || typeof msg.id !== 'number') return;
 
     const entry = this.pendingById.get(msg.id);
-    if (!entry) return;
+    if (!entry || msg.channel !== entry.channel || msg.seq !== entry.seq) return;
 
     // Ignore stale response if a newer sequence has superseded this channel.
     if (this.channelSeq.get(entry.channel) !== entry.seq) {
@@ -437,10 +448,16 @@ export class CalcWorkerClient {
       const err = new Error(msg.error?.message || 'Worker calculation failed');
       err.name = msg.error?.name || 'Error';
       if (msg.error?.code) {
-        (err as Error & { code?: string }).code = msg.error.code;
+        Object.assign(err, { code: msg.error.code, params: msg.error.params ?? {} });
       }
       this.settlePending(entry, false, err);
     }
+  }
+
+  private cancelPending(entry: PendingEntry, reason: string): void {
+    this.settlePending(entry, false, createAbortError(reason));
+    // A synchronous solver cannot receive a cancel message while it is running.
+    if (this.pendingById.size === 0) this.terminateWorker();
   }
 
   private runOnMainThread<C extends CalcChannel>(
@@ -541,7 +558,9 @@ export function attachCalcWorkerServer(
     const req = ev.data as CalcRpcRequest | undefined;
     if (!req || typeof req !== 'object' || typeof req.id !== 'number') return;
 
-    const handler = handlers[req.channel] as ((payload: unknown) => unknown | Promise<unknown>) | undefined;
+    const handler = Object.hasOwn(handlers, req.channel)
+      ? handlers[req.channel] as ((payload: unknown) => unknown | Promise<unknown>) | undefined
+      : undefined;
     if (!handler) {
       const resp: CalcRpcResponse = {
         id: req.id,
@@ -567,7 +586,7 @@ export function attachCalcWorkerServer(
       scope.postMessage(resp, transfer);
     } catch (err) {
       const e = err instanceof Error ? err : new Error(String(err));
-      const code = (err as { code?: unknown } | null)?.code;
+      const { code, params } = e as Error & { code?: unknown; params?: Record<string, unknown> };
       const resp: CalcRpcResponse = {
         id: req.id,
         channel: req.channel,
@@ -576,7 +595,7 @@ export function attachCalcWorkerServer(
         error: {
           name: e.name || 'Error',
           message: e.message || 'Calculation failed',
-          ...(typeof code === 'string' ? { code } : {}),
+          ...(typeof code === 'string' ? { code, params } : {}),
         },
       };
       scope.postMessage(resp);
