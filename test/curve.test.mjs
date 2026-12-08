@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { titrationCurve, findEquivalencePoint, weakAcidCurveParams, speciationCurve } from '../src/core/equilibrium';
+import { titrationCurve, findEquivalencePoint, weakAcidCurveParams, speciationCurve, speciationSweep } from '../src/core/equilibrium';
 
 /**
  * The titration curve is generated from the exact equilibrium treatment rather
@@ -26,6 +26,13 @@ describe('weakAcidCurveParams', () => {
 
 describe('titrationCurve', () => {
   const base = { pKa: 4.76, conc: 0.1, volumeMl: 25, titrantConc: 0.1 };
+
+  it('should fail with a diagnostic before generating an oversized grid', () => {
+    const tooMany = expect.objectContaining({ code: 'curveTooManyPoints' });
+    expect(() => titrationCurve({ ...base, points: 2 ** 32 })).toThrow(tooMany);
+    expect(() => speciationCurve({ pKa: base.pKa, points: 10001 })).toThrow(tooMany);
+    expect(() => speciationSweep({ components: [] }, Array(10001).fill(7))).toThrow(tooMany);
+  });
 
   it('should start at the pH of the weak acid alone', () => {
     const pts = titrationCurve({ ...base, points: 50 });

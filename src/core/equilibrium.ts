@@ -22,6 +22,7 @@ const LN10 = Math.LN10;
 
 /** Most protons a single acid can realistically carry. */
 const MAX_PROTONS = 6;
+const MAX_CURVE_POINTS = 10000;
 
 const NEWTON_MAX_ITER = 200;
 const NEWTON_MAX_DAMPING = 40;
@@ -622,6 +623,7 @@ export function speciationCurve(spec: SpeciationCurveSpec): SpeciationCurveResul
   const kas = acid.pKas.map((v) => 10 ** -v);
   const points = spec.points ?? 120;
   if (!Number.isInteger(points) || points < 2) fail('pointsNotPositive', { points });
+  if (points > MAX_CURVE_POINTS) fail('curveTooManyPoints', { max: MAX_CURVE_POINTS });
 
   const bounds = acid.strong ? { min: 0, max: 0 } : arrayMinMax(acid.pKas);
   const phMin = clamp(spec.phMin ?? bounds.min - 3, 0, 14);
@@ -690,6 +692,7 @@ export function titrationCurve(
   if (!Number.isInteger(points) || points < 2) {
     fail('pointsNotPositive', { points });
   }
+  if (points > MAX_CURVE_POINTS) fail('curveTooManyPoints', { max: MAX_CURVE_POINTS });
   requirePositive(overshoot, 'overshoot');
 
   const count = p.strong ? 1 : p.kas.length;
@@ -2031,6 +2034,7 @@ export function speciationSweep(
   if (!Array.isArray(pHValues) || pHValues.length === 0) {
     fail('pointsNotPositive', { points: Array.isArray(pHValues) ? pHValues.length : 0 });
   }
+  if (pHValues.length > MAX_CURVE_POINTS) fail('curveTooManyPoints', { max: MAX_CURVE_POINTS });
   for (let i = 0; i < pHValues.length; i++) {
     const ph = pHValues[i];
     requireFinite(ph, 'ph');

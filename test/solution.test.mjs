@@ -11,6 +11,12 @@ import { ELEMENTS } from '../src/core/elements';
  */
 
 describe('parseFormula', () => {
+  it('should reject excessive nesting with a formula diagnostic', () => {
+    const nested = (depth) => '('.repeat(depth) + 'NaCl' + ')'.repeat(depth);
+    expect(molarMass(nested(256))).toBe(molarMass('NaCl'));
+    expect(() => parseFormula(nested(8000))).toThrow(expect.objectContaining({ code: 'formulaTooDeep' }));
+  });
+
   it('should count a single element', () => {
     expect(parseFormula('Na')).toEqual([{ element: 'Na', count: 1 }]);
   });

@@ -203,6 +203,7 @@ const MATCHING_CLOSE: Readonly<Record<string, string>> = Object.freeze({
 
 const CLOSING_BRACKETS = new Set<string>([')', ']', '}']);
 const MAX_MULTIPLIER = 1e9;
+const MAX_GROUP_DEPTH = 256;
 
 function parsePositiveNumber(text: string, whole: string): number {
   const val = Number(text);
@@ -290,6 +291,7 @@ function splitHydrateSegments(src: string, whole: string): string[] {
     const ch = src[i]!;
     if (ch === '(' || ch === '[' || ch === '{') {
       depth++;
+      if (depth > MAX_GROUP_DEPTH) fail('formulaTooDeep', { max: MAX_GROUP_DEPTH });
       continue;
     }
     if (CLOSING_BRACKETS.has(ch)) {
