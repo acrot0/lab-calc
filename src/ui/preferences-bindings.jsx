@@ -134,6 +134,7 @@ export function useTheme() {
   }), [store, preference, resolved, overrides]);
 }
 
+/** @internal */
 export function useMaterial() {
   const systemSolid = useSystemPreference('(prefers-reduced-transparency: reduce)');
   return { systemSolid, material: systemSolid ? 'solid' : 'frosted' };
@@ -164,6 +165,7 @@ export function useNavOrder() {
   }), [store, nav]);
 }
 
+/** @internal */
 export function useIconStyleName() {
   return usePreferenceSelector((state) => state.iconStyle);
 }

@@ -5,6 +5,8 @@ import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
 import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { searchQuickJump, moveSelection, instantEval, uiFallback } from '../quick-jump.mjs';
 
+const EMPTY_RECENT_TABS = [];
+
 function highlightMatch(text, query) {
   const needle = query.trim();
   const index = needle ? text.toLowerCase().indexOf(needle.toLowerCase()) : -1;
@@ -31,7 +33,7 @@ function highlightMatch(text, query) {
  * restoration — it is a second doorway into the one that exists.
  */
 export default function QuickJump({
-  open, onClose, tabs, current, entries, onGoTo, onReplay, onPrefill,
+  open, onClose, tabs, current, recent = EMPTY_RECENT_TABS, entries, onGoTo, onReplay, onPrefill,
 }) {
   const { t, locale } = useI18n();
   const tx = (key, params) => uiFallback(t, locale, key, params);
@@ -43,16 +45,12 @@ export default function QuickJump({
   const listRef = useRef(null);
   const copyTimerRef = useRef(null);
 
-  /*
-   * The palette's tab list follows the user's own nav order — the same order
-   * they curated in the bar editor — so the empty query shows their tools,
-   * not the developer's default ordering.
-   */
+  const emptyQuery = !query.trim();
   const orderedTabs = useMemo(() => {
     const byId = new Map(tabs.map((tab) => [tab.id, tab]));
     const seen = new Set();
     const out = [];
-    for (const id of order) {
+    for (const id of emptyQuery ? [...recent, ...order] : order) {
       const tab = byId.get(id);
       if (tab && !seen.has(id)) { out.push(tab); seen.add(id); }
     }
@@ -60,7 +58,7 @@ export default function QuickJump({
       if (!seen.has(tab.id)) { out.push(tab); seen.add(tab.id); }
     }
     return out;
-  }, [tabs, order]);
+  }, [tabs, order, emptyQuery, recent]);
 
   const instant = useMemo(() => instantEval(query), [query]);
 

@@ -41,7 +41,7 @@ const makeInitial = (r) => ({
   hydFormula: 'MgCl2', hydWaters: '6', hydMassG: '1.000',
 });
 
-export default function WeighTab({ onRecord, onSave, restored, resetSignal, theme = 'dark' }) {
+export default function WeighTab({ onRecord, onSave, onPrefill, restored, resetSignal, theme = 'dark' }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => makeInitial(restored));
@@ -194,6 +194,12 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
             ]}
             onSave={run} locale={locale}
           >
+            {onPrefill && live.res.inputs.molarity > 0 && (
+              <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('dilute', {
+                stockConc: live.res.inputs.molarity, title: live.res.inputs.formula,
+                targetConc: '', targetVolumeMl: '',
+              })}>{t('dilute.useWeighedStock')}</button>
+            )}
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
             <UncertaintyBudget
               open={uncOpen} onToggle={() => setUncOpen((v) => !v)} locale={locale} combinedRelative={budget?.relative ?? NaN}

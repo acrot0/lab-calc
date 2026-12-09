@@ -97,6 +97,7 @@ export default function App({ store: storeProp, ledger = null }) {
 
   const [tab, setTab] = useState(initialTab);
   const [tabDir, setTabDir] = useState(0);
+  const [recentTabs, setRecentTabs] = useState([]);
   const { entries, groups, ready, saveFailed, pending, edit } = useRecords(store, ledger);
   const [restored, setRestored] = useState(null);
   const [resetSignal, setResetSignal] = useState(0);
@@ -112,8 +113,12 @@ export default function App({ store: storeProp, ledger = null }) {
   const [exportFailed, setExportFailed] = useState(false);
   const [persistence, setPersistence] = useState(PERSIST_UNKNOWN);
   const [swUpdateFn, setSwUpdateFn] = useState(null);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
 
   const goTo = useCallback((next) => {
+    if (next !== tabRef.current) setRestored(null);
+    setRecentTabs((recent) => [next, ...recent.filter((id) => id !== next)].slice(0, 8));
     setTab((prev) => {
       setTabDir(tabDirection(prev, next, TAB_IDS));
       return next;
@@ -122,8 +127,6 @@ export default function App({ store: storeProp, ledger = null }) {
 
   const latest = useRef({ goTo });
   latest.current.goTo = goTo;
-  const tabRef = useRef(tab);
-  tabRef.current = tab;
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -327,19 +330,16 @@ export default function App({ store: storeProp, ledger = null }) {
     }
   }, [edit, ledger, fields, updateFields, saveInventory, saveTimers, saveWorkflows, saveRecipes, savePipettes]);
 
-  const replay = useCallback((entry) => {
-    const plan = planReplay(entry);
-    if (!plan) return;
-    goTo(plan.tab);
-    setRestored(plan.inputs);
-    setResetSignal((k) => k + 1);
-  }, [goTo]);
-
   const prefill = useCallback((targetTab, inputs) => {
     goTo(targetTab);
     setRestored(inputs ?? null);
     setResetSignal((k) => k + 1);
   }, [goTo]);
+
+  const replay = useCallback((entry) => {
+    const plan = planReplay(entry);
+    if (plan) prefill(plan.tab, plan.inputs);
+  }, [prefill]);
 
   const acceptNotice = useCallback(() => {
     preferences.update({ disclaimerAccepted: true });
@@ -354,9 +354,8 @@ export default function App({ store: storeProp, ledger = null }) {
 
   const runScenario = useCallback(() => {
     if (!scenario) return;
-    setRestored(scenario.inputs);
-    setResetSignal((k) => k + 1);
-  }, [scenario]);
+    prefill(scenario.tab, scenario.inputs);
+  }, [prefill, scenario]);
 
   return (
     <>
@@ -438,7 +437,7 @@ export default function App({ store: storeProp, ledger = null }) {
               <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
                 {active.id === 'dashboard'
                   ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} resetSignal={resetSignal} />
-                  : <ActiveTab onRecord={record} restored={restored} resetSignal={resetSignal} theme={resolved} />}
+                  : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} restored={restored} resetSignal={resetSignal} theme={resolved} />}
               </Suspense>
             </div>
             {!hideHistory && (
@@ -480,7 +479,7 @@ export default function App({ store: storeProp, ledger = null }) {
 
         {quickJumpOpen && (
           <Suspense fallback={null}>
-            <QuickJump open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} entries={visible} onGoTo={goTo} onReplay={replay} onPrefill={prefill} />
+            <QuickJump open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible} onGoTo={goTo} onReplay={replay} onPrefill={prefill} />
           </Suspense>
         )}
 

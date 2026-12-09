@@ -600,6 +600,8 @@ export const en = {
   },
   dilute: {
     title: 'Dilute',
+    useWeighedStock: 'Use as dilution stock',
+    usePlateStock: 'Use as 96-well stock',
     stockConc: 'Stock concentration',
     targetConc: 'Target concentration',
     targetVolume: 'Target volume (mL)',
@@ -1580,6 +1582,7 @@ export const en = {
     saveFailed: 'Storage unavailable, this change was not kept. Export a backup first.',
   },
   timers: {
+    usePlateLabel: 'Set up a plate timer',
     label: 'What',
     labelHint: 'e.g. shaker 65 °C, membrane transfer',
     duration: 'Duration',

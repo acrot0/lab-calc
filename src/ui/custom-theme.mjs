@@ -224,6 +224,7 @@ export function loadOverrides(store) {
 }
 
 /** Persist the overrides. Returns false when the store refused the write. */
+/** @internal */
 export function saveOverrides(store, overrides) {
   try {
     store.setItem(CUSTOM_KEY, JSON.stringify(migrateOverrides(overrides)));

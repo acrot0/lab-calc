@@ -482,6 +482,7 @@ export function loadTemplate(store) {
  * copy the user never asked for. What *is* stored for a built-in is an
  * override the user actually made (a relabelled or retired built-in).
  */
+/** @internal */
 export function saveTemplate(store, fields) {
   const userFields = (fields ?? []).filter((f) => {
     if (f.builtin !== true) return true;

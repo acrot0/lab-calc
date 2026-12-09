@@ -41,6 +41,7 @@ export const THEME_GROUPS = [
   { id: 'light', keys: PALETTE_KEYS.filter((k) => PALETTES[k].scheme === 'light') },
 ];
 
+/** @internal */
 export function detectTheme(osPrefersDark, stored) {
   if (stored && stored in THEMES) return stored;
   // An unknown preference (undefined/null) keeps dark rather than flipping to a
@@ -73,6 +74,7 @@ export function loadTheme(store) {
   }
 }
 
+/** @internal */
 export function saveTheme(store, theme) {
   try {
     store?.setItem(THEME_KEY, theme);

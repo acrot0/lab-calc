@@ -17,9 +17,9 @@ import { useLedgerData } from '../state/ledger-data.jsx';
  * a short chime — created with oscillators rather than an audio file, so
  * there is nothing to download and nothing to cache.
  */
-export default function TimersTab() {
+export default function TimersTab({ restored } = {}) {
   const { t } = useI18n();
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useState(restored?.label ?? '');
   const [duration, setDuration] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const sessionStart = useRef(Date.now());

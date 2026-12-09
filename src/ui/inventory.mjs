@@ -28,6 +28,7 @@ export { createMemoryStorage as memoryStore } from '../runtime/browser-storage';
  * record that stored "ok" and was read a year later would lie.
  */
 
+/** @internal */
 export const INVENTORY_KEY = 'lab-calc.inventory.v1';
 
 /** Storage bound, not validation. Matches MAX_ENTRIES' reasoning. */
@@ -89,6 +90,7 @@ function newId(now = new Date()) {
  * field every display and export keys on. A corrupt row is skipped rather
  * than throwing, the same rule `loadHistory` follows.
  */
+/** @internal */
 export function loadInventory(store) {
   let raw = null;
   try { raw = store?.getItem(INVENTORY_KEY); } catch { raw = null; }

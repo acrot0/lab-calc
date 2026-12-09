@@ -22,13 +22,13 @@ const makeInitial = (r) => ({
   replicates: '3', blankWells: '1', wellVolUl: '100', overagePct: '10', direction: 'across',
 });
 
-export default function SeriesTab({ onRecord, onSave, restored, resetSignal, theme = 'dark' }) {
+export default function SeriesTab({ onRecord, onSave, onPrefill, restored, resetSignal, theme = 'dark' }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => makeInitial(restored));
   const [submittedErr, setSubmittedErr] = useState(null);
   const [showDiagram, setShowDiagram] = useState(false);
-  const [showPlate, setShowPlate] = useState(false);
+  const [showPlate, setShowPlate] = useState(restored?.showPlate === true);
   const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const mountedRef = useRef(false);
   const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
@@ -126,6 +126,11 @@ export default function SeriesTab({ onRecord, onSave, restored, resetSignal, the
             ]}
             onSave={run} locale={locale}
           >
+            {plateState.plate && onPrefill && (
+              <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('timers', {
+                label: restored?.title || t('series.showPlate'),
+              })}>{t('timers.usePlateLabel')}</button>
+            )}
             <div className="result-note">{noteParts.map((part, i) => (i === 1 ? <em key={i}>{part}</em> : part))}</div>
             <div style={{ overflowX: 'auto' }}>
               <table className="series-table">

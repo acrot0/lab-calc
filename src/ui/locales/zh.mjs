@@ -594,6 +594,8 @@ export const zh = {
   },
   dilute: {
     title: '稀释',
+    useWeighedStock: '用作稀释母液',
+    usePlateStock: '用作 96 孔板母液',
     stockConc: '母液浓度',
     targetConc: '目标浓度',
     targetVolume: '目标体积 (mL)',
@@ -1573,6 +1575,7 @@ export const zh = {
     saveFailed: '存储不可用，本次改动没有被记住。请先导出备份。',
   },
   timers: {
+    usePlateLabel: '设置孔板计时',
     label: '在计什么',
     labelHint: '如 摇床 65 °C、转膜',
     duration: '时长',

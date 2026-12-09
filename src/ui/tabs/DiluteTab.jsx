@@ -29,12 +29,13 @@ function diluteBudget({ stockConc, targetConc, targetVolumeMl, pipetteMl, flaskM
 
 const makeInitial = (r) => ({
   stock: r?.stockConc != null ? String(r.stockConc) : '1',
+  stockTitle: r?.title ?? '',
   target: r?.targetConc != null ? String(r.targetConc) : '0.1',
   volume: r?.targetVolumeMl != null ? String(r.targetVolumeMl) : '100',
   flaskMl: '100', pipetteMl: '25', flaskGrade: 'A', tempC: '20',
 });
 
-export default function DiluteTab({ onRecord, onSave, restored, resetSignal, theme = 'dark' }) {
+export default function DiluteTab({ onRecord, onSave, onPrefill, restored, resetSignal, theme = 'dark' }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => makeInitial(restored));
@@ -45,7 +46,10 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
   const [selectedBottleId, setSelectedBottleId] = useState('');
   const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const mountedRef = useRef(false);
-  const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
+  const set = (k) => (v) => {
+    setF((s) => ({ ...s, [k]: v, stockTitle: k === 'stock' ? '' : s.stockTitle }));
+    setSubmittedErr(null);
+  };
 
   useEffect(() => {
     if (!mountedRef.current) { mountedRef.current = true; return; }
@@ -98,11 +102,11 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
   }, [out, f.stock, f.target, f.volume, activePipettes]);
 
   const labelInitial = useMemo(() => (out ? {
-    title: selectedBottle?.name || t('dilute.labelDefaultTitle'),
+    title: selectedBottle?.name || f.stockTitle || t('dilute.labelDefaultTitle'),
     concentration: `${fmtSci(n(f.target), 4)} mol/L · ${fmt(n(f.volume), 1)} mL`,
     summary: `${fmt(out.stockVolumeMl, 3)} mL ${t('dilute.labelStockShort')} + ${fmt(out.diluentVolumeMl, 3)} mL ${t('dilute.labelDiluentShort')}`,
     lot: selectedBottle?.lot ?? '', location: selectedBottle?.location ?? '', storage: 'RT',
-  } : null), [out, selectedBottle, f.target, f.volume, t]);
+  } : null), [out, selectedBottle, f.stockTitle, f.target, f.volume, t]);
 
   function handlePickBottle(id) {
     setSelectedBottleId(id);
@@ -174,6 +178,11 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
             ]}
             onSave={run} locale={locale}
           >
+            {onPrefill && live.res.inputs.targetConc > 0 && (
+              <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('series', {
+                stockConc: live.res.inputs.targetConc, showPlate: true, title: labelInitial.title,
+              })}>{t('dilute.usePlateStock')}</button>
+            )}
             {pipettePlan && (
               <div className={`pipette-card is-${pipettePlan.status}`}>
                 <div className="pipette-card-head">

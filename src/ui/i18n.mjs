@@ -43,6 +43,7 @@ export function loadLocale(store) {
   }
 }
 
+/** @internal */
 export function saveLocale(store, locale) {
   try {
     store?.setItem(STORAGE_KEY, locale);

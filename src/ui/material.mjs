@@ -58,6 +58,7 @@ export function applyMaterial(root, material) {
  * still thin, hence the fallback to false — an unsupported query must not
  * silently switch everyone to solid.
  */
+/** @internal */
 export function prefersSolid(win = globalThis) {
   if (typeof win?.matchMedia !== 'function') return false;
   try {

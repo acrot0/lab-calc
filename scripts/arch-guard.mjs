@@ -181,7 +181,8 @@ function analyzeSourceFiles() {
       declaredNames: new Set(),
       bareCalls: [],         // { name, line }
       browserGlobals: [],    // { name, line }
-      bareLocalStorage: [],  // { line }
+      browserStorage: [],    // { name, line }
+      qualifiedContexts: [], // { object, line }
       spreadMathCalls: [],   // { fn, line }
       unsafeCalls: [],       // { kind, line }
       hexLiterals: [],       // { value, line }
@@ -216,6 +217,7 @@ function analyzeSourceFiles() {
               for (const el of clause.namedBindings.elements) {
                 localNames.push({
                   name: el.name.text,
+                  imported: (el.propertyName ?? el.name).text,
                   kind: 'named',
                   line: lineOf(sf, el.name.getStart(sf)),
                 });
@@ -365,13 +367,31 @@ function analyzeSourceFiles() {
         }
       }
 
-      // 7. Property access to `globalThis.localStorage` / `window.localStorage`
-      if (ts.isPropertyAccessExpression(node) && node.name.text === 'localStorage') {
+      // Storage is restricted even when accessed through an optional or computed property.
+      if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+        const property = ts.isPropertyAccessExpression(node) ? node.name : node.argumentExpression;
         const obj = node.expression;
-        if (ts.isIdentifier(obj) && (obj.text === 'globalThis' || obj.text === 'window' || obj.text === 'self')) {
+        if (property && (ts.isIdentifier(property) || ts.isStringLiteralLike(property))
+          && property.text === 'createContext' && ts.isIdentifier(obj)) {
+          info.qualifiedContexts.push({ object: obj.text, line: lineOf(sf, node.getStart(sf)) });
+        }
+        if (property && (ts.isIdentifier(property) || ts.isStringLiteralLike(property))
+          && BROWSER_STORAGE_NAMES.has(property.text) && ts.isIdentifier(obj)
+          && BROWSER_GLOBAL_OBJECTS.has(obj.text)) {
           const line = lineOf(sf, node.getStart(sf));
-          info.browserGlobals.push({ name: `${obj.text}.localStorage`, line });
-          info.bareLocalStorage.push({ line });
+          info.browserGlobals.push({ name: `${obj.text}.${property.text}`, line });
+          info.browserStorage.push({ name: property.text, line });
+        }
+      }
+      if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name)
+        && node.initializer && ts.isIdentifier(node.initializer) && BROWSER_GLOBAL_OBJECTS.has(node.initializer.text)) {
+        for (const binding of node.name.elements) {
+          const property = binding.propertyName ?? binding.name;
+          if ((ts.isIdentifier(property) || ts.isStringLiteralLike(property)) && BROWSER_STORAGE_NAMES.has(property.text)) {
+            const line = lineOf(sf, property.getStart(sf));
+            info.browserGlobals.push({ name: `${node.initializer.text}.${property.text}`, line });
+            info.browserStorage.push({ name: property.text, line });
+          }
         }
       }
 
@@ -380,15 +400,10 @@ function analyzeSourceFiles() {
         const name = node.text;
         if (!isPropertyKeyOrAccessName(node) && !isDeclarationIdentifier(node)) {
           info.usedIdentifiers.add(name);
-          if (
-            name === 'window' || name === 'document' || name === 'localStorage'
-            || name === 'sessionStorage' || name === 'indexedDB'
-          ) {
+          if (name === 'window' || name === 'document' || BROWSER_STORAGE_NAMES.has(name)) {
             const line = lineOf(sf, node.getStart(sf));
             info.browserGlobals.push({ name, line });
-            if (name === 'localStorage') {
-              info.bareLocalStorage.push({ line });
-            }
+            if (BROWSER_STORAGE_NAMES.has(name)) info.browserStorage.push({ name, line });
           }
         } else if (ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node) {
           info.usedIdentifiers.add(name);
@@ -604,17 +619,20 @@ function runExportsCheck(parsed) {
     }
   }
 
+  const errors = STRICT_V3
+    ? [...dead, ...testOnly.map((item) => `${item}: unclassified test-only export (mark intentional probes @internal)`)]
+    : dead;
   return {
     name: 'exports',
-    errors: dead,
+    errors,
     warnings: [],
     notes: VERBOSE ? [
       ...testOnly.map((t) => `test-only ${t}`),
       ...internalProbes.map((t) => `internal test probe ${t}`),
     ] : [],
-    summary: dead.length === 0
+    summary: errors.length === 0
       ? `ok    exports: 0 dead exports (${testOnly.length} test-only, ${internalProbes.length} internal probes)`
-      : `FAIL  exports: ${dead.length} dead export(s) (${testOnly.length} test-only)`,
+      : `FAIL  exports: ${dead.length} dead export(s), ${testOnly.length} unclassified test-only`,
   };
 }
 
@@ -624,11 +642,15 @@ function runExportsCheck(parsed) {
 
 const PURE_CORE_PREFIXES = ['src/core/', 'src/calc/'];
 const STRICT_HYGIENE_PREFIXES = ['src/core/', 'src/runtime/', 'src/export/', 'src/ui/primitives/'];
-const LOCALSTORAGE_ALLOWLIST = new Set([
+const BROWSER_STORAGE_NAMES = new Set(['localStorage', 'sessionStorage', 'indexedDB']);
+const BROWSER_GLOBAL_OBJECTS = new Set(['globalThis', 'window', 'self']);
+const STORAGE_OWNERS = new Set([
   'src/runtime/browser-storage.ts',
   'src/runtime/ledger.ts',
   'src/ui/state/preferences-store.ts',
 ]);
+const UI_CONTEXT_OWNERS = new Set(['src/ui/state/preferences-store.ts', 'src/ui/state/ledger-data.jsx']);
+const RETIRED_UI_MODULE = /^src\/ui\/(?:(?:Theme|Locale|Density|Material|IconStyle|NavOrder|Fields)Context|icon-style-context|components\/(?:Card|Fields|KineticsPlot|SpeciationPlot))\.[cm]?[jt]sx?$/i;
 const FORBIDDEN_CORE_IMPORTS = [
   /^react(?:\/|$)/,
   /^react-dom(?:\/|$)/,
@@ -680,12 +702,27 @@ function runPurityCheck(parsed) {
       else warnings.push(`[v3-warn] ${msg}`);
     }
 
-    // D. no-bare-localStorage outside src/runtime/ledger.ts & src/ui/state/preferences-store.ts
-    if (!LOCALSTORAGE_ALLOWLIST.has(f.rel) && !isCore) {
-      for (const ls of f.bareLocalStorage) {
-        const msg = `${f.rel}:${ls.line}: bare localStorage access outside ledger/preferences-store`;
-        if (isStrictZone || f.rel.startsWith('src/ui/state/') || STRICT_V3) errors.push(msg);
-        else warnings.push(`[v3-warn] ${msg}`);
+    if (!STORAGE_OWNERS.has(f.rel) && !isCore) {
+      for (const access of f.browserStorage) {
+        errors.push(`${f.rel}:${access.line}: ${access.name} access outside unified storage`);
+      }
+    }
+    if (RETIRED_UI_MODULE.test(f.rel)) {
+      errors.push(`${f.rel}: retired UI module; use Workbench, SciPlot, or one of the two state scopes`);
+    }
+    if (f.rel.startsWith('src/ui/') && !UI_CONTEXT_OWNERS.has(f.rel)) {
+      const reactObjects = new Set();
+      for (const imp of f.imports) {
+        if (imp.spec !== 'react') continue;
+        for (const binding of imp.localNames) {
+          if (binding.imported === 'createContext') {
+            errors.push(`${f.rel}:${imp.line}: createContext outside the two UI state scopes`);
+          }
+          if (binding.kind !== 'named' || binding.imported === 'default') reactObjects.add(binding.name);
+        }
+      }
+      for (const { object, line } of f.qualifiedContexts) {
+        if (reactObjects.has(object)) errors.push(`${f.rel}:${line}: createContext outside the two UI state scopes`);
       }
     }
   }
@@ -1310,6 +1347,15 @@ function runDesignCheck(parsed) {
       ...walkFiles(path.join(ROOT, 'src/ui/styles'), /\.css$/i),
     ];
     const uniqueCssFiles = [...new Set(allCssFiles.map((p) => path.resolve(p)))];
+    for (const cssFile of uniqueCssFiles) {
+      const css = fs.readFileSync(cssFile, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      if (path.basename(cssFile).toLowerCase() === '04b-legacy.css'
+        || /@import\s+[^;]*04b-legacy\.css\b/i.test(css)
+        || /@layer\s+[^{};]*\blegacy\b/i.test(css)
+        || /@import\s+[^;]*\blayer\(\s*legacy\b/i.test(css)) {
+        errors.push(`${relPath(cssFile)}: retired legacy stylesheet or layer`);
+      }
+    }
     const unlayeredImp = countUnlayeredImportant(uniqueCssFiles);
     if (unlayeredImp.length > 4) {
       const msg = `CSS !important budget exceeded: ${unlayeredImp.length} unlayered !important declarations (max 4 outside @layer overrides / print / reduced-motion)`;

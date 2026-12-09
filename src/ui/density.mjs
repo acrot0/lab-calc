@@ -37,6 +37,7 @@
 /** @internal */
 export const DENSITIES = ['comfortable', 'compact', 'spacious'];
 
+/** @internal */
 export const DEFAULT_DENSITY = 'comfortable';
 
 const DENSITY_KEY = 'lab-calc.density.v1';
@@ -78,6 +79,7 @@ export function loadDensity(store) {
   }
 }
 
+/** @internal */
 export function saveDensity(store, density) {
   try {
     store?.setItem(DENSITY_KEY, density);

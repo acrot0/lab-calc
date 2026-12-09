@@ -132,6 +132,7 @@ export function loadNav(store, allIds) {
   };
 }
 
+/** @internal */
 export function saveNav(store, { order, size }) {
   try {
     store.setItem(NAV_STORAGE_KEY, JSON.stringify({ order, size: clampBar(size) }));

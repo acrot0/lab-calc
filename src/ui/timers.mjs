@@ -22,6 +22,7 @@ export { createMemoryStorage as memoryStore } from '../runtime/browser-storage';
  * `endAt` is stored, so a timer started before a page refresh is still right.
  */
 
+/** @internal */
 export const TIMERS_KEY = 'lab-calc.timers.v1';
 const MAX_TIMERS = 12;
 
@@ -84,6 +85,7 @@ function normalise(t, now) {
 }
 
 /** Load stored timers, dropping finished and malformed ones. */
+/** @internal */
 export function loadTimers(store, now = Date.now()) {
   let raw = null;
   try { raw = store?.getItem(TIMERS_KEY); } catch { raw = null; }

@@ -19,6 +19,7 @@
  * zero (log Q runs negative) gets ticks at −4, −3, −2 rather than at multiples
  * of a step measured from zero.
  */
+/** @internal */
 export function niceTicks(max, count = 5, min = 0) {
   if (!(max > min)) return [min];
   const raw = (max - min) / count;

@@ -117,10 +117,12 @@ function readFlag(store) {
   }
 }
 
+/** @internal */
 export function hasAcknowledged(store) {
   return readFlag(store);
 }
 
+/** @internal */
 export function acknowledge(store) {
   try {
     store?.setItem(ACK_KEY, '1');
