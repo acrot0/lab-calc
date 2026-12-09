@@ -153,11 +153,13 @@ function ScaleMenu({ entry, summary, onScale }) {
 export default function HistoryPanel({
   entries, allEntries, deleted = [], groups = [],
   onRemove, onRestore, onReplay, onClear, onImport, onMeta, onScale,
-  onNote,
+  onNote, onCloseMobile,
   tour = false, tourTabs = [], onGoTo, onExportExtras, onImportExtras, onExportBackup,
   onCreateGroup, onRenameGroup, onDeleteGroup, onGroupNote, onSetRecordGroup,
 }) {
   const { t, locale } = useI18n();
+  const closeMobileRef = useRef(null);
+  useEffect(() => { if (onCloseMobile) closeMobileRef.current?.focus(); }, [onCloseMobile]);
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -512,6 +514,16 @@ export default function HistoryPanel({
   return (
     <div
       className="lc-workbench-panel work-history"
+      role={onCloseMobile ? 'dialog' : undefined}
+      aria-modal={onCloseMobile ? true : undefined}
+      aria-label={onCloseMobile ? t('history.title') : undefined}
+      data-mobile-open={onCloseMobile ? '' : undefined}
+      onKeyDown={(event) => {
+        if (onCloseMobile && event.key === 'Escape' && !event.defaultPrevented) {
+          event.stopPropagation();
+          onCloseMobile();
+        }
+      }}
       onDragOver={(e) => { if (e.dataTransfer?.types?.includes?.('Files')) e.preventDefault(); }}
       onDrop={handleCardDrop}
     >
@@ -521,6 +533,7 @@ export default function HistoryPanel({
           {t('history.title')}
         </h2>
         <div className="head-actions">
+          {onCloseMobile && <button ref={closeMobileRef} type="button" className="icon-btn" aria-label={t('convert.calcClose')} onClick={onCloseMobile}><Icons.close size={ICON_SIZE.control} aria-hidden="true" /></button>}
           {(allEntries ?? entries).length > 0 && (
             <div className="export-wrap">
               <button

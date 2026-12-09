@@ -202,40 +202,6 @@ describe('keyboardInset', () => {
   });
 });
 
-describe('mobile layout regressions', () => {
-  /*
-   * The topbar's control row overflowed a phone.
-   *
-   * Four controls — language, icon style, material, theme — are 507px
-   * together. The row wrapped to its own line and then overflowed *that* line,
-   * because the flex items would not shrink below their content width. The
-   * document was 524px wide in a 390px viewport, so every screen scrolled
-   * sideways and the right-hand controls could not be reached at all.
-   *
-   * Asserted against the stylesheet rather than by rendering: the fix is three
-   * CSS declarations, and a DOM test would need a real layout engine to catch
-   * their absence.
-   */
-  const css = loadStylesCss();
-  const block = mediaRules(css, '(max-width: 620px)');
-
-  it('should let the topbar controls wrap within their row', () => {
-    expect(block).toMatch(/\.topbar-actions\s*\{[^}]*flex-wrap:\s*wrap/);
-  });
-
-  it('should let a topbar control shrink below its content width', () => {
-    // Without `min-width: 0` a flex item refuses to shrink past its content,
-    // which is what held the row open at 507px.
-    expect(block).toMatch(/\.topbar-actions\s*>\s*\*\s*\{[^}]*min-width:\s*0/);
-  });
-
-  it('should drop the control labels before dropping a control', () => {
-    // The icon carries the meaning once the row is tight; hiding a whole
-    // control would hide a setting the user came to change.
-    expect(block).toMatch(/\.topbar-actions\s+\.control-label\s*\{\s*display:\s*none/);
-  });
-});
-
 describe('calculator landscape layout', () => {
   /*
    * A phone held sideways has 390px of height and ten rows of 44px keys need

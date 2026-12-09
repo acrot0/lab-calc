@@ -436,7 +436,7 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  z-index: 30;
+  z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
   min-width: 180px;
@@ -483,7 +483,7 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  z-index: 30;
+  z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
   min-width: 210px;

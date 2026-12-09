@@ -12,7 +12,7 @@ import {
   getLatestResults, listFields, onFieldChange, onFieldsListChange, onResultsChange,
 } from '../field-bridge.mjs';
 import {
-  clampPosition, defaultPosition, dragTo, isDragHandle, keyboardInset,
+  clampPosition, defaultPosition, dragTo, isDragHandle,
 } from '../float-window.mjs';
 import { UNIT_KEYS } from './calculator-keys.mjs';
 import { ACTIONS, asQuantity } from './calculator-actions.mjs';
@@ -125,7 +125,6 @@ export default function CalculatorDrawer({ open, onClose, store }) {
    * so the sheet's own rule consumes it and the breakpoint stays in the
    * stylesheet.
    */
-  const [kbInset, setKbInset] = useState(0);
   const winRef = useRef(null);
   const headRef = useRef(null);
   const drag = useRef(null);
@@ -166,32 +165,6 @@ export default function CalculatorDrawer({ open, onClose, store }) {
     };
     globalThis.addEventListener?.('resize', onResize);
     return () => globalThis.removeEventListener?.('resize', onResize);
-  }, [open]);
-
-  /*
-   * Track the software keyboard.
-   *
-   * Bound only while the window is open, and to `visualViewport` rather than
-   * `window` — a keyboard opening does not fire a window resize on either
-   * platform, so the `resize` handler above never sees it. `scroll` is bound
-   * too because iOS reports the inset through a viewport scroll as the keyboard
-   * animates in, and a handler on `resize` alone would catch only the end state.
-   *
-   * Nothing is bound on a browser without `visualViewport`; `keyboardInset`
-   * returns zero and the sheet keeps its unshifted rule.
-   */
-  useEffect(() => {
-    if (!open) return undefined;
-    const vv = globalThis.visualViewport;
-    if (!vv) return undefined;
-    const read = () => setKbInset(keyboardInset(viewport(), vv));
-    read();
-    vv.addEventListener('resize', read);
-    vv.addEventListener('scroll', read);
-    return () => {
-      vv.removeEventListener('resize', read);
-      vv.removeEventListener('scroll', read);
-    };
   }, [open]);
 
   useEffect(() => { if (placed) savePosition(store, pos); }, [store, pos, placed]);
@@ -535,7 +508,7 @@ export default function CalculatorDrawer({ open, onClose, store }) {
         role="dialog"
         aria-modal="false"
         aria-label={t('convert.calcTitle')}
-        style={{ left: pos.x, top: pos.y, '--kb-inset': `${kbInset}px` }}
+        style={{ left: pos.x, top: pos.y }}
       >
         {/* Only `pointerdown` is bound here; the move and up handlers live on
             the window, because that is where a captured pointer's events are

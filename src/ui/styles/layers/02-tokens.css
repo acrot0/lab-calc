@@ -81,6 +81,16 @@
     --topbar-h: 52px;
     --nav-h: calc(58px + var(--safe-bottom));
     --touch-min: 44px;
+    --z-decoration: -1;
+    --z-base: 1;
+    --z-sticky: 20;
+    --z-topbar: 30;
+    --z-mobile-nav: 40;
+    --z-drawer-scrim: 60;
+    --z-drawer: 70;
+    --z-modal-scrim: 80;
+    --z-modal: 90;
+    --z-toast: 100;
 
     /* Okabe-Ito colorblind-safe categorical palette (Nature standard) */
     --chart-1: #0072b2;

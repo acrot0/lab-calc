@@ -93,10 +93,10 @@
       line-height: 1.45;
     }
 
-    .app-rail,
-    .app-topbar,
-    .app-mobile-nav,
-    .app-history-aside,
+    .rail,
+    .topbar,
+    .mobile-nav,
+    .work-history,
     .lc-plot-toolbar,
     .lc-result-actions,
     .lc-dialog-backdrop {
@@ -126,7 +126,7 @@
       box-shadow: none;
     }
 
-    body[data-print-mode="bottle-label"] .app-shell {
+    body[data-print-mode="bottle-label"] .root-layout {
       display: none;
     }
 

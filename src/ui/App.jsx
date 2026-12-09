@@ -109,6 +109,21 @@ export default function App({ store: storeProp, ledger = null }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [navEditorOpen, setNavEditorOpen] = useState(false);
   const [historyCollapsed, setHistoryCollapsed] = useState(false);
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const mobileHistoryTrigger = useRef(null);
+
+  const closeMobileHistory = useCallback(() => {
+    setMobileHistoryOpen(false);
+    mobileHistoryTrigger.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!mobileHistoryOpen) return undefined;
+    const mobile = globalThis.matchMedia?.('(width < 768px)');
+    const onResize = () => { if (mobile && !mobile.matches) setMobileHistoryOpen(false); };
+    mobile?.addEventListener?.('change', onResize);
+    return () => mobile?.removeEventListener?.('change', onResize);
+  }, [mobileHistoryOpen]);
   const [pulseKey, setPulseKey] = useState(0);
   const [exportFailed, setExportFailed] = useState(false);
   const [persistence, setPersistence] = useState(PERSIST_UNKNOWN);
@@ -380,18 +395,23 @@ export default function App({ store: storeProp, ledger = null }) {
               <span className="sr-only">{t('quickJump.title')}</span>
             </button>
             {active.id !== 'dashboard' && (
-              <button type="button" className={`control icon-control${historyCollapsed ? '' : ' is-on'}`} onClick={() => setHistoryCollapsed((v) => !v)} aria-pressed={!historyCollapsed} title={`${historyCollapsed ? t('app.showHistory') : t('app.hideHistory')} (])`}>
+              <button type="button" className={`control icon-control desktop-history-toggle${historyCollapsed ? '' : ' is-on'}`} onClick={() => setHistoryCollapsed((v) => !v)} aria-pressed={!historyCollapsed} title={`${historyCollapsed ? t('app.showHistory') : t('app.hideHistory')} (])`}>
                 <Icons.history size={ICON_SIZE.control} aria-hidden="true" />
                 <span className="sr-only">{t('app.toggleHistory')}</span>
               </button>
             )}
+            {active.id !== 'dashboard' && (
+              <button ref={mobileHistoryTrigger} type="button" className="control icon-control mobile-history-toggle" aria-label={t('app.showHistory')} aria-haspopup="dialog" aria-expanded={mobileHistoryOpen} onClick={() => setMobileHistoryOpen(true)}>
+                <Icons.history size={ICON_SIZE.control} aria-hidden="true" />
+              </button>
+            )}
             {scenario && (
-              <button type="button" className="control example-btn" onClick={runScenario} title={scenario.why[locale] ?? scenario.why.zh}>
+              <button type="button" className="control example-btn" onClick={runScenario} aria-label={t('app.example')} title={scenario.why[locale] ?? scenario.why.zh}>
                 <Icons.example size={ICON_SIZE.control} aria-hidden="true" />
                 <span className="control-label">{t('app.example')}</span>
               </button>
             )}
-            <button type="button" className="control" onClick={() => setCalcOpen((v) => !v)} aria-expanded={calcOpen} title={`${t('convert.calcOpen')} (Ctrl+\\)`}>
+            <button type="button" className="control" onClick={() => setCalcOpen((v) => !v)} aria-label={t('convert.calcOpen')} aria-expanded={calcOpen} title={`${t('convert.calcOpen')} (Ctrl+\\)`}>
               <Icons.calc size={ICON_SIZE.control} aria-hidden="true" />
               <span className="control-label">{t('convert.calcOpen')}</span>
             </button>
@@ -440,9 +460,11 @@ export default function App({ store: storeProp, ledger = null }) {
                   : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} restored={restored} resetSignal={resetSignal} theme={resolved} />}
               </Suspense>
             </div>
-            {!hideHistory && (
+            {active.id !== 'dashboard' && mobileHistoryOpen && <div className="history-drawer-scrim" aria-hidden="true" onClick={closeMobileHistory} />}
+            {(!hideHistory || (active.id !== 'dashboard' && mobileHistoryOpen)) && (
               <HistoryPanel
                 entries={visible} allEntries={entries} deleted={deleted} groups={groups}
+                onCloseMobile={mobileHistoryOpen ? closeMobileHistory : undefined}
                 onRemove={remove} onRestore={restore} onReplay={replay} onClear={clear}
                 onImport={importEntries} onMeta={setMeta} onNote={setNote} onScale={scaleRecord}
                 tour={visible.length === 0} tourTabs={TABS} onGoTo={goTo}

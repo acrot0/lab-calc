@@ -102,7 +102,7 @@
     top: var(--s2);
     left: var(--plot-anchor, 50%);
     transform: translateX(-50%);
-    z-index: 5;
+    z-index: var(--z-base);
     padding: var(--s1) var(--s2);
     background: var(--surface-2);
     border: 1px solid var(--rule-strong);

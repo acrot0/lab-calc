@@ -126,11 +126,6 @@
   color: var(--accent);
 }
 
-@media (max-width: 560px) {
-  .example-btn .control-label { display: none; }
-  .example-btn { padding: 0 var(--s2); }
-}
-
 select.control {
   -webkit-appearance: none;
   -moz-appearance: none;
@@ -264,18 +259,6 @@ select.control {
   visibility: visible;
 }
 
-.mobile-nav {
-  position: fixed;
-  inset: auto 0 0 0;
-  z-index: 60;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: var(--chrome, var(--surface));
-  border-top: 1px solid var(--border);
-
-}
-
 .mobile-nav-item {
   display: flex;
   flex-direction: column;
@@ -283,7 +266,9 @@ select.control {
   justify-content: center;
   gap: 3px;
 
-  min-height: 56px;
+  min-height: var(--touch-min);
+  min-width: 0;
+  touch-action: manipulation;
   padding: var(--s1) 2px;
   background: none;
   border: none;
@@ -299,7 +284,7 @@ select.control {
   transition: color var(--dur-fast) var(--ease);
 }
 
-.mobile-nav-item span { word-break: break-word; }
+.mobile-nav-item span { max-width: 100%; overflow-wrap: anywhere; }
 
 .mobile-nav-item[aria-current="page"],
 .mobile-nav-item.is-current { color: var(--accent); }
@@ -372,7 +357,7 @@ select.control {
 .calc-panel-keypad {
   position: sticky;
   bottom: var(--nav-h);
-  z-index: 1;
+  z-index: var(--z-base);
 
   background: var(--surface);
   border-top: 1px solid var(--border);
@@ -412,7 +397,7 @@ select.control {
   max-height: calc(88dvh - var(--nav-h));
 }
 
-@media (min-width: 941px) {
+@media (width >= 768px) {
   .nav-editor-scrim {
       align-items: center;
       justify-content: center;
@@ -592,36 +577,6 @@ select.control {
 
 .shell {
   grid-template-columns: minmax(0, 1fr);
-}
-
-@media (min-width: 941px) {
-  .shell { grid-template-columns: 68px minmax(0, 1fr); }
-  .shell:has(.rail.is-open) { grid-template-columns: 208px minmax(0, 1fr); }
-}
-
-@media (max-width: 940px) {
-  .split { grid-template-columns: minmax(0, 1fr); }
-  .app {
-      padding: var(--s6) var(--s4) calc(var(--nav-h) + var(--s6));
-    }
-}
-
-@media (max-width: 620px) {
-  .topbar {
-      flex-wrap: wrap;
-    }
-  .brand {
-      flex: 1 1 100%;
-    }
-  .brand-text { flex: 1 1 auto; }
-  .topbar-actions {
-
-      flex: 1 1 100%;
-      justify-content: flex-start;
-      row-gap: var(--s2);
-    }
-  .topbar-actions .control { padding: 0 var(--s3); }
-  .settings-menu .control-label { display: inline; }
 }
 
 @keyframes card-in-forward {

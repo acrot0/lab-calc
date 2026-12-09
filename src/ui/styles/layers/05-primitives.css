@@ -40,11 +40,11 @@
 
   .lc-compact-readout { display: none; }
 
-  @media (max-width: 720px) {
+  @media (width < 768px) {
     .lc-workbench-output > .lc-result:first-of-type .lc-compact-readout {
       position: fixed;
-      z-index: 25;
-      inset: calc(var(--safe-top, 0px) + var(--s2)) var(--s2) auto;
+      z-index: var(--z-sticky);
+      inset: calc(var(--safe-top) + var(--topbar-h) + var(--s1)) var(--s2) auto;
       display: flex;
       align-items: baseline;
       justify-content: space-between;
@@ -810,7 +810,7 @@
   .lc-dialog-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-modal-scrim);
     background: var(--scrim);
     opacity: 0;
     transition: opacity var(--dur-fx-m) var(--ease);
@@ -829,7 +829,7 @@
     position: fixed;
     top: 50%;
     left: 50%;
-    z-index: 65;
+    z-index: var(--z-modal);
     width: min(560px, calc(100vw - 2rem));
     max-height: calc(100dvh - 3rem);
     overflow-y: auto;
@@ -873,7 +873,7 @@
   .lc-popover-positioner,
   .lc-menu-positioner,
   .lc-tooltip-positioner {
-    z-index: 75;
+    z-index: var(--z-modal);
   }
 
   .lc-popover-popup,
@@ -959,7 +959,7 @@
 
   .lc-tabs-trigger {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-base);
     min-height: 32px;
     padding: 0 var(--s3);
     border-radius: var(--r-xs);

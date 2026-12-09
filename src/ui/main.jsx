@@ -4,10 +4,12 @@ import './styles.css';
 import AppRoot from './AppRoot.jsx';
 import { resolveStore } from './history.mjs';
 import { createAuditLedger } from '../runtime/ledger';
+import { trackSoftwareKeyboard } from '../runtime/viewport';
 
 // Single shared store initialization across all providers, ledger, and App.
 const store = resolveStore();
 const ledger = createAuditLedger({ legacyStorage: store });
+trackSoftwareKeyboard(window);
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

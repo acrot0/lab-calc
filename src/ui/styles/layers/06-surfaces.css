@@ -11,7 +11,7 @@
   .lc-active-indicator {
     position: absolute;
     inset: 0 auto auto 0;
-    z-index: -1;
+    z-index: var(--z-decoration);
     inline-size: var(--indicator-width, 0px);
     block-size: var(--indicator-height, 0px);
     border-radius: var(--r-sm);
@@ -39,6 +39,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .lc-active-indicator { transition: none; }
+    .nav-sheet-scrim, .nav-sheet, .calc-drawer { animation: none; }
   }
   /* ---- Navigation Rail (5 Semantic Domains) ---- */
   .lc-rail-brand {
@@ -448,7 +449,7 @@
   .topbar {
     position: sticky;
     top: var(--safe-top);
-    z-index: 30;
+    z-index: var(--z-topbar);
     display: flex;
     align-items: center;
     gap: var(--s3);
@@ -559,7 +560,7 @@
   .rail {
     position: sticky;
     top: calc(var(--topbar-h) + var(--s4));
-    z-index: 25;
+    z-index: var(--z-sticky);
     width: 56px;
     max-height: calc(100dvh - var(--topbar-h) - var(--s8));
     display: flex;
@@ -578,6 +579,8 @@
     width: 224px;
     box-shadow: var(--shadow-2);
   }
+
+  .shell:has(.rail.is-open) { grid-template-columns: 224px minmax(0, 1fr); }
 
   .rail-inner {
     display: flex;
@@ -679,7 +682,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  @media (max-width: 940px) {
+  @media (width < 1024px) {
     .split:not(.is-wide) { grid-template-columns: minmax(0, 1fr); }
     .split > .work-history { position: static; height: auto; max-height: none; }
   }
@@ -712,10 +715,13 @@
     display: none;
   }
 
+  .mobile-history-toggle,
+  .history-drawer-scrim { display: none; }
+
   .nav-sheet-scrim {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-drawer-scrim);
     background: var(--scrim);
     display: flex;
     align-items: flex-end;
@@ -725,7 +731,8 @@
     width: 100%;
     max-height: 78dvh;
     overflow-y: auto;
-    padding: var(--s4) var(--s4) calc(var(--s5) + var(--safe-bottom));
+    overscroll-behavior: contain;
+    padding: var(--s4) var(--s4) max(var(--s4), var(--safe-bottom));
     background: var(--surface);
     border-top: 1px solid var(--rule);
     border-radius: var(--r-lg) var(--r-lg) 0 0;
@@ -778,7 +785,7 @@
     font-size: var(--t-sm);
   }
 
-  @media (max-width: 1023.98px) {
+  @media (width < 1024px) {
     .split {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -787,11 +794,15 @@
     }
   }
 
-  @media (max-width: 639.98px) {
+  @media (width >= 768px) {
+    .nav-sheet-scrim { display: none; }
+  }
+
+  @media (width < 768px) {
     .app {
       padding: var(--s3) var(--s3) calc(var(--nav-h) + var(--s6));
     }
-    .shell {
+    .app .shell {
       grid-template-columns: minmax(0, 1fr);
     }
     .rail {
@@ -803,29 +814,60 @@
     .mobile-nav {
       position: fixed;
       inset: auto 0 0 0;
-      z-index: 40;
+      z-index: var(--z-mobile-nav);
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      height: var(--nav-h);
-      padding-bottom: var(--safe-bottom);
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      min-height: var(--nav-h);
+      height: auto;
+      padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
       background: var(--chrome);
       border-top: 1px solid var(--chrome-border);
     }
-    .mobile-nav button {
-      display: flex;
-      flex-direction: column;
+    html[data-keyboard-open] .mobile-nav { visibility: hidden; }
+
+    .topbar {
+      flex-wrap: nowrap;
+      gap: var(--s1);
+      padding: 2px max(var(--s2), var(--safe-right)) 2px max(var(--s2), var(--safe-left));
+    }
+    .brand { flex: 1 1 auto; }
+    .brand-text { min-width: 0; }
+    .brand-text h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .topbar-actions { gap: 0; }
+    .topbar-actions .control {
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 2px;
+      padding: 0;
+      width: var(--touch-min);
       min-height: var(--touch-min);
-      font-size: var(--t-xs);
-      color: var(--ink-muted);
+      touch-action: manipulation;
     }
-    .mobile-nav button[aria-current="page"] {
-      color: var(--accent);
-      font-weight: 600;
+    .topbar-actions .desktop-history-toggle { display: none; }
+    .topbar-actions .control-label { display: none; }
+    .split > .work-history { display: none; }
+    .split > .work-history[data-mobile-open] {
+      display: flex;
+      position: fixed;
+      inset: auto 0 var(--kb-inset, 0px);
+      z-index: var(--z-drawer);
+      max-height: min(80dvh, calc(100dvh - var(--kb-inset, 0px) - var(--s4)));
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding-bottom: max(var(--s4), var(--safe-bottom));
     }
+    .history-drawer-scrim {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: var(--z-drawer-scrim);
+      background: var(--scrim);
+    }
+    html:has(.nav-sheet-scrim, .history-drawer-scrim, .calc-drawer) { overflow-y: hidden; }
   }
+
+  html:has(.quick-jump) { overflow-y: hidden; }
 
   /* ==== Frosted Material & Topbar Controls ==== */
   .control-group select.control {
@@ -871,7 +913,7 @@
 
   .calc-drawer {
     position: fixed;
-    z-index: 75;
+    z-index: var(--z-drawer);
     width: min(360px, calc(100vw - var(--s6)));
     max-height: min(820px, calc(100dvh - var(--kb-inset, 0px) - var(--s6)));
     display: flex;
@@ -897,26 +939,25 @@
     color: var(--ink);
   }
 
-  /* ==== Mobile Narrow Topbar ==== */
-  @media (max-width: 620px) {
-    .topbar-actions {
-      flex-wrap: wrap;
-    }
-    .topbar-actions > * {
-      min-width: 0;
-    }
-    .topbar-actions .control-label {
-      display: none;
-    }
+  @media (width < 768px), (pointer: coarse) and (max-height: 500px) {
     .calc-drawer {
-      left: var(--s2);
-      right: var(--s2);
-      top: auto;
-      bottom: calc(var(--kb-inset, 0px) + var(--s2));
-      width: auto;
-      max-height: calc(100dvh - var(--kb-inset, 0px) - var(--s4));
+      inset: auto 0 var(--kb-inset, 0px) !important;
+      width: 100%;
+      padding-bottom: max(var(--s4), var(--safe-bottom));
+      overscroll-behavior: contain;
+    }
+    html:has(.calc-drawer) { overflow-y: hidden; }
+  }
+
+  @media (pointer: coarse), (width < 768px) {
+    :is(input, select, textarea) { font-size: max(16px, var(--t-base)) !important; }
+    :is(input, select, textarea, .lc-seg-btn):not([type='checkbox'], [type='radio'], [type='range']) {
+      min-height: var(--touch-min);
+      touch-action: manipulation;
     }
   }
+
+  [data-sonner-toaster] { z-index: var(--z-toast) !important; }
 
   /* ==== Coarse Pointer Touch Targets ==== */
   @media (pointer: coarse) {

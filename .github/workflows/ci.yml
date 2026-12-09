@@ -54,3 +54,11 @@ jobs:
 
       - name: Built output is a working app, not just files
         run: node scripts/smoke-dist.mjs
+
+      - name: Install Chromium for layout checks
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22.x'
+        run: npx playwright install --with-deps chromium
+
+      - name: Real-browser mobile layout and keyboard
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22.x'
+        run: npm run smoke:mobile
