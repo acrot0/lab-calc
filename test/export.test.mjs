@@ -17,7 +17,7 @@ import {
 } from '../src/ui/export.mjs';
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
-import { SAVE_FAILED } from '../src/ui/save-file.mjs';
+import { SAVE_FAILED } from '../src/runtime/save-file';
 
 const entry = (over = {}) => ({
   id: 'a1',

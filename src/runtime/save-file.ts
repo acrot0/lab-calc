@@ -304,14 +304,3 @@ export async function saveFile(
     return SAVE_FAILED;
   }
 }
-
-/**
- * Explicit legacy positional wrapper that forwards to the guarded `saveFile`.
- */
-export function saveFilePositional(
-  content: SaveContent,
-  filename: string,
-  mime = 'application/octet-stream',
-): Promise<SaveOutcome> {
-  return saveFile({ content, filename, mime });
-}

@@ -1,14 +1,6 @@
 /**
  * Streaming ZIP/XLSX builder using native `CompressionStream('deflate-raw')`
  * with automatic stored (method 0) fallback when unavailable.
- *
- * Fixes carried forward from v2 audit:
- * - Sheet names are sanitized and truncated to <= 31 UTF-16 code units without
- *   Excel-forbidden characters `[]:*?/\` or leading/trailing apostrophes, with
- *   case-insensitive collision deduplication (fixing `src/ui/xlsx.mjs:338`).
- * - Fixes missing `L.storage` title key in `toXlsxNotes` (fixing `src/ui/export.mjs:820`).
- * - Keeps 100% compatibility with existing workbook sheet layouts (`record` & `data`
- *   views + `Notes` / `说明` sheet).
  */
 
 declare const __APP_VERSION__: string | undefined;
@@ -59,7 +51,8 @@ export interface ZipEntryInput {
   data: Uint8Array;
 }
 
-const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
+const encoder = new TextEncoder();
+const utf8 = (s: string): Uint8Array => encoder.encode(s);
 
 function u16(v: number): [number, number] {
   return [v & 0xff, (v >> 8) & 0xff];
@@ -110,16 +103,16 @@ async function compressDeflateRaw(raw: Uint8Array): Promise<Uint8Array | null> {
     const writer = cs.writable.getWriter();
     const copy = new Uint8Array(raw.byteLength);
     copy.set(raw);
-    const writePromise = writer.write(copy).then(() => writer.close());
-
     const reader = cs.readable.getReader();
-    const chunks: Uint8Array[] = [];
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value) chunks.push(value);
-    }
-    await writePromise;
+    const read = async (): Promise<Uint8Array[]> => {
+      const chunks: Uint8Array[] = [];
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return chunks;
+        chunks.push(value);
+      }
+    };
+    const [chunks] = await Promise.all([read(), writer.write(copy).then(() => writer.close())]);
     return concatBytes(chunks);
   } catch {
     deflateRawSupported = false;
@@ -210,6 +203,39 @@ function buildEndOfCentralDirectory(
   ]);
 }
 
+function createZipArchive(count: number, now: Date) {
+  if (count > 0xffff) throw new RangeError('Too many entries for a ZIP32 archive');
+  const { dosTime, dosDate } = dosTimestamp(now);
+  const directory: Uint8Array[] = [];
+  let offset = 0;
+  let directorySize = 0;
+
+  return {
+    append(file: ZipEntryInput, payload = file.data, method = 0) {
+      const name = utf8(file.name);
+      if (name.byteLength > 0xffff) throw new RangeError('ZIP entry name exceeds 65,535 UTF-8 bytes');
+      if (Math.max(file.data.byteLength, payload.byteLength) >= 0xffffffff) {
+        throw new RangeError('ZIP entry requires ZIP64');
+      }
+      const sum = crc32(file.data);
+      const local = buildLocalHeader(name, method, dosTime, dosDate, sum, payload.byteLength, file.data.byteLength);
+      const central = buildCentralHeader(name, method, dosTime, dosDate, sum, payload.byteLength,
+        file.data.byteLength, offset);
+      offset += local.byteLength + name.byteLength + payload.byteLength;
+      directorySize += central.byteLength + name.byteLength;
+      if (offset >= 0xffffffff || directorySize >= 0xffffffff) {
+        throw new RangeError('ZIP directory requires ZIP64');
+      }
+      directory.push(central, name);
+      return [local, name, payload];
+    },
+    finish() {
+      directory.push(buildEndOfCentralDirectory(count, directorySize, offset));
+      return directory;
+    },
+  };
+}
+
 /**
  * Stream a ZIP archive entry-by-entry using `CompressionStream('deflate-raw')`
  * (automatically falling back to stored method 0 if unavailable or if deflate
@@ -219,63 +245,14 @@ export async function* streamZipEntries(
   files: ReadonlyArray<ZipEntryInput>,
   options: { now?: Date; compress?: boolean } = {},
 ): AsyncGenerator<Uint8Array, void, void> {
-  const now = options.now ?? new Date();
-  const useDeflate = options.compress !== false;
-  const { dosTime, dosDate } = dosTimestamp(now);
-
-  const centralParts: Uint8Array[] = [];
-  let offset = 0;
-
-  for (const f of files) {
-    const nameBytes = utf8(f.name);
-    const raw = f.data;
-    const sum = crc32(raw);
-
-    let method = 0;
-    let payload = raw;
-    if (useDeflate) {
-      const deflated = await compressDeflateRaw(raw);
-      if (deflated && deflated.byteLength < raw.byteLength) {
-        method = 8;
-        payload = deflated;
-      }
-    }
-
-    const local = buildLocalHeader(
-      nameBytes,
-      method,
-      dosTime,
-      dosDate,
-      sum,
-      payload.byteLength,
-      raw.byteLength,
-    );
-    yield local;
-    yield nameBytes;
-    yield payload;
-
-    const central = buildCentralHeader(
-      nameBytes,
-      method,
-      dosTime,
-      dosDate,
-      sum,
-      payload.byteLength,
-      raw.byteLength,
-      offset,
-    );
-    centralParts.push(central, nameBytes);
-    offset += local.byteLength + nameBytes.byteLength + payload.byteLength;
+  const archive = createZipArchive(files.length, options.now ?? new Date());
+  for (const file of files) {
+    const deflated = options.compress === false ? null : await compressDeflateRaw(file.data);
+    yield* deflated && deflated.byteLength < file.data.byteLength
+      ? archive.append(file, deflated, 8)
+      : archive.append(file);
   }
-
-  const centralStart = offset;
-  let centralLength = 0;
-  for (const part of centralParts) {
-    centralLength += part.byteLength;
-    yield part;
-  }
-
-  yield buildEndOfCentralDirectory(files.length, centralLength, centralStart);
+  yield* archive.finish();
 }
 
 /**
@@ -296,36 +273,10 @@ export async function zipAsync(
  * Synchronous stored-only ZIP builder (100% compatible with legacy `zip()`).
  */
 export function zipStored(files: ReadonlyArray<ZipEntryInput>, now = new Date()): Uint8Array {
-  const { dosTime, dosDate } = dosTimestamp(now);
+  const archive = createZipArchive(files.length, now);
   const localParts: Uint8Array[] = [];
-  const centralParts: Uint8Array[] = [];
-  let offset = 0;
-
-  for (const f of files) {
-    const nameBytes = utf8(f.name);
-    const raw = f.data;
-    const sum = crc32(raw);
-
-    const local = buildLocalHeader(nameBytes, 0, dosTime, dosDate, sum, raw.byteLength, raw.byteLength);
-    localParts.push(local, nameBytes, raw);
-
-    const central = buildCentralHeader(
-      nameBytes,
-      0,
-      dosTime,
-      dosDate,
-      sum,
-      raw.byteLength,
-      raw.byteLength,
-      offset,
-    );
-    centralParts.push(central, nameBytes);
-    offset += local.byteLength + nameBytes.byteLength + raw.byteLength;
-  }
-
-  const centralBytes = concatBytes(centralParts);
-  const eocd = buildEndOfCentralDirectory(files.length, centralBytes.byteLength, offset);
-  return concatBytes([...localParts, centralBytes, eocd]);
+  for (const file of files) localParts.push(...archive.append(file));
+  return concatBytes(localParts.concat(archive.finish()));
 }
 
 /* ============================================================================

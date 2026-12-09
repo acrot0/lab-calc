@@ -11,7 +11,7 @@ import {
 } from '../export.mjs';
 import { shortDigest } from '../audit-seal.mjs';
 import { verifyRawBundle as verifyCryptographicBundle } from '../../export/bundle';
-import { SAVE_FAILED, SAVE_VIA_SHARE } from '../save-file.mjs';
+import { SAVE_FAILED, SAVE_VIA_SHARE } from '../../runtime/save-file';
 import EntryMeta from './EntryMeta.jsx';
 import ColumnPicker from './ColumnPicker.jsx';
 import { useI18n } from '../LocaleContext.jsx';

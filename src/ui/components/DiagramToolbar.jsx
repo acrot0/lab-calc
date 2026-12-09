@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import { serializeJournalDiagram, JOURNAL_PRESETS, diagramFilename } from '../svg-export.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { saveFile, SAVE_FAILED } from '../save-file.mjs';
+import { saveFile, SAVE_FAILED } from '../../runtime/save-file';
 import { sizeCanvas } from '../chart-animate.mjs';
 
 export const HIDDEN_SVG_STYLE = {

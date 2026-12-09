@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {
-  crc32, zip, concat, escapeXml, columnName, sheetXml, workbookParts, toXlsx,
-} from '../src/ui/xlsx.mjs';
+  crc32, zipStored as zip, zipAsync, concatBytes as concat, escapeXml, columnName, sheetXml, workbookParts, toXlsx,
+} from '../src/export/xlsx-stream';
 
 /*
  * An .xlsx that is subtly malformed opens as "the file is corrupt" with no
@@ -34,6 +34,29 @@ const hasUnzip = (() => {
     return false;
   }
 })();
+
+describe('ZIP32 framing', () => {
+  const now = new Date('2026-12-09T08:00:00Z');
+  const data = new Uint8Array([1, 2, 3]);
+
+  it('uses identical bytes for stored streaming and synchronous archives, including UTF-8 names', async () => {
+    const name = '\u8868'.repeat(21845);
+    const files = [{ name, data }, { name: 'empty.xml', data: new Uint8Array() }];
+    const expected = Buffer.from(zip(files, now));
+    const streamed = Buffer.from(await zipAsync(files, { now, compress: false }));
+    expect(streamed.equals(expected)).toBe(true);
+    expect(streamed.readUInt16LE(26)).toBe(65535);
+  });
+
+  it('rejects entry names and entry counts that would overflow the ZIP32 headers', async () => {
+    const file = { name: '\u8868'.repeat(21846), data };
+    const many = Array(65536).fill({ name: 'item.xml', data });
+    expect(() => zip([file], now)).toThrow(/name exceeds/);
+    await expect(zipAsync([file], { now, compress: false })).rejects.toThrow(/name exceeds/);
+    expect(() => zip(many, now)).toThrow(/Too many entries/);
+    await expect(zipAsync(many, { now, compress: false })).rejects.toThrow(/Too many entries/);
+  });
+});
 
 describe('crc32', () => {
   it('should match the known CRC of an empty buffer', () => {

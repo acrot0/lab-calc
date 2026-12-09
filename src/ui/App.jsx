@@ -9,7 +9,7 @@ import { recordSummary } from './summaries.mjs';
 import {
   createGroup, renameGroup, removeGroup, setGroupNote, assignGroup, migrateGroups, MAX_GROUPS,
 } from './groups.mjs';
-import { SAVE_FAILED } from './save-file.mjs';
+import { SAVE_FAILED } from '../runtime/save-file';
 import { PERSIST_UNKNOWN, requestPersistence, shouldRequest } from './durability.mjs';
 import { hasAcknowledged, acknowledge } from './disclaimer.mjs';
 import { useI18n } from './LocaleContext.jsx';

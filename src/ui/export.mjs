@@ -1,7 +1,7 @@
 /**
  * Thin forwarding facade delegating CSV, XLSX, Markdown, and ALCOA+ Bundle
  * serialization to `src/export/{csv,xlsx-stream,bundle}` and file delivery to
- * `src/ui/save-file.mjs`.
+ * `src/runtime/save-file.ts`.
  */
 import {
   CSV_COLUMNS_ZH,
@@ -27,7 +27,7 @@ import {
   parseBundle,
   toMarkdown,
 } from '../export/bundle';
-import { saveFile } from './save-file.mjs';
+import { saveFile } from '../runtime/save-file';
 import { getTemplate } from './field-template.mjs';
 import { createBackgroundCalculation } from '../runtime/browser-calculations.mjs';
 
@@ -126,19 +126,32 @@ export async function downloadSealedBundle(entries, opts = {}) {
   return saveFile(content, exportFilename('json'), 'application/json;charset=utf-8');
 }
 
-export async function downloadXlsx(entries, { view = 'record', columns, now = new Date(), locale = 'zh' } = {}) {
-  const job = createBackgroundCalculation('xlsxExport',
-    ({ entries: items, options }) => buildHistoryWorkbook(items, options), 30000);
-  let workbook;
-  try {
-    workbook = await job.run({
-      entries: entries ?? [],
-      options: { view, columns, now, locale, template: getTemplate() },
-    });
-  } finally {
-    job.dispose();
-  }
-  return saveFile(workbook.bytes, workbook.filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+let workbookTail = Promise.resolve();
+let workbookWorker;
+let queuedWorkbooks = 0;
+
+export function downloadXlsx(entries, { view = 'record', columns, now = new Date(), locale = 'zh' } = {}) {
+  // Metadata and selection belong to the requesting view, even when it waits.
+  const request = {
+    entries: entries ?? [],
+    options: { view, columns, now, locale, template: getTemplate() },
+  };
+  queuedWorkbooks += 1;
+  const result = workbookTail.then(async () => {
+    workbookWorker ??= createBackgroundCalculation('xlsxExport',
+      ({ entries: items, options }) => buildHistoryWorkbook(items, options), 30000);
+    const { bytes, filename } = await workbookWorker.run(request);
+    return saveFile(bytes, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }).finally(() => {
+    queuedWorkbooks -= 1;
+    if (queuedWorkbooks === 0) {
+      workbookWorker?.dispose();
+      workbookWorker = undefined;
+    }
+  });
+  // The caller gets its own error; later exports still get their turn.
+  workbookTail = result.catch(() => {});
+  return result;
 }
 
 export function mergeEntries(existing, incoming, max = Infinity) {

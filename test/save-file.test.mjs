@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { saveFile, SAVE_FAILED, SAVE_VIA_SHARE } from '../src/ui/save-file.mjs';
+import { saveFile, SAVE_FAILED, SAVE_VIA_SHARE } from '../src/runtime/save-file';
 
 /*
  * One save path, chosen by platform, for every way a file leaves this app.
@@ -172,7 +172,7 @@ describe('one route, not five', () => {
       'src/ui/components/DiagramToolbar.jsx',
       'src/ui/components/Fields.jsx',
     ];
-    const missing = files.filter((f) => !readFileSync(f, 'utf8').includes("save-file.mjs"));
+    const missing = files.filter((f) => !readFileSync(f, 'utf8').includes("/runtime/save-file"));
     expect(missing, `not routed through save-file: ${missing.join(', ')}`).toEqual([]);
   });
 });

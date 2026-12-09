@@ -11,7 +11,7 @@ import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
-import { saveFile } from '../save-file.mjs';
+import { saveFile } from '../../runtime/save-file';
 
 const MODES = ['moles', 'cfu', 'nucleic', 'mix', 'invivo', 'gel'];
 const ALL_MODES = [...MODES, 'equalizer'];

@@ -7,7 +7,7 @@ import {
   overridesToJson, overridesFromJson,
 } from '../custom-theme.mjs';
 import { PALETTES } from '../palettes.mjs';
-import { saveFile, SAVE_FAILED } from '../save-file.mjs';
+import { saveFile, SAVE_FAILED } from '../../runtime/save-file';
 import { preferencesStore, usePreferenceSelector } from '../state/preferences-store';
 
 const CANONICAL_DENSITY_STEPS = [

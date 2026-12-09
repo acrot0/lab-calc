@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { saveFile } from '../src/ui/save-file.mjs';
+import { saveFile } from '../src/runtime/save-file';
 
 /*
  * A scheduled callback must not be able to raise.

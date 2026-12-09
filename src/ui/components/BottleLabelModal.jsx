@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
-import { saveFile } from '../save-file.mjs';
+import { saveFile } from '../../runtime/save-file';
 import { GhsPictogram, GHS_CODES, GHS_REGISTRY } from '../assets/ghs';
 import { renderSvgNodes } from '../assets/svg-nodes';
 import { AppDialog } from '../primitives/Overlays';
