@@ -131,6 +131,11 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
                 label: restored?.title || t('series.showPlate'),
               })}>{t('timers.usePlateLabel')}</button>
             )}
+            {plateState.plate && onPrefill && (
+              <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('lab', {
+                mode: 'mix', reactions: plateState.plate.wells.filter((well) => well.role === 'sample').length,
+              })}>{t('bench.mixFromPlate')}</button>
+            )}
             <div className="result-note">{noteParts.map((part, i) => (i === 1 ? <em key={i}>{part}</em> : part))}</div>
             <div style={{ overflowX: 'auto' }}>
               <table className="series-table">

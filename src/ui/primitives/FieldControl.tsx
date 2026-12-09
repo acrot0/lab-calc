@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { benchHaptic } from '../../runtime/haptics';
 import { looksLikeExpression } from '../../core/expression';
 import { readNumberField, safeEvaluate } from '../field-input.mjs';
 import { claimField, registerField } from '../field-bridge.mjs';
@@ -476,4 +477,3 @@ export function FieldControl({
     </div>
   );
 }
-import { benchHaptic } from '../../runtime/haptics';

@@ -6,6 +6,7 @@ import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, Wo
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
+import { StockDeduction } from '../components/StockControls.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { normalizeInventory, expiryStatus, daysLeft } from '../inventory.mjs';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
@@ -41,7 +42,7 @@ const makeInitial = (r) => ({
   hydFormula: 'MgCl2', hydWaters: '6', hydMassG: '1.000',
 });
 
-export default function WeighTab({ onRecord, onSave, onPrefill, restored, resetSignal, theme = 'dark' }) {
+export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, restored, resetSignal, theme = 'dark' }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => makeInitial(restored));
@@ -50,7 +51,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, restored, resetS
   const [showHydrate, setShowHydrate] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
   const [shelfItems] = useLedgerData('inventory', normalizeInventory);
-  const [selectedBottleId, setSelectedBottleId] = useState('');
+  const [selectedBottleId, setSelectedBottleId] = useState(restored?.inventoryId ?? '');
   const mountedRef = useRef(false);
   const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
 
@@ -114,7 +115,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, restored, resetS
     if (!out) return null;
     const title = selectedBottle?.name ? (f.formula && !selectedBottle.name.includes(f.formula) ? `${selectedBottle.name} (${f.formula})` : selectedBottle.name) : f.formula;
     const massText = actualMassG !== null ? `${fmtSci(actualMassG, 4)} ${t('weigh.unit')} (${selectedBottle.purity}%)` : `${fmtSci(out.massG, 3)} ${t('weigh.unit')}`;
-    return { title, concentration: `${fmtSci(n(f.molarity), 4)} mol/L · ${out.finalVolumeMl} mL`, summary: `${massText} · ${t('weigh.note', { volume: out.finalVolumeMl })}`, lot: selectedBottle?.lot ?? '', location: selectedBottle?.location ?? '', storage: 'RT' };
+    return { title, concentration: `${fmtSci(n(f.molarity), 4)} mol/L · ${out.finalVolumeMl} mL`, summary: `${massText} · ${t('weigh.note', { volume: out.finalVolumeMl })}`, bottleId: selectedBottle?.id, expiry: selectedBottle?.expiry, lot: selectedBottle?.lot ?? '', location: selectedBottle?.location ?? '', storage: 'RT' };
   }, [out, selectedBottle, f.formula, actualMassG, f.molarity, t]);
 
   function handlePickBottle(id) { setSelectedBottleId(id); const b = shelfItems.find((i) => i.id === id); if (b?.formula) set('formula')(b.formula); }
@@ -125,14 +126,16 @@ export default function WeighTab({ onRecord, onSave, onPrefill, restored, resetS
     setF((s) => ({ ...s, hydFormula: match ? (trimmed.slice(0, match.index).trim() || s.hydFormula) : (trimmed || s.hydFormula), hydWaters: match ? String(match[1] === '' ? 1 : Number(match[1])) : s.hydWaters, hydMassG: String(Number(out.massG.toPrecision(6))) }));
   }
 
-  function run() {
+  function run(movement) {
     try {
       const inputs = { formula: f.formula, molarity: n(f.molarity), volumeMl: n(f.volume) };
-      const r = stockFromSolid(inputs);
+      const calculated = stockFromSolid(inputs);
+      const r = actualMassG == null ? calculated : { ...calculated, actualMassG };
       setSubmittedErr(null);
       const entry = { kind: 'stockFromSolid', inputs, outputs: r, summary: recordSummary({ kind: 'stockFromSolid', inputs, outputs: r }, t) };
       if (bottleMeta) entry.meta = { ...bottleMeta };
-      saveRecord(entry);
+      if (movement?.unit === 'g') saveRecord(entry, movement);
+      else saveRecord(entry);
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
@@ -194,6 +197,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, restored, resetS
             ]}
             onSave={run} locale={locale}
           >
+            <StockDeduction allowed={canDeduct} bottle={selectedBottle} amount={actualMassG ?? out.massG} unit="g" run={run} />
             {onPrefill && live.res.inputs.molarity > 0 && (
               <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('dilute', {
                 stockConc: live.res.inputs.molarity, title: live.res.inputs.formula,

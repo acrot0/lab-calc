@@ -79,6 +79,29 @@ function normalizeChemFields(src) {
   };
 }
 
+function balanceFields(src) {
+  const unit = src?.stockUnit;
+  const raw = src?.remaining;
+  if (!['g', 'mL'].includes(unit) || !['string', 'number'].includes(typeof raw)
+    || String(raw).trim() === '' || !Number.isFinite(Number(raw)) || Number(raw) < 0) return {};
+  return { stockUnit: unit, remaining: Number(raw) };
+}
+
+export function stockMovement(bottle, amount, unit) {
+  if (!bottle || bottle.stockUnit !== unit || !Number.isFinite(bottle.remaining)
+    || !Number.isFinite(amount) || amount <= 0 || amount > bottle.remaining) return null;
+  return { id: bottle.id, unit, amount };
+}
+
+export function adjustStock(rows, movement, direction) {
+  const bottle = rows.find((row) => row?.id === movement.id);
+  const { stockUnit, remaining } = balanceFields(bottle);
+  const next = remaining + direction * movement.amount;
+  if (stockUnit !== movement.unit || !Number.isFinite(next) || next < -1e-12 || !Number.isFinite(movement.amount)
+    || movement.amount <= 0 || ![-1, 1].includes(direction)) throw new Error('The inventory balance changed');
+  return rows.map((row) => row === bottle ? { ...row, remaining: Math.max(0, Number(next.toPrecision(15))) } : row);
+}
+
 let seq = 0;
 function newId(now = new Date()) {
   seq = (seq + 1) % 1000;
@@ -116,6 +139,7 @@ export function normalizeInventory(parsed) {
       note: typeof x.note === 'string' ? x.note.trim().slice(0, MAX_NOTE) : '',
       createdAt: typeof x.createdAt === 'string' ? x.createdAt : new Date().toISOString(),
       ...normalizeChemFields(x),
+      ...balanceFields(x),
     }))
     .slice(0, MAX_ITEMS);
 }
@@ -144,6 +168,7 @@ export function addItem(items, draft, now = new Date()) {
     note: String(draft?.note ?? '').trim().slice(0, MAX_NOTE),
     createdAt: now.toISOString(),
     ...normalizeChemFields(draft),
+    ...balanceFields(draft),
   };
   return [item, ...(items ?? [])].slice(0, MAX_ITEMS);
 }
@@ -161,6 +186,11 @@ export function updateItem(items, id, patch) {
     }
     for (const [key, cleaner] of Object.entries(CHEM_CLEANERS)) {
       if (key in (patch ?? {})) next[key] = cleaner(patch[key]);
+    }
+    if (Object.hasOwn(patch ?? {}, 'remaining') || Object.hasOwn(patch ?? {}, 'stockUnit')) {
+      delete next.remaining;
+      delete next.stockUnit;
+      Object.assign(next, balanceFields({ ...x, ...patch }));
     }
     if (!next.name.trim()) return x;
     return next;

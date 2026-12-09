@@ -1035,6 +1035,42 @@
     font: inherit;
     cursor: pointer;
   }
+  .bench-pipette-checklist {
+    display: grid;
+    gap: var(--s2);
+    margin-block: var(--s3);
+    padding: var(--s3);
+    border: 1px solid var(--border);
+  }
+  .bench-pipette-checklist label {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    cursor: pointer;
+  }
+  .bench-pipette-checklist label span { position: relative; }
+  .bench-pipette-checklist label span::after {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    border-top: 1px solid currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .bench-pipette-checklist .is-checked {
+    color: var(--ink-soft);
+    background: var(--ok-soft);
+  }
+  .bench-pipette-checklist .is-checked span::after { transform: scaleX(1); }
+  @media (prefers-reduced-motion: no-preference) {
+    .bench-pipette-checklist label span::after { transition: transform var(--dur-tactile) var(--ease-tactile); }
+  }
+  .bench-pipette-checklist input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+  }
   @media (prefers-reduced-motion: reduce) {
     [data-sonner-toast] { animation: none !important; transition: none !important; }
   }

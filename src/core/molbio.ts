@@ -227,6 +227,38 @@ export function hemocytometer({ liveCount, deadCount = 0, squares = 4, dilutionF
   };
 }
 
+export const CULTURE_PLATES = [6, 12, 24, 48, 96] as const;
+
+export function chamberSquareTotals(squares: ReadonlyArray<{ live: number; dead: number }>) {
+  if (squares.length !== 4 || squares.some(({ live, dead }) =>
+    !Number.isSafeInteger(live) || !Number.isSafeInteger(dead) || live < 0 || dead < 0)) {
+    fail('bench.squareCounts', {});
+  }
+  const liveCount = squares.reduce((total, square) => total + square.live, 0);
+  const deadCount = squares.reduce((total, square) => total + square.dead, 0);
+  if (!Number.isSafeInteger(liveCount + deadCount)) fail('bench.squareCounts', {});
+  return { liveCount, deadCount, squares: 4 };
+}
+
+export function plateSeeding({ livePerMl, plate, wells, cellsPerWell, volumePerWellMl, excessPercent = 0 }: {
+  livePerMl: number; plate: number; wells: number; cellsPerWell: number; volumePerWellMl: number; excessPercent?: number;
+}) {
+  requirePositive(livePerMl, 'livePerMl');
+  requirePositive(cellsPerWell, 'cellsPerWell');
+  requirePositive(volumePerWellMl, 'volumePerWellMl');
+  requireNonNegative(excessPercent, 'excess');
+  if (!CULTURE_PLATES.some((size) => size === plate) || !Number.isInteger(wells) || wells < 1 || wells > plate) {
+    fail('bench.plateWells', {});
+  }
+  const suspensionPerWellMl = cellsPerWell / livePerMl;
+  if (suspensionPerWellMl > volumePerWellMl) fail('bench.stockTooDilute', {});
+  const factor = wells * (1 + excessPercent / 100);
+  const suspensionMl = suspensionPerWellMl * factor;
+  const totalMl = volumePerWellMl * factor;
+  requireFinite(totalMl, 'totalMl');
+  return { suspensionMl, totalMl, mediumMl: Math.max(0, totalMl - suspensionMl), suspensionPerWellMl };
+}
+
 /* ==========================================================================
    Oligo & Primer Nearest-Neighbor Tm (SantaLucia 1998 + Owczarzy 2004)
    ========================================================================== */
@@ -599,19 +631,30 @@ export function nucleicAcid({ concNgPerUl, copiesPerUl, lengthBp, kind = 'dsDNA'
   return out;
 }
 
-export function masterMix({ components, reactions, excessPercent = 0 }: {
-  components: ReadonlyArray<{ readonly name?: string; readonly perReaction: number }>; reactions: number; excessPercent?: number;
+export function masterMix({ components, reactions, excessPercent = 0, reactionVolumeUl }: {
+  components: ReadonlyArray<{ readonly name?: string; readonly perReaction: number }>; reactions: number;
+  excessPercent?: number; reactionVolumeUl?: number;
 }) {
   if (!Array.isArray(components) || components.length === 0) fail('componentsEmpty', {});
   requirePositive(reactions, 'reactions'); requireNonNegative(excessPercent, 'excess');
   const totalReactions = reactions * (1 + excessPercent / 100);
-  const rows = components.map((c) => {
+  const rows: Array<{ name: string; perReaction: number; total: number; isDiluent?: true }> = components.map((c) => {
     const perReaction = c?.perReaction;
     requireFinite(perReaction, 'perReaction');
     if (perReaction < 0) fail('mustNotBeNegative', { name: 'perReaction', value: perReaction });
     return { name: c?.name ?? '', perReaction, total: perReaction * totalReactions };
   });
-  return { reactions, excessPercent, totalReactions, rows, totalVolume: rows.reduce((s, r) => s + r.total, 0) };
+  if (reactionVolumeUl !== undefined) {
+    requirePositive(reactionVolumeUl, 'reactionVolumeUl');
+    const filled = rows.reduce((sum, row) => sum + row.perReaction, 0);
+    const remaining = reactionVolumeUl - filled;
+    const epsilon = Number.EPSILON * Math.max(1, reactionVolumeUl, filled) * rows.length;
+    if (remaining < -epsilon) fail('bench.mixOverfill', {});
+    if (remaining > epsilon) rows.push({ name: '', perReaction: remaining, total: remaining * totalReactions, isDiluent: true });
+  }
+  const totalVolume = rows.reduce((sum, row) => sum + row.total, 0);
+  requireFinite(totalVolume, 'totalVolume');
+  return { reactions, excessPercent, totalReactions, rows, totalVolume };
 }
 
 export function inVivoFormulation({

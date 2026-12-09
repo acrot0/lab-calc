@@ -33,8 +33,9 @@ import {
 import { groupOf } from './nav-groups.mjs';
 import { useRecords } from './use-records.mjs';
 import { downloadSealedBundle, mergeEntries } from './export.mjs';
-import { BenchToaster, offerBenchUndo } from './components/BenchToaster.jsx';
+import { BenchToaster, benchError, offerBenchUndo } from './components/BenchToaster.jsx';
 import { benchHaptic } from '../runtime/haptics';
+import { recordWithStock, reverseStock } from './state/stock-ledger.mjs';
 
 const NoticeModal = lazy(() => import('./components/NoticeModal.jsx'));
 const NavEditor = lazy(() => import('./components/NavEditor.jsx'));
@@ -222,12 +223,21 @@ export default function App({ store: storeProp, ledger = null }) {
     setPulseKey((k) => k + 1);
   }, [changeHistory]);
 
-  const record = useCallback((entry) => {
+  const record = useCallback((entry, movement) => {
     const seeded = Object.keys(fieldDefaults).length > 0
       ? { ...entry, meta: { ...fieldDefaults, ...(entry?.meta ?? {}) } }
       : entry;
-    saveRecord(seeded);
-  }, [fieldDefaults, saveRecord]);
+    if (!movement) { saveRecord(seeded); return; }
+    if (ledger?.status !== 'idb_primary') { benchError(t('bench.stockFailed')); return; }
+    const [row] = addEntry([], seeded);
+    void recordWithStock(ledger, row, movement).then(() => {
+      setPulseKey((key) => key + 1);
+      benchHaptic('save');
+      offerBenchUndo(t('bench.stockSaved'), t('history.undo'), async () => {
+        try { await reverseStock(ledger, row.id); } catch { benchError(t('bench.stockFailed')); }
+      });
+    }).catch(() => benchError(t('bench.stockFailed')));
+  }, [fieldDefaults, ledger, saveRecord, t]);
 
   const scaleRecord = useCallback((entry, factor) => {
     const inputs = scaleInputs(replayInputs(entry), factor);
@@ -460,7 +470,7 @@ export default function App({ store: storeProp, ledger = null }) {
               <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
                 {active.id === 'dashboard'
                   ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} resetSignal={resetSignal} />
-                  : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} restored={restored} resetSignal={resetSignal} theme={resolved} />}
+                  : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} canDeduct={ready && ledger?.status === 'idb_primary'} restored={restored} resetSignal={resetSignal} theme={resolved} />}
               </Suspense>
             </div>
             {active.id !== 'dashboard' && mobileHistoryOpen && <div className="history-drawer-scrim" aria-hidden="true" onClick={closeMobileHistory} />}

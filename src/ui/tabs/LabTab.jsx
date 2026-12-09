@@ -1,4 +1,5 @@
 import { useLedgerData } from '../state/ledger-data.jsx';
+import { benchHaptic } from '../../runtime/haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { moleConvert, cfuPerMl, nucleicAcid, masterMix, inVivoFormulation, sdsPageGel, SDS_PAGE_RANGES, COUNTABLE_MIN, COUNTABLE_MAX } from '../../core/molbio';
 import { normalizeActivePipettes, equalizeConcentrations } from '../../core/bench';
@@ -45,6 +46,7 @@ const makeInitial = (r) => ({
   naKind: r?.kind ?? 'dsDNA', lengthBp: strOr(r?.lengthBp, '1000'), concNg: strOr(r?.concNgPerUl, '100'), copies: strOr(r?.copiesPerUl, '1e10'), volumeUl: strOr(r?.volumeUl, '50'),
   components: r?.components ?? [{ name: '2× Master Mix', perReaction: '10' }, { name: 'Primer F', perReaction: '0.5' }, { name: 'Primer R', perReaction: '0.5' }, { name: 'Template', perReaction: '1' }],
   reactions: strOr(r?.reactions, '24'), excess: strOr(r?.excessPercent, '10'),
+  reactionVolumeUl: strOr(r?.reactionVolumeUl, ''),
   doseMgKg: strOr(r?.doseMgKg, '10'), weightG: strOr(r?.weightG, '20'), doseVolumeUl: strOr(r?.doseVolumeUl, '200'), animalCount: strOr(r?.animalCount, '6'),
   overagePct: strOr(r?.overagePct, '10'), dmsoPct: strOr(r?.dmsoPct, '10'), peg300Pct: strOr(r?.peg300Pct, '40'), tween80Pct: strOr(r?.tween80Pct, '5'),
   resolvingPct: strOr(r?.resolvingPct, '10'), resolvingVolumeMl: strOr(r?.resolvingVolumeMl, '10'), stackingPct: strOr(r?.stackingPct, '4'),
@@ -81,7 +83,8 @@ function computeLab(s, activePipettes) {
     const inputs = { mode, samples, targetConc: n(s.eqTargetConc), targetVolumeUl: n(s.eqTargetVolUl), minPipetteUl: n(s.eqMinPipetteUl), plateFormat: Number(s.eqPlateFormat) === 384 ? 384 : 96 };
     return { inputs, outputs: equalizeConcentrations(inputs) };
   }
-  const inputs = { mode, components: s.components.map((c) => ({ name: c.name, perReaction: n(c.perReaction) })), reactions: n(s.reactions), excessPercent: n(s.excess) };
+  const inputs = { mode, components: s.components.map((c) => ({ name: c.name, perReaction: n(c.perReaction) })), reactions: n(s.reactions), excessPercent: n(s.excess),
+    ...(s.reactionVolumeUl.trim() ? { reactionVolumeUl: n(s.reactionVolumeUl) } : {}) };
   return { inputs, outputs: masterMix(inputs) };
 }
 
@@ -92,6 +95,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
   const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const [benchOpen, setBenchOpen] = useState(false);
   const [submittedErr, setSubmittedErr] = useState(null);
+  const [checklist, setChecklist] = useState({ key: '', rows: [] });
   const mountedRef = useRef(false);
   const gelSvgRef = useRef(null);
   const zh = locale === 'zh';
@@ -115,6 +119,8 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
   }, [f, activePipettes, t]);
 
   const shown = live.res?.outputs ?? null;
+  const mixKey = shown?.mode === 'mix' ? JSON.stringify(live.res.inputs) : '';
+  const checkedRows = checklist.key === mixKey ? checklist.rows : [];
   const err = submittedErr ?? live.err;
   const effectiveDir = f.mode === 'moles' && f.dir !== 'mass' && f.dir !== 'moles' ? 'mass' : f.mode === 'nucleic' && f.dir !== 'conc' && f.dir !== 'copies' ? 'conc' : f.dir;
 
@@ -195,7 +201,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
       const summary = f.mode === 'equalizer'
         ? t('uiV3.labEqSummary', { n: outputs.samples.length, conc: outputs.targetConc, vol: outputs.targetVolumeUl })
         : recordSummary({ kind: 'lab', inputs, outputs }, t);
-      saveRecord({ kind: 'lab', inputs, outputs, summary });
+      saveRecord({ kind: 'lab', inputs, outputs: f.mode === 'mix' ? { ...outputs, checkedRows } : outputs, summary });
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
@@ -249,6 +255,9 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
               <FieldControl kind="table" label={t('lab.mode_mix')} value={f.components} onChange={set('components')} fullWidth columns={[{ key: 'name', label: t('lab.componentName'), placeholder: 'Reagent' }, { key: 'perReaction', label: t('lab.perReaction'), placeholder: '1' }]} />
               <FieldControl kind="number" label={t('lab.reactions')} value={f.reactions} onChange={set('reactions')} min="1" step="1" />
               <FieldControl kind="number" label={t('lab.excess')} value={f.excess} onChange={set('excess')} min="0" hint={t('lab.excessHint')} />
+              <FieldControl kind="number" label={t('bench.mixVolume')} value={f.reactionVolumeUl} onChange={set('reactionVolumeUl')} min="0" unit="µL" />
+              <FieldControl kind="chips" label={t('lab.excess')} value={f.excess} onChange={set('excess')} fullWidth
+                options={[5, 10, 15].map((pct) => ({ value: String(pct), label: `+${pct}%` }))} />
             </>
           )}
           {f.mode === 'invivo' && (
@@ -295,6 +304,19 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
         {shown?.mode === 'nucleic' && <ResultCard title={t('lab.mode_nucleic')} value={fmtSci(shown.pmolPerUl, 4)} raw={shown.pmolPerUl} unit="pmol/µL" note={t('lab.naNote', { kind: t(`lab.na_${f.naKind}`), residue: shown.residueMass })} rows={[{ label: t('lab.concNg'), value: fmtSci(shown.concNgPerUl, 3), unit: 'ng/µL', raw: shown.concNgPerUl }, { label: t('lab.copies'), value: fmtSci(shown.copiesPerUl), unit: 'copies/µL', raw: shown.copiesPerUl }, ...(shown.totalNg != null ? [{ label: t('lab.totalMass'), value: fmtSci(shown.totalNg, 3), unit: 'ng', raw: shown.totalNg }, { label: t('lab.totalPmol'), value: fmtSci(shown.totalPmol, 3), unit: 'pmol', raw: shown.totalPmol }] : [])]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'mix' && (
           <ResultCard title={t('lab.mode_mix')} value={fmt(shown.totalReactions, 1)} raw={shown.totalReactions} unit={t('lab.reactionUnits')} note={t('lab.mixNote', { excess: f.excess })} rows={[{ label: t('lab.total'), value: fmt(shown.totalVolume, 2), unit: 'µL', raw: shown.totalVolume }]} onSave={run} locale={locale}>
+            <fieldset className="bench-pipette-checklist">
+              <legend>{t('bench.pipetteChecklist')}</legend>
+              {shown.rows.map((row, i) => row.total > 0 && (
+                <label key={i} className={checkedRows.includes(i) ? 'is-checked' : undefined}>
+                  <input type="checkbox" checked={checkedRows.includes(i)} onChange={(event) => {
+                    const next = event.target.checked;
+                    setChecklist({ key: mixKey, rows: next ? [...checkedRows, i] : checkedRows.filter((index) => index !== i) });
+                    benchHaptic('check');
+                  }} />
+                  <span>{row.isDiluent ? t('bench.mixDiluent') : row.name || t('lab.componentName')} · {fmtSci(row.total, 5)} µL</span>
+                </label>
+              ))}
+            </fieldset>
             <table className="series-table">
               <thead><tr><th>{t('lab.colComponent')}</th><th>{t('lab.colPerReaction')}</th><th>{t('lab.colTotal')}</th></tr></thead>
               <tbody>

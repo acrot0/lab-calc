@@ -1,4 +1,8 @@
 import { useLedgerData } from '../state/ledger-data.jsx';
+import { StockDeduction, StockPicker } from '../components/StockControls.jsx';
+import { normalizeInventory } from '../inventory.mjs';
+import { chamberSquareTotals } from '../../core/molbio';
+import CellPlatePlanner from '../components/CellPlatePlanner.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc, seedingVolume, doublingTime, centrifuge, kFactor, michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, primerPairTm, proteinParams, qpcrRelative, gibsonAssembly } from '../../core/molbio';
 import { normalizeActivePipettes } from '../../core/bench';
@@ -89,8 +93,13 @@ function computeBioEntry(f, activePipettes, strict) {
     inputs = { mode, vectorBp: n(f.vectorBp), insertBp: n(f.insertBp), vectorNg: n(f.vectorNg), vectorConcNgUl: String(f.vectorConcNgUl).trim() ? n(f.vectorConcNgUl) : null, insertConcNgUl: String(f.insertConcNgUl).trim() ? n(f.insertConcNgUl) : null };
     r = ligationRatio(inputs);
   } else if (mode === 'hemo') {
-    if (!strict && !hasValues(f.liveCount, f.squares, f.dilutionFactor)) return null;
-    inputs = { mode, liveCount: n(f.liveCount), deadCount: String(f.deadCount).trim() ? n(f.deadCount) : 0, squares: n(f.squares), dilutionFactor: n(f.dilutionFactor), totalVolumeMl: String(f.totalVolumeMl).trim() ? n(f.totalVolumeMl) : null };
+    const counts = f.countRows;
+    if (!strict && (!hasValues(f.dilutionFactor) || (counts.length
+      ? counts.some((row) => !hasValues(row.live, row.dead)) : !hasValues(f.liveCount, f.squares)))) return null;
+    const totaled = counts.length
+      ? chamberSquareTotals(counts.map((row) => ({ live: hasValues(row.live) ? n(row.live) : NaN, dead: hasValues(row.dead) ? n(row.dead) : NaN })))
+      : { liveCount: n(f.liveCount), deadCount: String(f.deadCount).trim() ? n(f.deadCount) : 0, squares: n(f.squares) };
+    inputs = { mode, ...totaled, ...(counts.length ? { countRows: counts } : {}), dilutionFactor: n(f.dilutionFactor), totalVolumeMl: String(f.totalVolumeMl).trim() ? n(f.totalVolumeMl) : null };
     r = hemocytometer(inputs);
   } else if (mode === 'primerTm') {
     if (!strict && !hasValues(f.forward, f.oligoConcNm, f.naMm)) return null;
@@ -119,13 +128,16 @@ function computeBioEntry(f, activePipettes, strict) {
   return { kind, mode, inputs, outputs: r };
 }
 
-export default function BioTab({ onRecord, onSave, restored, resetSignal, theme = 'dark' }) {
+export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSignal, theme = 'dark' }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
-  const [f, setF] = useState(() => makeInitial(restored));
+  const [f, setF] = useState(() => ({ ...makeInitial(restored), countRows: Array.isArray(restored?.countRows) ? restored.countRows.slice(0, 4) : [] }));
   const [uncOpen, setUncOpen] = useState(false);
   const [submittedErr, setSubmittedErr] = useState(null);
   const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
+  const [inventory] = useLedgerData('inventory', normalizeInventory);
+  const [bottleId, setBottleId] = useState('');
+  const selectedBottle = inventory.find((bottle) => bottle.id === bottleId);
   const mountedRef = useRef(false);
 
   const set = useCallback((k) => (v) => {
@@ -135,7 +147,7 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
 
   useEffect(() => {
     if (!mountedRef.current) { mountedRef.current = true; return; }
-    setF(makeInitial(null));
+    setF({ ...makeInitial(null), countRows: [] });
     setSubmittedErr(null);
   }, [resetSignal]);
 
@@ -220,12 +232,17 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
     return [{ term: 'Vmax', value: t('common.worked_bioVmax', { v: fmt(shown.vmax, 4) }) }, { term: 'Km', value: t('common.worked_bioKm', { k: fmt(shown.km, 4) }) }, { term: 'kcat/Km', value: t('common.worked_bioEff', { e: fmtSci(shown.efficiency, 4) }) }];
   }, [shown, f, t]);
 
-  function run() {
+  function run(movement) {
     try {
       const entry = computeBioEntry(f, activePipettes, true);
       setSubmittedErr(null);
       if (!entry) return;
-      saveRecord({ kind: 'bio', inputs: entry.inputs, outputs: entry.outputs, summary: recordSummary({ kind: 'bio', inputs: entry.inputs, outputs: entry.outputs }, t) });
+      const record = { kind: 'bio', inputs: entry.inputs, outputs: entry.outputs, summary: recordSummary({ kind: 'bio', inputs: entry.inputs, outputs: entry.outputs }, t) };
+      if (entry.mode === 'dilution' && selectedBottle) record.meta = {
+        reagentName: selectedBottle.name, reagentLot: selectedBottle.lot, reagentPurity: selectedBottle.purity,
+      };
+      if (movement?.unit === 'mL') saveRecord(record, movement);
+      else saveRecord(record);
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
@@ -255,14 +272,43 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
             </>
           )}
           {f.mode === 'purity' && (<><FieldControl kind="number" label={t('bio.a280')} value={f.a280} onChange={set('a280')} min="0" /><FieldControl kind="number" label={t('bio.a230')} value={f.a230} onChange={set('a230')} min="0" /></>)}
-          {f.mode === 'dilution' && (<><FieldControl kind="number" label={t('bio.stockConc')} value={f.stockConc} onChange={set('stockConc')} min="0" /><FieldControl kind="number" label={t('bio.targetConc')} value={f.targetConc} onChange={set('targetConc')} min="0" /><FieldControl kind="number" label={t('bio.finalVol')} value={f.finalVol} onChange={set('finalVol')} min="0" fullWidth /></>)}
+          {f.mode === 'dilution' && (<>
+            <StockPicker id="bio-stock-picker" items={inventory} bottle={selectedBottle} onChange={(id) => {
+              setBottleId(id);
+              const bottle = inventory.find((item) => item.id === id);
+              if (bottle?.stockConc) set('stockConc')(String(bottle.stockConc));
+            }} />
+            <FieldControl kind="number" label={t('bio.stockConc')} value={f.stockConc} onChange={(value) => {
+              setBottleId('');
+              set('stockConc')(value);
+            }} min="0" />
+            <FieldControl kind="number" label={t('bio.targetConc')} value={f.targetConc} onChange={set('targetConc')} min="0" unit={selectedBottle?.stockConc ? 'mol/L' : undefined} />
+            <FieldControl kind="number" label={t('bio.finalVol')} value={f.finalVol} onChange={set('finalVol')} min="0" fullWidth />
+          </>)}
           {f.mode === 'oligo' && <FieldControl kind="text" id="bio-seq" label={t('bio.sequence')} value={f.sequence} onChange={set('sequence')} placeholder="ATGCGTACGTAGCTAGCTAG" hint={t('bio.sequenceHint')} fullWidth />}
           {f.mode === 'seeding' && (<><FieldControl kind="number" label={t('bio.stockDensity')} value={f.stockDensity} onChange={set('stockDensity')} min="0" hint={t('bio.densityHint')} /><FieldControl kind="number" label={t('bio.targetDensity')} value={f.targetDensity} onChange={set('targetDensity')} min="0" /><FieldControl kind="number" label={t('bio.cultureVol')} value={f.cultureVol} onChange={set('cultureVol')} min="0" fullWidth /></>)}
           {f.mode === 'doubling' && (<><FieldControl kind="number" label={t('bio.cells0')} value={f.cells0} onChange={set('cells0')} min="0" /><FieldControl kind="number" label={t('bio.cells1')} value={f.cells1} onChange={set('cells1')} min="0" /><FieldControl kind="number" label={t('bio.hours')} value={f.hours} onChange={set('hours')} min="0" fullWidth /></>)}
           {f.mode === 'centrifuge' && (<><FieldControl kind="number" label={t('bio.rpm')} value={f.rpm} onChange={set('rpm')} min="0" /><FieldControl kind="number" label={t('bio.radius')} value={f.radius} onChange={set('radius')} min="0" hint={t('bio.radiusHint')} /></>)}
           {f.mode === 'kinetics' && (<><FieldControl kind="textarea" id="bio-points" label={t('bio.kineticsPoints')} value={f.pointsText} onChange={set('pointsText')} rows={5} hint={t('bio.kineticsPointsHint')} fullWidth /><FieldControl kind="number" label={t('bio.kcat')} value={f.kcat} onChange={set('kcat')} min="0" hint={t('bio.kcatHint')} /><FieldControl kind="number" label={t('bio.kmInput')} value={f.km} onChange={set('km')} min="0" /></>)}
           {f.mode === 'ligation' && (<><FieldControl kind="number" label={t('bio.ligationVectorBp')} value={f.vectorBp} onChange={set('vectorBp')} min="1" step="1" /><FieldControl kind="number" label={t('bio.ligationInsertBp')} value={f.insertBp} onChange={set('insertBp')} min="1" step="1" /><FieldControl kind="number" label={t('bio.ligationVectorNg')} value={f.vectorNg} onChange={set('vectorNg')} min="0" hint={t('bio.ligationVectorNgHint')} fullWidth /><FieldControl kind="number" label={t('bio.ligationVectorConc')} value={f.vectorConcNgUl} onChange={set('vectorConcNgUl')} min="0" hint={t('bio.ligationConcOptionalHint')} /><FieldControl kind="number" label={t('bio.ligationInsertConc')} value={f.insertConcNgUl} onChange={set('insertConcNgUl')} min="0" /></>)}
-          {f.mode === 'hemo' && (<><FieldControl kind="number" label={t('bio.hemoLiveCount')} value={f.liveCount} onChange={set('liveCount')} min="0" step="1" /><FieldControl kind="number" label={t('bio.hemoDeadCount')} value={f.deadCount} onChange={set('deadCount')} min="0" step="1" /><FieldControl kind="number" label={t('bio.hemoSquares')} value={f.squares} onChange={set('squares')} min="1" step="1" hint={t('bio.hemoSquaresHint')} /><FieldControl kind="number" label={t('bio.hemoDilution')} value={f.dilutionFactor} onChange={set('dilutionFactor')} min="0" hint={t('bio.hemoDilutionHint')} /><FieldControl kind="number" label={t('bio.hemoTotalVolume')} value={f.totalVolumeMl} onChange={set('totalVolumeMl')} min="0" hint={t('bio.hemoTotalVolumeHint')} fullWidth /></>)}
+          {f.mode === 'hemo' && (<>
+            <FieldControl kind="toggle" label={t('bench.fourSquares')} value={f.countRows.length > 0}
+              onChange={(enabled) => set('countRows')(enabled ? Array.from({ length: 4 }, () => ({ live: '', dead: '' })) : [])} fullWidth />
+            {f.countRows.length ? f.countRows.map((row, i) => (
+              <div className="lc-field--full mix-row" key={i}>
+                <span>{i + 1}</span>
+                {['live', 'dead'].map((key) => <FieldControl key={key} kind="number"
+                  label={key === 'live' ? t('bio.hemoLiveCount') : t('bio.hemoDeadCount')} value={row[key]} min="0" step="1"
+                  onChange={(value) => set('countRows')((rows) => rows.map((item, j) => i === j ? { ...item, [key]: value } : item))} />)}
+              </div>
+            )) : <>
+              <FieldControl kind="number" label={t('bio.hemoLiveCount')} value={f.liveCount} onChange={set('liveCount')} min="0" step="1" />
+              <FieldControl kind="number" label={t('bio.hemoDeadCount')} value={f.deadCount} onChange={set('deadCount')} min="0" step="1" />
+              <FieldControl kind="number" label={t('bio.hemoSquares')} value={f.squares} onChange={set('squares')} min="1" step="1" hint={t('bio.hemoSquaresHint')} />
+            </>}
+            <FieldControl kind="number" label={t('bio.hemoDilution')} value={f.dilutionFactor} onChange={set('dilutionFactor')} min="0" hint={t('bio.hemoDilutionHint')} />
+            <FieldControl kind="number" label={t('bio.hemoTotalVolume')} value={f.totalVolumeMl} onChange={set('totalVolumeMl')} min="0" hint={t('bio.hemoTotalVolumeHint')} fullWidth />
+          </>)}
           {f.mode === 'primerTm' && <BioPrimerFields forward={f.forward} setForward={set('forward')} reverse={f.reverse} setReverse={set('reverse')} oligoConcNm={f.oligoConcNm} setOligoConcNm={set('oligoConcNm')} naMm={f.naMm} setNaMm={set('naMm')} />}
           {f.mode === 'protein' && <BioProteinFields protSeq={f.protSeq} setProtSeq={set('protSeq')} protReduced={f.protReduced} setProtReduced={set('protReduced')} protA280={f.protA280} setProtA280={set('protA280')} protPath={f.protPath} setProtPath={set('protPath')} protDil={f.protDil} setProtDil={set('protDil')} />}
           {f.mode === 'qpcr' && <BioQpcrFields targetEff={f.qpcrTargetEff} setTargetEff={setTargetEff} refEff={f.qpcrRefEff} setRefEff={setRefEff} ctrlTarget={f.qpcrCtrlTarget} setCtrlTarget={set('qpcrCtrlTarget')} ctrlRef={f.qpcrCtrlRef} setCtrlRef={set('qpcrCtrlRef')} samples={f.qpcrSamples} setSamples={set('qpcrSamples')} />}
@@ -284,7 +330,7 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
           </ResultCard>
         )}
         {shown?.mode === 'purity' && <ResultCard title={t('bio.mode_purity')} value={shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3)} raw={shown.ratio260280 ?? undefined} unit="A260/A280" note={t(`bio.verdict_${shown.verdict}`)} rows={[{ label: t('bio.ratio260230'), value: shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3), raw: shown.ratio260230 ?? undefined }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
-        {shown?.mode === 'dilution' && <ResultCard title={t('bio.mode_dilution')} value={fmt(shown.sampleUl, 4)} raw={shown.sampleUl} unit="µL" note={t('bio.dilutionNote', { diluent: fmt(shown.diluentUl, 4), total: fmt(shown.totalUl, 4) })} rows={[{ label: t('bio.diluent'), value: fmt(shown.diluentUl, 4), unit: 'µL', raw: shown.diluentUl }, { label: t('bio.fold'), value: `1 : ${fmt(shown.fold, 4)}`, raw: shown.fold }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'dilution' && <ResultCard title={t('bio.mode_dilution')} value={fmt(shown.sampleUl, 4)} raw={shown.sampleUl} unit="µL" note={t('bio.dilutionNote', { diluent: fmt(shown.diluentUl, 4), total: fmt(shown.totalUl, 4) })} rows={[{ label: t('bio.diluent'), value: fmt(shown.diluentUl, 4), unit: 'µL', raw: shown.diluentUl }, { label: t('bio.fold'), value: `1 : ${fmt(shown.fold, 4)}`, raw: shown.fold }]} onSave={run} locale={locale}><StockDeduction allowed={canDeduct && Boolean(selectedBottle?.stockConc)} bottle={selectedBottle} amount={shown.sampleUl / 1000} unit="mL" run={run} /><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'oligo' && <ResultCard title={t('bio.mode_oligo')} value={fmt(shown.nmolPerUl, 4)} raw={shown.nmolPerUl} unit="nmol/µL" note={t('bio.oligoNote', { m: fmt(shown.molarMass, 2) })} rows={[{ label: t('bio.concUgMl'), value: fmtSci(shown.ugPerMl, 4), unit: 'µg/mL', raw: shown.ugPerMl }, { label: t('bio.gc'), value: `${fmt(shown.gc * 100, 1)} %`, raw: shown.gc * 100 }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'seeding' && <ResultCard title={t('bio.mode_seeding')} value={fmt(shown.volumeUl, 4)} raw={shown.volumeUl} unit="µL" note={t('bio.seedingNote', { cells: fmtSci(shown.cellsNeeded, 4), vol: fmt(n(f.cultureVol), 3) })} rows={[{ label: t('bio.dilutionFold'), value: `1 : ${fmt(shown.dilution, 4)}`, raw: shown.dilution }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'doubling' && <ResultCard title={t('bio.mode_doubling')} value={shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3)} raw={Number.isFinite(shown.doublingTimeH) ? shown.doublingTimeH : undefined} unit="h" note={t('bio.doublingNote', { n: fmt(shown.doublings, 3) })} rows={[{ label: t('bio.doublings'), value: fmt(shown.doublings, 3), raw: shown.doublings }, { label: t('bio.ratePerH'), value: `${fmt(shown.ratePerH, 4)} /h`, raw: shown.ratePerH }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
@@ -341,6 +387,12 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
           </ResultCard>
         )}
+        {shown?.mode === 'hemo' && <CellPlatePlanner livePerMl={shown.livePerMl} initial={restored?.plateSetup}
+          onSave={(plateSetup, plate) => {
+            const inputs = { ...live.entry.inputs, plateSetup };
+            const outputs = { ...live.entry.outputs, plate };
+            saveRecord({ kind: 'bio', inputs, outputs, summary: recordSummary({ kind: 'bio', inputs, outputs }, t) });
+          }} />}
         {shown?.mode === 'primerTm' && <BioPrimerResults shown={shown} onSave={run} />}
         {shown?.mode === 'protein' && <BioProteinResults shown={shown} protSeq={f.protSeq} protPath={f.protPath} protDil={f.protDil} onSave={run} theme={theme} />}
         {shown?.mode === 'qpcr' && <BioQpcrResults shown={shown} onSave={run} theme={theme} />}

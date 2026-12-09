@@ -3,6 +3,7 @@ import { it, expect, vi } from 'vitest';
 import { createAuditLedger, LEGACY_KEYS } from '../src/runtime/ledger';
 import { toSealedBundle, parseBundle, verifyRawBundle } from '../src/export/bundle';
 import { createMemoryStorage } from '../src/runtime/browser-storage';
+import { recordWithStock, reverseStock } from '../src/ui/state/stock-ledger.mjs';
 
 it('promotes auxiliary data once and preserves concurrent writes from two windows', async () => {
   const inventory = [{ id: 'salt', name: 'Salt' }];
@@ -56,4 +57,29 @@ it('restores history and auxiliary snapshots in the same signed event and round-
   } finally {
     ledger.close();
   }
+});
+
+it('commits a calculation with stock consumption only once across two windows and reverses the same movement at most once', async () => {
+  const left = createAuditLedger({ dbName: 'stock-consumption-test' });
+  const right = createAuditLedger({ dbName: 'stock-consumption-test' });
+  const record = (id) => ({ id, kind: 'stockFromSolid', at: '2026-12-09T00:00:00Z', inputs: {}, outputs: {} });
+  const movement = { id: 'bottle', unit: 'g', amount: 3 };
+  try {
+    await Promise.all([left.init(), right.init()]);
+    await left.updateDomain('inventory', () => [{ id: 'bottle', name: 'Salt', stockUnit: 'g', remaining: 5 }]);
+    const results = await Promise.allSettled([
+      recordWithStock(left, record('left'), movement),
+      recordWithStock(right, record('right'), movement),
+    ]);
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    const used = await left.getAllSnapshots();
+    expect(used.inventory[0].remaining).toBe(2);
+    expect(used.history).toHaveLength(1);
+    expect(used.history[0].stockUsage).toEqual({ ...movement, restored: false });
+    await Promise.all([reverseStock(left, used.history[0].id), reverseStock(right, used.history[0].id)]);
+    const restored = await right.getAllSnapshots();
+    expect(restored.inventory[0].remaining).toBe(5);
+    expect(restored.history[0].stockUsage.restored).toBe(true);
+    expect(await left.verifyChain()).toMatchObject({ valid: true });
+  } finally { left.close(); right.close(); }
 });

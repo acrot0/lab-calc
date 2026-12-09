@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '../icons.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
-import { saveFile } from '../../runtime/save-file';
+import { SAVE_FAILED, saveFile } from '../../runtime/save-file';
+import { recipeQr } from '../../runtime/recipe-qr';
+import { svgMarkupToPngBlob } from '../../runtime/svg-raster';
 import { GhsPictogram, GHS_CODES, GHS_REGISTRY } from '../assets/ghs';
 import { renderSvgNodes } from '../assets/svg-nodes';
 import { AppDialog } from '../primitives/Overlays';
@@ -155,6 +157,8 @@ export default function BottleLabelModal({ open, onClose, initial }) {
   const [initials, setInitials] = useState('');
   const [selectedGhs, setSelectedGhs] = useState([]);
   const [monochrome, setMonochrome] = useState(false);
+  const [qr, setQr] = useState(null);
+  const [exportFailed, setExportFailed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -162,7 +166,7 @@ export default function BottleLabelModal({ open, onClose, initial }) {
     setConcentration(initial?.concentration ?? '');
     setNotes(initial?.summary ?? '');
     setPrepDate(todayIso());
-    setExpDate('');
+    setExpDate(initial?.expiry ?? '');
     setExpPreset('');
     setStorage(initial?.storage || 'RT');
     setLot(initial?.lot ?? '');
@@ -173,6 +177,17 @@ export default function BottleLabelModal({ open, onClose, initial }) {
         : [],
     );
   }, [open, initial]);
+
+  useEffect(() => {
+    if (!open || !name.trim()) { setQr(null); return undefined; }
+    let live = true;
+    const title = [...name.trim()].slice(0, 12).join('');
+    const detail = [...concentration].slice(0, 18).join('');
+    const code = `LC1|${initial?.bottleId ?? ''}|${title}|${detail}`;
+    void recipeQr(code).then((value) => { if (live) setQr(value); })
+      .catch(() => { if (live) setQr(null); });
+    return () => { live = false; };
+  }, [open, initial?.bottleId, name, concentration]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -201,7 +216,7 @@ export default function BottleLabelModal({ open, onClose, initial }) {
   const noteLines = wrapLabelLines(notes, hasGhs ? 30 : 44, 2);
   const displayLot = truncateText(lot || '—', 18);
   const displayInitials = truncateText(initials || '—', 14);
-  const displayLocation = truncateText(location, 36);
+  const displayLocation = truncateText(location, qr ? 23 : 36);
 
   const labelAccent = monochrome ? '#111111' : '#0f766e';
   const labelBorder = monochrome ? '#111111' : '#9ca3af';
@@ -234,16 +249,29 @@ export default function BottleLabelModal({ open, onClose, initial }) {
       : raw.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
   }
 
-  async function handleDownloadSvg() {
+  async function handleDownload(format = 'svg') {
     const markup = serializeSvg();
     if (!markup) return;
-    const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
+    setExportFailed(false);
     const safeName = (name || 'solution')
       .trim()
       .toLowerCase()
       .replace(/[\\/:*?"<>|\s]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'solution';
-    await saveFile(blob, `${safeName}-label.svg`, 'image/svg+xml;charset=utf-8');
+    try {
+      let content = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
+      if (format !== 'svg') {
+        const image = await svgMarkupToPngBlob(markup, 4);
+        if (!image) throw new Error('Label could not be rasterized');
+        content = image;
+        if (format === 'pdf') {
+          const { labelPdf } = await import('../../runtime/pdf-label');
+          const bytes = await labelPdf(image);
+          content = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+        }
+      }
+      setExportFailed(await saveFile(content, `${safeName}-label.${format}`, content.type) === SAVE_FAILED);
+    } catch { setExportFailed(true); }
   }
 
   function handlePrintLabel() {
@@ -455,7 +483,7 @@ export default function BottleLabelModal({ open, onClose, initial }) {
               <tspan fill="#111827" fontWeight="600">{prepDate || '—'}</tspan>
             </text>
             <text
-              x="145"
+              x={qr ? 110 : 145}
               y="109"
               style={{ fontFamily: svgFont, fontSize: '8.5px', fontVariantNumeric: 'tabular-nums' }}
             >
@@ -472,7 +500,7 @@ export default function BottleLabelModal({ open, onClose, initial }) {
               <tspan fill="#111827" fontWeight="500">{displayLot}</tspan>
             </text>
             <text
-              x="145"
+              x={qr ? 110 : 145}
               y="125"
               style={{ fontFamily: svgFont, fontSize: '8.5px' }}
             >
@@ -490,6 +518,10 @@ export default function BottleLabelModal({ open, onClose, initial }) {
                 <tspan fill={labelBodyInk} fontWeight="500">{displayLocation}</tspan>
               </text>
             )}
+            {qr && <svg x="222" y="96" width="53" height="53" viewBox={`0 0 ${qr.size} ${qr.size}`} aria-hidden="true">
+              <rect width={qr.size} height={qr.size} fill="white" />
+              <path d={qr.path} fill="black" shapeRendering="crispEdges" />
+            </svg>}
           </svg>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', maxWidth: '350px', gap: 'var(--s2)' }}>
@@ -702,11 +734,14 @@ export default function BottleLabelModal({ open, onClose, initial }) {
 
         <div className="modal-foot">
           <span className="note">70 × 38 mm{monochrome ? t('uiV3.labelMonoSuffix') : ''}</span>
+          {exportFailed && <span role="alert">{t('history.exportFailed')}</span>}
           <div className="bottle-label-actions" style={{ display: 'flex', gap: 'var(--s2)' }}>
-            <button type="button" className="control" onClick={handleDownloadSvg}>
+            <button type="button" className="control" onClick={() => { void handleDownload(); }}>
               <Icons.download aria-hidden="true" />
               <span>{t('label.downloadSvg')}</span>
             </button>
+            <button type="button" className="control" onClick={() => { void handleDownload('png'); }}>PNG</button>
+            <button type="button" className="control" onClick={() => { void handleDownload('pdf'); }}>PDF</button>
             <button type="button" className="primary" onClick={handlePrintLabel}>
               <Icons.markdown aria-hidden="true" />
               <span>{t('label.print')}</span>

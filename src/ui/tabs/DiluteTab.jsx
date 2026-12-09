@@ -6,6 +6,7 @@ import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, Wo
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
+import { StockDeduction } from '../components/StockControls.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { normalizeInventory, expiryStatus, daysLeft } from '../inventory.mjs';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
@@ -35,7 +36,7 @@ const makeInitial = (r) => ({
   flaskMl: '100', pipetteMl: '25', flaskGrade: 'A', tempC: '20',
 });
 
-export default function DiluteTab({ onRecord, onSave, onPrefill, restored, resetSignal, theme = 'dark' }) {
+export default function DiluteTab({ onRecord, onSave, onPrefill, canDeduct, restored, resetSignal, theme = 'dark' }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => makeInitial(restored));
@@ -43,7 +44,7 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, restored, reset
   const [uncOpen, setUncOpen] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
   const [shelfItems] = useLedgerData('inventory', normalizeInventory);
-  const [selectedBottleId, setSelectedBottleId] = useState('');
+  const [selectedBottleId, setSelectedBottleId] = useState(restored?.inventoryId ?? '');
   const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const mountedRef = useRef(false);
   const set = (k) => (v) => {
@@ -106,6 +107,7 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, restored, reset
     concentration: `${fmtSci(n(f.target), 4)} mol/L · ${fmt(n(f.volume), 1)} mL`,
     summary: `${fmt(out.stockVolumeMl, 3)} mL ${t('dilute.labelStockShort')} + ${fmt(out.diluentVolumeMl, 3)} mL ${t('dilute.labelDiluentShort')}`,
     lot: selectedBottle?.lot ?? '', location: selectedBottle?.location ?? '', storage: 'RT',
+    bottleId: selectedBottle?.id, expiry: selectedBottle?.expiry,
   } : null), [out, selectedBottle, f.stockTitle, f.target, f.volume, t]);
 
   function handlePickBottle(id) {
@@ -119,14 +121,15 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, restored, reset
     if (selectedBottle?.stockConc && next.trim() !== String(selectedBottle.stockConc).trim()) setSelectedBottleId('');
   }
 
-  function run() {
+  function run(movement) {
     try {
       const inputs = { stockConc: n(f.stock), targetConc: n(f.target), targetVolumeMl: n(f.volume) };
       const r = dilution(inputs);
       setSubmittedErr(null);
       const entry = { kind: 'dilution', inputs, outputs: r, summary: recordSummary({ kind: 'dilution', inputs, outputs: r }, t) };
       if (bottleMeta) entry.meta = { ...bottleMeta };
-      saveRecord(entry);
+      if (movement?.unit === 'mL') saveRecord(entry, movement);
+      else saveRecord(entry);
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
@@ -178,6 +181,7 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, restored, reset
             ]}
             onSave={run} locale={locale}
           >
+            <StockDeduction allowed={canDeduct} bottle={selectedBottle} amount={out.stockVolumeMl} unit="mL" run={run} />
             {onPrefill && live.res.inputs.targetConc > 0 && (
               <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('series', {
                 stockConc: live.res.inputs.targetConc, showPlate: true, title: labelInitial.title,

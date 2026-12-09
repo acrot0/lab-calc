@@ -144,7 +144,9 @@ export function useRecords(store, ledger) {
       } catch { /* focus also refreshes */ }
     }
     globalThis.addEventListener?.('focus', book.sync);
+    const stopLedger = ledger?.subscribeChanges?.(book.refresh);
     return () => {
+      stopLedger?.();
       channel?.close();
       book.setChannel(null);
       globalThis.removeEventListener?.('focus', book.sync);

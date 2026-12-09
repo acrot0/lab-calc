@@ -30,7 +30,28 @@ const INITIAL_DRAFT = {
   purity: '',
   density: '',
   stockConc: '',
+  remaining: '',
+  stockUnit: 'g',
 };
+
+function BalanceFields({ draft, set, t }) {
+  return (
+    <div className="inv-row">
+      <label>
+        <span>{t('bench.remaining')}</span>
+        <input type="number" min="0" step="any" inputMode="decimal" value={draft.remaining}
+          onChange={(event) => set('remaining', event.target.value)} />
+      </label>
+      <label>
+        <span>{t('bench.stockUnit')}</span>
+        <select value={draft.stockUnit} onChange={(event) => set('stockUnit', event.target.value)}>
+          <option value="g">g</option>
+          <option value="mL">mL</option>
+        </select>
+      </label>
+    </div>
+  );
+}
 
 export default function InventoryTab() {
   const { t } = useI18n();
@@ -76,6 +97,8 @@ export default function InventoryTab() {
       purity: item.purity ?? '',
       density: item.density ?? '',
       stockConc: item.stockConc ?? '',
+      remaining: item.remaining ?? '',
+      stockUnit: item.stockUnit ?? 'g',
     });
   }
 
@@ -134,6 +157,7 @@ export default function InventoryTab() {
             <input type="number" step="any" min="0" inputMode="decimal" value={draft.stockConc} onChange={(e) => set('stockConc', e.target.value)} placeholder={t('inv.stockConcHint')} aria-label={t('inv.stockConc')} />
           </label>
         </div>
+        <BalanceFields draft={draft} set={set} t={t} />
         <label>
           <span>{t('inv.note')}</span>
           <input value={draft.note} onChange={(e) => set('note', e.target.value)} placeholder={t('inv.noteHint')} aria-label={t('inv.note')} />
@@ -263,6 +287,7 @@ export default function InventoryTab() {
                         onChange={(e) => setEdit('stockConc', e.target.value)}
                       />
                     </label>
+                    <BalanceFields draft={editDraft} set={setEdit} t={t} />
                     <label>
                       <span>{t('inv.note')}</span>
                       <input
@@ -293,12 +318,13 @@ export default function InventoryTab() {
                         {item.location && <span>{t('inv.locationShort')}: {item.location}</span>}
                         {item.openedAt && <span>{t('inv.openedShort')}: {item.openedAt}</span>}
                       </div>
-                      {(item.formula || item.purity || item.density || item.stockConc) && (
+                      {(item.formula || item.purity || item.density || item.stockConc || item.remaining != null) && (
                         <div className="inv-chem-pills">
                           {item.formula && <span className="inv-chem-pill">{item.formula}</span>}
                           {item.purity && <span className="inv-chem-pill">{item.purity}%</span>}
                           {item.density && <span className="inv-chem-pill">{item.density} g/mL</span>}
                           {item.stockConc && <span className="inv-chem-pill">{item.stockConc} M</span>}
+                          {item.remaining != null && <span className="inv-chem-pill">{item.remaining} {item.stockUnit}</span>}
                         </div>
                       )}
                       {item.note && <div className="inv-note">{item.note}</div>}

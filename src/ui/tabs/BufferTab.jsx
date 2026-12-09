@@ -5,6 +5,8 @@ import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, Wo
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
+import { StockDeduction, StockPicker } from '../components/StockControls.jsx';
+import { normalizeInventory } from '../inventory.mjs';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
@@ -15,7 +17,7 @@ import { usePreferenceSelector } from '../state/preferences-store';
 
 const RECIPE_VOL_CHIPS = [100, 250, 500, 1000];
 
-export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }) {
+export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme = 'dark' }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [tabMode, setTabMode] = useState(restored?.tabMode ?? 'calc');
@@ -41,6 +43,11 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
   const [customForm, setCustomForm] = useState({ name: '', ph: '7.4', notes: '' });
   const [customIngredients, setCustomIngredients] = useState([{ name: '', formula: '', amountPerL: '', unit: 'g' }]);
   const [customErr, setCustomErr] = useState(null);
+  const [shelf] = useLedgerData('inventory', normalizeInventory);
+  const [bottleId, setBottleId] = useState('');
+  const [stockRole, setStockRole] = useState('');
+  const [batchMl, setBatchMl] = useState('100');
+  const selectedBottle = shelf.find((bottle) => bottle.id === bottleId);
 
   const chosen = bufferPreset(preset), tempUsable = Boolean(chosen);
   const allRecipes = useMemo(() => [...STANDARD_RECIPES, ...customRecipes], [customRecipes]);
@@ -102,12 +109,23 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
     saveRecord({ kind: 'bufferRecipe', inputs: liveResult.inputs, outputs: liveResult.outputs, summary: recordSummary({ kind: 'bufferRecipe', inputs: liveResult.inputs, outputs: liveResult.outputs }, t) });
   }, [autoSave, liveResult, saveRecord, t]);
 
-  function run() {
+  const stockMl = out && stockRole && selectedBottle?.stockConc > 0 && n(batchMl) > 0
+    ? out[stockRole === 'acid' ? 'acidConc' : 'baseConc'] * n(batchMl) / Number(selectedBottle.stockConc)
+    : null;
+
+  function run(movement) {
     try {
       const inputs = { pKa: n(pka), targetPh: n(ph), totalConc: n(total), tempC: n(tempC), backgroundSalt: n(salt) };
       const r = bufferRecipe(inputs);
       triggerNow(); setSubmittedErr(null); lastSavedStampRef.current = JSON.stringify(inputs);
-      saveRecord({ kind: 'bufferRecipe', inputs, outputs: r, summary: recordSummary({ kind: 'bufferRecipe', inputs, outputs: r }, t) });
+      const entry = { kind: 'bufferRecipe', inputs, outputs: r, summary: recordSummary({ kind: 'bufferRecipe', inputs, outputs: r }, t) };
+      if (stockMl !== null && stockMl <= n(batchMl)) {
+        entry.inputs = { ...inputs, stockRole, stockConc: Number(selectedBottle.stockConc), volumeMl: n(batchMl) };
+        entry.outputs = { ...r, stockMl };
+        entry.meta = { reagentName: selectedBottle.name, reagentLot: selectedBottle.lot, reagentPurity: selectedBottle.purity };
+      }
+      if (movement?.unit === 'mL') saveRecord(entry, movement);
+      else saveRecord(entry);
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
@@ -125,8 +143,9 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
     title: chosen ? t(`buffer.preset_${chosen.name}`) : t('buffer.labelCustomTitle'),
     concentration: `${fmtSci(n(total), 4)} mol/L · pH ${fmt(real?.ph ?? n(ph), 2)}`,
     summary: [`${t('buffer.acid')} ${fmtSci(out.acidConc, 3)} M`, `${t('buffer.base')} ${fmtSci(out.baseConc, 3)} M`, ...(n(salt) > 0 ? [`${t('buffer.backgroundSalt')} ${fmtSci(n(salt), 3)} M`] : [])].join(' · '),
-    lot: '', location: '', storage: 'RT',
-  }) : null, [out, chosen, real, ph, total, salt, t]);
+    bottleId: selectedBottle?.id, expiry: selectedBottle?.expiry,
+    lot: selectedBottle?.lot ?? '', location: selectedBottle?.location ?? '', storage: 'RT',
+  }) : null, [out, chosen, real, ph, total, salt, selectedBottle, t]);
 
   const recipeLabelInitial = useMemo(() => scaledRecipe ? ({
     title: scaledRecipe.nameKey ? t(scaledRecipe.nameKey) : scaledRecipe.name,
@@ -160,6 +179,12 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
           <FieldControl kind="segmented" label={t('buffer.tabModeLabel')} value={tabMode} onChange={setTabMode} fullWidth options={[{ value: 'calc', label: t('buffer.tabModeCalc') }, { value: 'recipes', label: t('buffer.tabModeRecipes') }]} />
           {tabMode === 'calc' && (
             <>
+              <StockPicker id="buffer-stock-picker" items={shelf} bottle={selectedBottle} onChange={(id) => { setBottleId(id); setStockRole(''); }} />
+              {selectedBottle && <>
+                <FieldControl kind="select" label={t('bench.stockRole')} value={stockRole} onChange={setStockRole}
+                  options={[{ value: '', label: t('shelf.pick') }, { value: 'acid', label: t('buffer.acid') }, { value: 'base', label: t('buffer.base') }]} />
+                <FieldControl kind="number" label={t('buffer.recipeTargetVol')} value={batchMl} onChange={setBatchMl} min="0" />
+              </>}
               <FieldControl kind="select" id="buffer-preset" label={t('buffer.preset')} value={preset} onChange={(name) => { setPreset(name); const p = bufferPreset(name); if (p) setPka(String(p.pKa25)); }} fullWidth options={[{ value: '', label: t('buffer.presetCustom') }, ...BUFFER_PRESETS.map((p) => ({ value: p.name, label: `${t(`buffer.preset_${p.name}`)} — pKa ${p.pKa25}` }))]} />
               <FieldControl kind="number" label={t('buffer.pka')} value={pka} onChange={setPka} hint={t('buffer.pkaHint')} />
               <FieldControl kind="number" label={t('buffer.targetPh')} value={ph} onChange={setPh} />
@@ -210,6 +235,10 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
                 warning={[!out.inRange && t('buffer.warning'), real && !real.inDaviesRange && t('buffer.tooSalty')].filter(Boolean).join(' · ') || null}
                 rows={[{ label: t('buffer.acid'), value: fmtSci(out.acidConc, 4), unit: 'mol/L', raw: out.acidConc }, { label: t('buffer.base'), value: fmtSci(out.baseConc, 4), unit: 'mol/L', raw: out.baseConc }, { label: t('buffer.range'), value: out.inRange ? t('buffer.inRange') : t('buffer.outOfRange') }]}
               >
+                {stockMl !== null && (stockMl <= n(batchMl)
+                  ? <p>{t('bench.bufferTake', { ml: fmtSci(stockMl, 5) })}</p>
+                  : <p role="alert" className="lc-banner lc-banner--warn">{t('bench.stockTooDilute')}</p>)}
+                <StockDeduction allowed={canDeduct && stockMl <= n(batchMl)} bottle={selectedBottle} amount={stockMl} unit="mL" run={run} />
                 <WorkedSteps label={t('common.worked')} locale={locale} steps={[{ term: 'pH', value: t('common.worked_Henderson') }, { term: t('buffer.ratioUnit'), value: t('common.worked_RatioStep', { ph: fmt(n(ph), 4), pka: fmt(out.pKa, 4), ratio: fmt(out.ratio, 4) }) }, { term: t('buffer.totalConc'), value: t('common.worked_ConcStep', { total: fmtSci(n(total), 4), acid: fmtSci(out.acidConc, 4), base: fmtSci(out.baseConc, 4) }) }]} />
               </ResultCard>
             )}

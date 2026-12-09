@@ -18,6 +18,10 @@ function requestToast(send) {
   void loadViewport().then(({ toast }) => send(toast));
 }
 
+export function benchError(message) {
+  requestToast((toast) => toast.error(message));
+}
+
 export function offerBenchUndo(message, label, undo) {
   requestToast((toast) => {
     const duration = 5000;

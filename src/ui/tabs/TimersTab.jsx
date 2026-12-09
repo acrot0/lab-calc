@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { benchHaptic } from '../../runtime/haptics';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
 import { WorkbenchPanel } from '../primitives';
@@ -201,4 +202,3 @@ export default function TimersTab({ restored } = {}) {
     </WorkbenchPanel>
   );
 }
-import { benchHaptic } from '../../runtime/haptics';
