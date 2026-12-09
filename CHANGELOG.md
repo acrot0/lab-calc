@@ -13,6 +13,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Moved history, experiment groups, inventory, timers and workflows to one IndexedDB ledger with cross-window updates and sealed offline `.labcalc` backups. Existing localStorage records and JSON backups remain readable.
 - Standardized the layout across 25 tools, with keyboard precision steppers, mobile readouts, shared plot probing and annotated SVG export. Quick Jump previews formula and solution calculations and opens the matching prefilled tool.
 - Consolidated seven preference contexts and removed the legacy CSS layer. Strict architecture checks enforce the storage and UI boundaries. Property tests cover all 17 scientific core modules.
+- Replaced all 25 scientific navigation glyphs with purpose-built, two-layer instrument SVGs. The PWA, Tauri and Android launchers share the layered flask geometry with the in-app mark.
 
 ### Fixed
 

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { drawIcon } from '../scripts/make-icons.mjs';
+import { Icons } from '../src/ui/icons.jsx';
+import { InstrumentIcons } from '../src/ui/assets/instrument-icons';
 
 /**
  * The icon set is checked as source rather than rendered.
@@ -48,10 +50,12 @@ describe('icon set', () => {
   });
 
   it('should name every tab icon in the set', () => {
-    const icons = readFileSync('src/ui/icons.jsx', 'utf8');
     const app = readFileSync('src/ui/App.jsx', 'utf8');
-    for (const [, name] of app.matchAll(/icon: Icons\.(\w+)/g)) {
-      expect(icons, `Icons.${name} is used but not defined`).toMatch(new RegExp(`\\b${name}:`));
+    const names = [...app.matchAll(/\{ id: '(\w+)', icon: Icons\.(\w+)/g)];
+    expect(names).toHaveLength(25);
+    for (const [, id, name] of names) {
+      expect(name).toBe(id);
+      expect(Icons[name]).toBe(InstrumentIcons[id]);
     }
   });
 

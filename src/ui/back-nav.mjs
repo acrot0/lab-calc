@@ -37,6 +37,7 @@ export const LAYER_ORDER = ['notice', 'quickJump', 'calc'];
 /**
  * Which layer a back press should close, or `null` if the app should exit.
  *
+ * @internal
  * @param {{ notice?: boolean, calc?: boolean }} open
  * @returns {string|null}
  */

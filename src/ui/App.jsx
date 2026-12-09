@@ -52,7 +52,7 @@ function CardSkeleton({ label }) {
 
 const TABS = [
   { id: 'dashboard', icon: Icons.dashboard, Component: lazy(() => import('./tabs/DashboardTab.jsx')) },
-  { id: 'workflow', icon: Icons.branch, Component: lazy(() => import('./tabs/WorkflowTab.jsx')) },
+  { id: 'workflow', icon: Icons.workflow, Component: lazy(() => import('./tabs/WorkflowTab.jsx')) },
   { id: 'weigh', icon: Icons.weigh, Component: lazy(() => import('./tabs/WeighTab.jsx')) },
   { id: 'dilute', icon: Icons.dilute, Component: lazy(() => import('./tabs/DiluteTab.jsx')) },
   { id: 'buffer', icon: Icons.buffer, Component: lazy(() => import('./tabs/BufferTab.jsx')) },
@@ -65,7 +65,7 @@ const TABS = [
   { id: 'spectro', icon: Icons.spectro, Component: lazy(() => import('./tabs/SpectroTab.jsx')) },
   { id: 'lab', icon: Icons.lab, Component: lazy(() => import('./tabs/LabTab.jsx')) },
   { id: 'colligative', icon: Icons.colligative, Component: lazy(() => import('./tabs/ColligativeTab.jsx')) },
-  { id: 'bio', icon: Icons.dna, Component: lazy(() => import('./tabs/BioTab.jsx')) },
+  { id: 'bio', icon: Icons.bio, Component: lazy(() => import('./tabs/BioTab.jsx')) },
   { id: 'reaction', icon: Icons.reaction, Component: lazy(() => import('./tabs/ReactionTab.jsx')) },
   { id: 'electro', icon: Icons.electro, Component: lazy(() => import('./tabs/ElectroTab.jsx')) },
   { id: 'elements', icon: Icons.elements, Component: lazy(() => import('./tabs/ElementsTab.jsx')) },
@@ -74,7 +74,7 @@ const TABS = [
   { id: 'stats', icon: Icons.stats, Component: lazy(() => import('./tabs/StatsTab.jsx')) },
   { id: 'analytical', icon: Icons.analytical, Component: lazy(() => import('./tabs/AnalyticalTab.jsx')) },
   { id: 'physical', icon: Icons.physical, Component: lazy(() => import('./tabs/PhysicalTab.jsx')) },
-  { id: 'inventory', icon: Icons.beaker, Component: lazy(() => import('./tabs/InventoryTab.jsx')) },
+  { id: 'inventory', icon: Icons.inventory, Component: lazy(() => import('./tabs/InventoryTab.jsx')) },
   { id: 'timers', icon: Icons.timers, Component: lazy(() => import('./tabs/TimersTab.jsx')) },
 ];
 

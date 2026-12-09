@@ -24,9 +24,12 @@
 }
 
 .brand-glyph {
+  --brand-plate-top: color-mix(in srgb, var(--brand-deep, var(--accent)) 47%, black);
+  --brand-plate-bottom: color-mix(in srgb, var(--accent) 10%, black);
+  --brand-glint: color-mix(in srgb, var(--accent-hover) 62%, white);
   flex-shrink: 0;
   margin-top: 2px;
-  filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--accent) 30%, transparent));
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, black 45%, transparent));
 }
 
 .brand-meniscus {
@@ -35,7 +38,7 @@
 }
 
 .brand-meniscus-ripple {
-  animation: meniscus-ripple 450ms var(--ease-spring-spatial);
+  animation: meniscus-ripple 200ms var(--ease-spring-spatial);
 }
 
 @keyframes meniscus-ripple {

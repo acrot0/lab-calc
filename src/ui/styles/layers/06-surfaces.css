@@ -942,3 +942,35 @@
   }
   /* ==== End Surfaces ==== */
 }
+/* The outline stays legible on its own. Only the instrument signal changes with selection. */
+@layer surfaces {
+  .instrument-icon {
+    flex-shrink: 0;
+  }
+
+  .instrument-icon [data-layer="signal"] {
+    opacity: 0.68;
+  }
+
+  [data-icon-style="duotone"] .instrument-icon [data-layer="signal"] {
+    opacity: 0.82;
+  }
+
+  [data-icon-style="filled"] .instrument-icon [data-layer="signal"] {
+    opacity: 1;
+  }
+
+  :is([aria-current="page"], [aria-selected="true"]) .instrument-icon {
+    --icon-signal: color-mix(in srgb, var(--instrument-domain, var(--accent)) 76%, currentColor);
+  }
+
+  :is([aria-current="page"], [aria-selected="true"]) .instrument-icon [data-layer="signal"] {
+    opacity: 1;
+  }
+
+  @media (forced-colors: active) {
+    :is([aria-current="page"], [aria-selected="true"]) .instrument-icon {
+      --icon-signal: currentColor;
+    }
+  }
+}

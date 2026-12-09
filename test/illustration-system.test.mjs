@@ -120,3 +120,29 @@ describe('illustration gradients', () => {
     }
   });
 });
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { InstrumentIcons } from '../src/ui/assets/instrument-icons';
+
+describe('scientific navigation instruments', () => {
+  it('renders exactly two visible path layers with distinct optical outlines', () => {
+    const outlines = new Set();
+    const entries = Object.entries(InstrumentIcons);
+    expect(entries).toHaveLength(25);
+    for (const [id, Icon] of entries) {
+      const svg = renderToStaticMarkup(createElement(Icon, { size: 20 }));
+      expect(svg).toContain('viewBox="0 0 24 24"');
+      expect(svg).toContain('width="20" height="20"');
+      expect(svg).toContain('stroke-width="1.5"');
+      expect(svg).toContain(`data-instrument="${id}"`);
+      expect(svg).toContain('aria-hidden="true"');
+      const layers = [...svg.matchAll(/<path data-layer="([^"]+)" stroke="([^"]+)" d="([^"]+)"/g)];
+      expect(layers.map((layer) => layer.slice(1, 3))).toEqual([
+        ['shell', 'currentColor'],
+        ['signal', 'var(--icon-signal, currentColor)'],
+      ]);
+      outlines.add(layers[0][3]);
+    }
+    expect(outlines.size).toBe(25);
+  });
+});

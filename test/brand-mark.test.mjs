@@ -1,73 +1,52 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
+import { drawIcon, encodePng } from '../scripts/make-icons.mjs';
+import { BRAND_GRID, BRAND_LAYERS, FLASK_PATH, flaskSides } from '../src/ui/assets/brand-geometry.mjs';
+import BrandMark from '../src/ui/components/BrandMark.jsx';
 
-/*
- * The brand mark has to encode the differentiator, not the topic.
- *
- * The complaint was "没运用好我们的架构优势", and it was the most precise note in
- * the whole review. The old mark was a carefully drawn flask — and a flask is
- * what *any* chemistry app would draw. It said "chemistry", which every
- * competitor also is, rather than what this one does that they do not.
- *
- * What it does is keep every calculation; the README's own contrast is that the
- * others 算完就忘. So the mark's liquid is stratified: each band is one record,
- * dimmer than the one above it, the newest on top. A flask read as a log.
- *
- * These assertions are about the meaning rather than the pixels — they cannot
- * see whether it looks good, but they can see whether the idea is still there,
- * and they fail if someone redraws it back into a plain flask.
- */
-
-const src = readFileSync('src/ui/components/BrandMark.jsx', 'utf8');
-
-describe('brand mark', () => {
-  it('should draw the liquid as more than one layer', () => {
-    // One band is a liquid level. Several is a record.
-    const layers = src.match(/LAYERS = \[([\s\S]*?)\];/);
-    expect(layers, 'LAYERS must be declared').not.toBeNull();
-    const entries = layers[1].match(/y:/g) ?? [];
-    expect(entries.length).toBeGreaterThanOrEqual(3);
+describe('shared brand mark', () => {
+  it('renders the shared flask and only the active strata', () => {
+    const svg = renderToStaticMarkup(createElement(BrandMark, { count: 3, pulseKey: 9 }));
+    expect(svg).toContain(`viewBox="0 0 ${BRAND_GRID} ${BRAND_GRID}"`);
+    expect(svg).toContain(`d="${FLASK_PATH}"`);
+    expect(svg).toContain('data-strata="3"');
+    expect(svg).toContain('data-pulse-key="9"');
+    expect(svg).toMatch(/clip-path="url\(#[^"]+-flask\)"/);
+    expect(svg).toContain('var(--accent)');
+    const y = BRAND_LAYERS.at(-3).y;
+    const [left, right] = flaskSides(y);
+    expect(svg).toContain(`d="M${left} ${y}H${right}"`);
+    const opacity = [...svg.matchAll(/<rect[^>]+opacity="([.\d]+)"/g)].map((match) => Number(match[1]));
+    expect(opacity).toEqual(BRAND_LAYERS.slice(-3).map((layer) => layer.opacity));
+    expect(svg).not.toMatch(/#[0-9a-fA-F]{6}|<circle/);
   });
 
-  it('should fade the layers with depth, so they read as time', () => {
-    // Equal opacity would be a stripe pattern. A decreasing ramp is what makes
-    // the eye read a sequence with a direction.
-    const body = src.match(/LAYERS = \[([\s\S]*?)\];/)[1];
-    const opacities = [...body.matchAll(/opacity:\s*([\d.]+)/g)].map((m) => Number(m[1]));
-    expect(opacities.length).toBeGreaterThanOrEqual(3);
-    for (let i = 1; i < opacities.length; i += 1) {
-      expect(opacities[i], 'each layer dimmer than the one above').toBeLessThan(opacities[i - 1]);
+  it('keeps launcher details inside real circular safe areas', () => {
+    const size = 108;
+    const foreground = drawIcon(size, { variant: 'foreground' });
+    const background = drawIcon(size, { variant: 'background' });
+    const maskable = drawIcon(size, { maskable: true });
+    let minimumY = size;
+    let maximumY = -1;
+    for (let i = 0; i < size * size; i++) {
+      const x = i % size;
+      const y = Math.floor(i / size);
+      const radius = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2);
+      const a = i * 4 + 3;
+      if (foreground[a]) {
+        minimumY = Math.min(minimumY, y);
+        maximumY = Math.max(maximumY, y);
+        expect(radius).toBeLessThanOrEqual(33);
+      }
+      if (radius >= 0.4 * size) {
+        expect(maskable.subarray(a - 3, a + 1)).toEqual(background.subarray(a - 3, a + 1));
+      }
+      if (x === 0 || y === 0 || x === size - 1 || y === size - 1) expect(background[a]).toBe(255);
     }
-  });
-
-  it('should keep the layers inside the glass', () => {
-    // A band painted outside the flask is not liquid, it is a stripe on the
-    // background.
-    expect(src).toContain('clipPath');
-    expect(src).toMatch(/clipPath=\{`url\(#\$\{u\}-body\)`\}/);
-  });
-
-  it('should draw the top surface as its own straight line', () => {
-    // Inside the clip, the surface would take the walls' slant — and a liquid
-    // level is the one edge that has to be level.
-    expect(src).toContain('M8.9 15.6h14.2');
-  });
-
-  it('should still be a flask, not an abstract stack', () => {
-    // The layers are meaningless if the silhouette stops reading as a vessel.
-    expect(src).toContain('M12.6 4.5h6.8v7.2l8 13.4');
-  });
-
-  it('should not carry decoration that says nothing', () => {
-    // The bubble was the old mark's only purely decorative element; the layers
-    // now supply the detail it was there for.
-    expect(src).not.toMatch(/<circle/);
-  });
-
-  it('should stay themeable rather than hard-coding a colour', () => {
-    // It inherits the palette through custom properties, so one component
-    // serves every theme in both schemes.
-    expect(src).toContain('var(--accent)');
-    expect(src).not.toMatch(/#[0-9a-fA-F]{6}/);
+    expect(maximumY - minimumY + 1).toBeGreaterThanOrEqual(48);
+    expect(readFileSync('android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png'))
+      .toEqual(encodePng(size, size, foreground));
   });
 });

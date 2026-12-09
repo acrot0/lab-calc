@@ -745,14 +745,6 @@ const ALLOWED_STROKES = new Set(['0', '0.6', '1.2', '2.4', '3.6', 'none']);
 const ALLOWED_COLOR_RE = /^(?:var\(--[^)]+\)|currentColor|none|transparent|white|black|url\(#[^)]+\))$/i;
 const FORBIDDEN_COLOR_RE = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\s*\(/i;
 
-const EXPECTED_PUBLIC_ICONS = [
-  { name: 'favicon-32.png', width: 32, height: 32 },
-  { name: 'icon-192.png', width: 192, height: 192 },
-  { name: 'icon-192-maskable.png', width: 192, height: 192 },
-  { name: 'icon-512.png', width: 512, height: 512 },
-  { name: 'icon-512-maskable.png', width: 512, height: 512 },
-];
-
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function checkPngDimensions(filePath, expectedW, expectedH) {
@@ -807,15 +799,155 @@ function parseIconMetricsFromTs(filePath) {
   return ink;
 }
 
+function checkInstrumentIcons(parsed, errors) {
+  const asset = parsed.find(({ rel }) => rel === 'src/ui/assets/instrument-icons.tsx');
+  const app = parsed.find(({ rel }) => rel === 'src/ui/App.jsx');
+  if (!asset || !app) {
+    errors.push('Missing the scientific icon registry or tab entry point');
+    return 0;
+  }
+
+  function initializer(sf, name) {
+    return sf.statements.filter(ts.isVariableStatement)
+      .flatMap((statement) => [...statement.declarationList.declarations])
+      .find((item) => ts.isIdentifier(item.name) && item.name.text === name)?.initializer;
+  }
+  const property = (node, name) => node.properties.filter(ts.isPropertyAssignment)
+    .find((p) => (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name)?.initializer;
+  const ast = initializer(asset.sf, 'INSTRUMENT_PATHS');
+  const registry = ast && ts.isAsExpression(ast) ? ast.expression : ast;
+  const tabs = initializer(app.sf, 'TABS');
+  if (!registry || !ts.isObjectLiteralExpression(registry) || !tabs || !ts.isArrayLiteralExpression(tabs)) {
+    errors.push(`${asset.rel}: expected a literal instrument registry and tab list`);
+    return 0;
+  }
+
+  // The restricted command set keeps viewBox checks independent of a browser.
+  const coordinateSlots = {
+    M: [0, 1], L: [0, 1], H: [0], V: [0],
+    Q: [0, 1, 2, 3], S: [0, 1, 2, 3], C: [0, 1, 2, 3, 4, 5], A: [5, 6], Z: [],
+  };
+  const pathOkay = (d) => {
+    const tokens = [...d.matchAll(/([A-Z])([^A-Z]*)/g)];
+    if (!tokens.length || tokens[0][1] !== 'M' || tokens.map((token) => token[0]).join('') !== d) return false;
+    return tokens.every(([, letter, raw]) => {
+      const slots = coordinateSlots[letter];
+      const args = raw.trim() ? raw.trim().split(/[ ,]+/).map(Number) : [];
+      return slots && args.length === (letter === 'A' ? 7 : slots.length)
+        && args.every(Number.isFinite) && slots.every((slot) => args[slot] >= 2.75 && args[slot] <= 21.25);
+    });
+  };
+  const paths = new Set();
+  const ids = new Set();
+  for (const entry of registry.properties) {
+    if (!ts.isPropertyAssignment(entry) || !ts.isIdentifier(entry.name) || !ts.isObjectLiteralExpression(entry.initializer)) {
+      errors.push(`${asset.rel}: instrument must have a named shell and signal`);
+      continue;
+    }
+    const id = entry.name.text;
+    if (ids.has(id)) errors.push(`${asset.rel}: duplicate instrument '${id}'`);
+    ids.add(id);
+    const shell = property(entry.initializer, 'shell');
+    const signal = property(entry.initializer, 'signal');
+    if (!shell || !signal || !ts.isStringLiteral(shell) || !ts.isStringLiteral(signal)
+      || !pathOkay(shell.text) || !pathOkay(signal.text) || shell.text === signal.text) {
+      errors.push(`${asset.rel}: ${id} must have distinct path layers within the optical grid`);
+      continue;
+    }
+    if (paths.has(shell.text)) errors.push(`${asset.rel}: ${id} repeats another instrument's outline`);
+    paths.add(shell.text);
+  }
+
+  const tabIds = new Set();
+  for (const tab of tabs.elements) {
+    if (!ts.isObjectLiteralExpression(tab)) {
+      errors.push(`${app.rel}: cannot verify scientific tab mapping`);
+      continue;
+    }
+    const id = property(tab, 'id');
+    const icon = property(tab, 'icon');
+    if (!id || !ts.isStringLiteral(id) || !ids.has(id.text) || tabIds.has(id.text)
+      || !icon || !ts.isPropertyAccessExpression(icon) || icon.expression.getText(app.sf) !== 'Icons' || icon.name.text !== id.text) {
+      errors.push(`${app.rel}:${lineOf(app.sf, tab.getStart(app.sf))}: tab must use its own instrument icon`);
+    }
+    if (id && ts.isStringLiteral(id)) tabIds.add(id.text);
+  }
+  if (tabIds.size !== 25 || ids.size !== 25) errors.push('Scientific navigation must map exactly 25 distinct tab icons');
+
+  const required = { viewBox: '0 0 24 24', strokeWidth: '1.5', strokeLinecap: 'butt', strokeLinejoin: 'bevel' };
+  const inks = { shell: 'currentColor', signal: 'var(--icon-signal, currentColor)' };
+  const attr = (node, name) => node.attributes.properties
+    .find((p) => ts.isJsxAttribute(p) && p.name.getText(asset.sf) === name)?.initializer;
+  const attrIs = (node, name, value) => {
+    const result = attr(node, name);
+    return result && ts.isStringLiteral(result) && result.text === value;
+  };
+  let svgCount = 0;
+  function visit(node) {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(asset.sf) === 'svg') {
+      svgCount++;
+      const layers = node.children.filter(ts.isJsxSelfClosingElement);
+      if (!Object.entries(required).every(([name, value]) => attrIs(node.openingElement, name, value))
+        || layers.length !== 2 || !Object.entries(inks).every(([name, color], i) => {
+          const layer = layers[i];
+          return layer.tagName.getText(asset.sf) === 'path'
+            && attrIs(layer, 'data-layer', name) && attrIs(layer, 'stroke', color)
+            && attr(layer, 'd')?.getText(asset.sf) === `{${name}}`;
+        })) errors.push(`${asset.rel}: expected a 24×24 shared SVG with 1.5-unit shell and signal paths`);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(asset.sf);
+  if (svgCount !== 1 || FORBIDDEN_COLOR_RE.test(asset.text)) {
+    errors.push(`${asset.rel}: expected one shared SVG renderer and semantic ink without literal colours`);
+  }
+  return ids.size;
+}
+
+function checkDesktopContainers(errors) {
+  const icoPath = 'src-tauri/icons/icon.ico';
+  const icnsPath = 'src-tauri/icons/icon.icns';
+  const ico = fs.existsSync(path.join(ROOT, icoPath)) ? fs.readFileSync(path.join(ROOT, icoPath)) : Buffer.alloc(0);
+  const icns = fs.existsSync(path.join(ROOT, icnsPath)) ? fs.readFileSync(path.join(ROOT, icnsPath)) : Buffer.alloc(0);
+  if (ico.length < 102 || ico.readUInt32LE(0) !== 0x10000 || ico.readUInt16LE(4) !== 6) {
+    errors.push(`${icoPath}: expected a six-resolution Windows icon`);
+  } else {
+    for (const [i, size] of [16, 32, 48, 64, 128, 256].entries()) {
+      const at = 6 + i * 16;
+      const length = ico.readUInt32LE(at + 8);
+      const offset = ico.readUInt32LE(at + 12);
+      if ((ico[at] || 256) !== size || (ico[at + 1] || 256) !== size || offset < 102
+        || length < 24 || offset + length > ico.length || !ico.subarray(offset, offset + 8).equals(PNG_MAGIC)) {
+        errors.push(`${icoPath}: invalid ${size}px entry`);
+      }
+    }
+  }
+  const sizes = new Set();
+  if (icns.length >= 8 && icns.toString('ascii', 0, 4) === 'icns' && icns.readUInt32BE(4) === icns.length) {
+    for (let offset = 8; offset + 8 <= icns.length;) {
+      const length = icns.readUInt32BE(offset + 4);
+      if (length < 32 || offset + length > icns.length || !icns.subarray(offset + 8, offset + 16).equals(PNG_MAGIC)) break;
+      sizes.add(icns.readUInt32BE(offset + 24));
+      offset += length;
+    }
+  }
+  if (![16, 32, 64, 128, 256, 512, 1024].every((size) => sizes.has(size))) {
+    errors.push(`${icnsPath}: missing one or more PNG resolutions`);
+  }
+}
+
 async function runIconsCheck(parsed) {
   const errors = [];
   let checkedIcons = 0;
 
-  // 1. Public generated icons (matching make-icons.mjs invariants)
-  for (const spec of EXPECTED_PUBLIC_ICONS) {
-    const err = checkPngDimensions(path.join(ROOT, 'public', spec.name), spec.width, spec.height);
+  const { launcherPngTargets } = await import('./make-icons.mjs');
+  const pngs = launcherPngTargets();
+  for (const [name, size] of pngs) {
+    const err = checkPngDimensions(path.join(ROOT, name), size, size);
     if (err) errors.push(err);
   }
+  checkDesktopContainers(errors);
+  const instrumentCount = checkInstrumentIcons(parsed, errors);
 
   // 2. Icon measurement table (preserving check-icons.mjs)
   const iconsFile = ['src/ui/icons.tsx', 'src/ui/icons.jsx']
@@ -942,7 +1074,7 @@ async function runIconsCheck(parsed) {
     errors,
     warnings: [],
     summary: errors.length === 0
-      ? `ok    icons: ${checkedIcons} UI icons, ${EXPECTED_PUBLIC_ICONS.length} public PNGs, ${svgAssets.length} SVG assets verified (ISO 128-2 + theme purity)`
+      ? `ok    icons: ${instrumentCount} instruments, ${checkedIcons} operations, ${pngs.length} PNGs + ICO/ICNS, ${svgAssets.length} static SVGs`
       : `FAIL  icons: ${errors.length} issue(s)`,
   };
 }
