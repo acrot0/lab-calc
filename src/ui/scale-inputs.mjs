@@ -166,6 +166,7 @@ export function scaleKind(kind) {
  * Whether a kind (legacy or newer wet-lab mode in CAPABILITY_REGISTRY)
  * supports batch scaling.
  */
+/** @internal */
 export function hasScalableCapability(kind) {
   return scaleKind(kind) || capabilityFor(kind)?.scalable === true;
 }
@@ -200,6 +201,7 @@ const CALCULATORS = {
 };
 
 /** The kinds scaling can re-calculate. Derived, so it cannot drift. */
+/** @internal */
 export const SCALABLE_KINDS = Object.freeze(Object.keys(CALCULATORS));
 
 /**
@@ -208,6 +210,7 @@ export const SCALABLE_KINDS = Object.freeze(Object.keys(CALCULATORS));
  * Returned rather than called so the caller decides what to do about a null
  * and so this stays testable without constructing a record.
  */
+/** @internal */
 export function calculatorFor(kind) {
   return CALCULATORS[kind] ?? null;
 }

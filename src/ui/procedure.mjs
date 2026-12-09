@@ -117,6 +117,7 @@ export function hasProcedure(kind) {
 }
 
 /** Every kind that has a recipe. For the test that walks them all. */
+/** @internal */
 export function proceduralKinds() {
   return Object.keys(RECIPES);
 }
@@ -259,6 +260,7 @@ export function proceduresFor(entries, locale = 'zh') {
  * Render `{ title, steps }` for an evaluated workflow result or a saved
  * `workflow` history record. Returns null if there are no runnable bench steps.
  */
+/** @internal */
 export function procedureForWorkflow(recordOrResult, locale = 'zh') {
   if (!recordOrResult || typeof recordOrResult !== 'object') return null;
   const source = recordOrResult.outputs && typeof recordOrResult.outputs === 'object'

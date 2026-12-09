@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { stockFromSolid, hydrateConvert } from '../../core/aqueous';
-import { molarMass, molarMassBreakdown } from '../../core/formula';
+import { formatFormulaNotation, molarMass, molarMassBreakdown } from '../../core/formula';
 import { molarMassUncertainty, productUncertainty, glasswareUncertainty, weighingUncertainty } from '../../core/uncertainty';
 import { safePrefGet } from '../../runtime/ledger';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
@@ -103,7 +103,7 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
     if (!M || !out) return [];
     const { terms, total } = molarMassBreakdown(f.formula);
     return [
-      { term: t('common.formula'), value: f.formula, detail: t('common.molarMass') },
+      { term: t('common.formula'), value: formatFormulaNotation(f.formula), detail: t('common.molarMass') },
       ...terms.map((tm) => ({ term: tm.element, value: tm.count === 1 ? t('common.worked_TermSingle', { element: tm.element, atomic: fmt(tm.atomic, 4) }) : t('common.worked_Term', { element: tm.element, atomic: fmt(tm.atomic, 4), count: tm.count, contribution: fmt(tm.contribution, 4) }) })),
       { term: 'M', value: t('common.worked_Total', { total: fmt(total, 4) }) },
       { term: t('weigh.amount'), value: t('common.worked_Moles', { conc: fmtSci(n(f.molarity), 4), volume: fmt(out.finalVolumeMl / 1000, 4), moles: fmtSci(out.moles, 4) }) },
@@ -128,7 +128,7 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
   function handleFormulaChange(next) { set('formula')(next); if (selectedBottle?.formula && next.trim() !== selectedBottle.formula.trim()) setSelectedBottleId(''); }
   function handleUseWeighedMass() {
     if (!(out?.massG > 0)) return;
-    const trimmed = f.formula.trim(), match = /[·.](\d*(?:\.\d+)?)H2O$/i.exec(trimmed);
+    const trimmed = formatFormulaNotation(f.formula).trim(), match = /·(\d*(?:\.\d+)?)H2O$/i.exec(trimmed);
     setF((s) => ({ ...s, hydFormula: match ? (trimmed.slice(0, match.index).trim() || s.hydFormula) : (trimmed || s.hydFormula), hydWaters: match ? String(match[1] === '' ? 1 : Number(match[1])) : s.hydWaters, hydMassG: String(Number(out.massG.toPrecision(6))) }));
   }
 

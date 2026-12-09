@@ -1,3 +1,4 @@
+import { browserStorage } from '../runtime/browser-storage';
 import { useCallback, useSyncExternalStore } from 'react';
 
 /**
@@ -60,7 +61,7 @@ function subscribe(callback) {
  */
 export function useStorageValue(key) {
   const read = useCallback(() => {
-    try { return globalThis.localStorage?.getItem(key) ?? null; } catch { return null; }
+    try { return browserStorage()?.getItem(key) ?? null; } catch { return null; }
   }, [key]);
   return useSyncExternalStore(subscribe, read, () => null);
 }

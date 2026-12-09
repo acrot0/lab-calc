@@ -500,6 +500,7 @@
   }
 
   .lc-result-value {
+    overflow-wrap: anywhere;
     font-size: var(--t-display);
     font-weight: 600;
     letter-spacing: -0.025em;
@@ -1234,6 +1235,7 @@
   }
 
   .result-main {
+    overflow-wrap: anywhere;
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;

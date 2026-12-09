@@ -88,6 +88,11 @@
     --chart-6: #56b4e9;
     --chart-7: #f0e442;
     --chart-8: #7f8c9a;
+    --element-solid: var(--chart-1);
+    --element-liquid: var(--chart-3);
+    --element-gas: var(--chart-2);
+    --share-card-surface-light: #fbfaf7;
+    --share-card-surface-dark: #12161f;
 
     /* Perceptually uniform Viridis/Cividis sequential stops for heatmaps & plates */
     --seq-0: #440154;

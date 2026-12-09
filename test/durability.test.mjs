@@ -1,8 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   requestPersistence, shouldRequest,
-  PERSIST_GRANTED, PERSIST_DENIED, PERSIST_UNSUPPORTED, PERSIST_UNKNOWN,
+  PERSIST_UNKNOWN,
 } from '../src/ui/durability.mjs';
+
+const PERSIST_UNSUPPORTED = 'unsupported';
+const PERSIST_DENIED = 'denied';
+const PERSIST_GRANTED = 'granted';
 
 /*
  * Asking for persistent storage — and being honest about what it buys.

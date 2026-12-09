@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { molarMassUncertainty, monteCarloUncertainty, productUncertainty, quantity, relativeUncertainty, roundPair, significantFigures, sumUncertainty } from '../../core/uncertainty';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';

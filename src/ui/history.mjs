@@ -1,3 +1,6 @@
+import { resolveSafeStorage } from '../runtime/browser-storage';
+export { createMemoryStorage as memoryStore } from '../runtime/browser-storage';
+
 /**
  * Calculation history — the reason this tool exists.
  *
@@ -33,7 +36,7 @@ export const MAX_ENTRIES = 500;
  * The bound exists for the same reason `MAX_GROUP_NOTE` does: 500 records
  * each carrying a note must stay inside a localStorage quota.
  */
-export const MAX_NOTE_LENGTH = 500;
+const MAX_NOTE_LENGTH = 500;
 
 /**
  * How many deleted records are kept.
@@ -46,17 +49,9 @@ export const MAX_NOTE_LENGTH = 500;
  * The number that made this necessary: without a cap, ten "clear all" actions
  * reached 2 MB. See the note on `saveHistory`.
  */
-export const MAX_TOMBSTONES = 300;
+const MAX_TOMBSTONES = 300;
 
 /** A minimal in-memory store, used by tests and as a fallback when storage is unavailable. */
-export function memoryStore(initial = {}) {
-  const map = new Map(Object.entries(initial));
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => void map.set(k, v),
-    removeItem: (k) => void map.delete(k),
-  };
-}
 
 /**
  * localStorage can throw: Safari private mode, a full quota, or a browser
@@ -64,16 +59,7 @@ export function memoryStore(initial = {}) {
  * rather than taking the whole app down over a history list.
  */
 export function resolveStore(candidate) {
-  try {
-    const s = candidate ?? globalThis.localStorage;
-    if (!s) return memoryStore();
-    const probe = '__labcalc_probe__';
-    s.setItem(probe, '1');
-    s.removeItem(probe);
-    return s;
-  } catch {
-    return memoryStore();
-  }
+  return resolveSafeStorage(candidate, '__labcalc_probe__');
 }
 
 export function normalizeHistory(rows, template = null) {

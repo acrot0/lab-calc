@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc, seedingVolume, doublingTime, centrifuge, kFactor, michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, primerPairTm, proteinParams, qpcrRelative, gibsonAssembly } from '../../core/molbio';
 import { loadActivePipettes } from '../../core/bench';
 import { nucleicAcidInstrumentUncertainty } from '../../core/uncertainty';

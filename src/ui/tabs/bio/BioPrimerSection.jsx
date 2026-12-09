@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FieldControl, ResultCard, WorkedSteps } from '../../primitives';
 import { fmt, fmtSci } from '../../format.mjs';
 import { useI18n } from '../../LocaleContext.jsx';

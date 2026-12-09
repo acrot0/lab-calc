@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import {
-  ACK_KEY,
   hasAcknowledged,
   acknowledge,
   resetAcknowledgement,
@@ -8,6 +7,8 @@ import {
 } from '../src/ui/disclaimer.mjs';
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
+
+const ACK_KEY = 'lab-calc.disclaimer-ack.v1';
 
 const store = () => {
   const m = new Map();

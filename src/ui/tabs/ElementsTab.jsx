@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { ELEMENTS, elementBySymbol, categoryOf, blockOf, periodOf, isFBlock, ELEMENT_CATEGORIES } from '../../core/elements';
 import {
   ELEMENT_CATEGORY_COLOR, BLOCK_COLOR, CIVIDIS, sequentialColor,
@@ -49,9 +49,9 @@ const BLOCKS = ['s', 'p', 'd', 'f'];
 const STATE_ORDER = ['solid', 'liquid', 'gas', 'unknown'];
 
 const STATE_COLOR = {
-  solid: '#0072B2',
-  liquid: '#009E73',
-  gas: '#D55E00',
+  solid: 'var(--element-solid)',
+  liquid: 'var(--element-liquid)',
+  gas: 'var(--element-gas)',
 };
 
 const TEMP_PRESETS = [
@@ -256,7 +256,11 @@ export default function ElementsTab({ theme = 'dark' }) {
     if (colorBy === 'state') {
       const st = stateAt(props, tempK);
       if (st === 'unknown') return { background: 'transparent', borderColor: 'var(--border)' };
-      return tinted(STATE_COLOR[st]);
+      const color = STATE_COLOR[st];
+      return {
+        background: `color-mix(in srgb, ${color} 20%, transparent)`,
+        borderColor: `color-mix(in srgb, ${color} 53.333%, transparent)`,
+      };
     }
     // Viridis, not a rainbow. A rainbow ramp is not monotonic in lightness, so
     // it draws boundaries where the data is smooth and is unreadable in

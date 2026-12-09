@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { balanceEquation, limitingReagent, empiricalFormula, percentComposition, yieldSweep, stoichiometryTable, parseFormula, ATOMIC_WEIGHTS, molarMass } from '../../core/formula';
 import { monoisotopicMass, adductMasses, isotopeDistribution } from '../../core/elements';
 import { arrayMin } from '../../core/branded';

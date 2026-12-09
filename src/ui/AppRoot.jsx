@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import App from './App.jsx';
 import { resolveStore } from './history.mjs';
 import { LocaleProvider } from './LocaleContext.jsx';

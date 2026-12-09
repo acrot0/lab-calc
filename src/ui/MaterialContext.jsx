@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { applyMaterial, prefersSolid } from './material.mjs';
 
 const Ctx = createContext(null);
@@ -56,6 +56,7 @@ export function MaterialProvider({ children }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/** @internal */
 export function useMaterial() {
   const v = useContext(Ctx);
   if (!v) throw new Error('useMaterial must be used inside a MaterialProvider');

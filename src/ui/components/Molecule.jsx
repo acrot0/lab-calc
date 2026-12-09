@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { drawSmiles } from '../smiles.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 

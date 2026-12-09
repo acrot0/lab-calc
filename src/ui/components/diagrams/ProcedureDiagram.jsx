@@ -1,4 +1,3 @@
-import React from 'react';
 import { Diagram, VIEW } from '../Diagram.jsx';
 import { flowLayout, FLOW, TEXT_LEFT, truncate } from '../../procedure-flow.mjs';
 import { useI18n } from '../../LocaleContext.jsx';

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { EDTA_FORMATION, conditionalLogK, edtaTitration, gravimetricFactor, gravimetricPercent, recoveryBias, redoxEquivalence, spikeRecovery, detectionLimit, hplcMethodTransfer, resolution, theoreticalPlates } from '../../core/spectro-calib';
 import { speciate, EQUILIBRIUM_PRESETS, presetById } from '../../core/equilibrium';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';

@@ -35,6 +35,7 @@
  */
 
 /** Card geometry. 1200×675 is 16:9, which is what a slide wants. */
+/** @internal */
 export const CARD = { width: 1200, height: 675, pad: 64 };
 
 /** Escape the five characters that would break out of an XML text node. */
@@ -58,6 +59,7 @@ export function escapeXml(s) {
  * of a Latin one at the same size and a card of Chinese text would otherwise
  * overflow badly.
  */
+/** @internal */
 export function wrapText(text, maxChars) {
   const s = String(text ?? '').trim();
   if (s === '') return [];
@@ -130,11 +132,13 @@ const EM_WIDE = 1.0;
  * different, coarser convention that stays where it is: a heading one character
  * short is not a defect.
  */
+/** @internal */
 export function columnsOf(ch) {
   return ch.charCodeAt(0) > 0x2e7f ? EM_WIDE / EM_COL : 1;
 }
 
 /** How wide a string renders, in the columns `truncateTo` budgets. */
+/** @internal */
 export function textColumns(text) {
   let w = 0;
   for (const ch of String(text ?? '')) w += columnsOf(ch);
@@ -155,6 +159,7 @@ export function textColumns(text) {
  * the last character out would quietly make that false. That is why every
  * caller below gives up a column of slack first.
  */
+/** @internal */
 export function truncateTo(text, maxCols) {
   const s = String(text ?? '');
   if (!(maxCols > 0)) return '';
@@ -226,6 +231,7 @@ const VALUE_COLS = valueCols(false);
  * exactly that way: the comment said one column budget, the constant said
  * another, and one test asserted a third.
  */
+/** @internal */
 export const COLUMNS = Object.freeze({
   row: ROW_COLS,
   value: VALUE_COLS,
@@ -388,6 +394,7 @@ export function shareCardSvg(card) {
  * out of the markup with a regex would work and would also break the moment the
  * attribute order changed; this is the number the layout actually used.
  */
+/** @internal */
 export function lowestRowY(rowCount) {
   const lines = Math.ceil(Math.min(rowCount, 4) / 2);
   if (lines === 0) return null;
@@ -397,6 +404,7 @@ export function lowestRowY(rowCount) {
 }
 
 /** The y of the footer line, for the same reason. */
+/** @internal */
 export function footerY() {
   return CARD.height - CARD.pad - 40;
 }
@@ -425,7 +433,7 @@ export function shareCardFilename(card, now = new Date()) {
  * than from `CARD`, so the two cannot drift.
  */
 export async function renderShareCard(svgMarkup, {
-  width = CARD.width, height = CARD.height, background = '#12161f',
+  width = CARD.width, height = CARD.height, theme = 'dark', background,
 } = {}) {
   const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
   const img = await new Promise((resolve, reject) => {
@@ -441,7 +449,10 @@ export async function renderShareCard(svgMarkup, {
   canvas.width = width * scale;
   canvas.height = height * scale;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = background;
+  const scheme = theme === 'light' ? 'light' : 'dark';
+  const surface = getComputedStyle(document.documentElement)
+    .getPropertyValue(`--share-card-surface-${scheme}`).trim();
+  ctx.fillStyle = background ?? (surface || (scheme === 'light' ? '#fbfaf7' : '#12161f'));
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 

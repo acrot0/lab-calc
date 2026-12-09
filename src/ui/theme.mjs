@@ -12,7 +12,7 @@
 import { PALETTES, PALETTE_KEYS, paletteOf, cssVariables } from './palettes.mjs';
 import { resolveOverrides } from './custom-theme.mjs';
 
-export const THEME_KEY = 'lab-calc.theme.v2';
+const THEME_KEY = 'lab-calc.theme.v2';
 
 /**
  * The theme names, derived from the palette registry.
@@ -31,6 +31,7 @@ export const THEMES = {
 };
 
 /** The concrete palettes, i.e. everything except the `system` preference. */
+/** @internal */
 export const CONCRETE_THEMES = PALETTE_KEYS;
 
 /** Themes grouped for the picker: the OS preference, then the dark and light sets. */

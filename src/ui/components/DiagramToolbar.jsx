@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { serializeJournalDiagram, JOURNAL_PRESETS, diagramFilename } from '../svg-export.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';

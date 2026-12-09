@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { chartColors } from '../../chart-colors.mjs';
 import { FieldControl, ResultCard, WorkedSteps, OKABE_ITO_PALETTE } from '../../primitives';
 import DiagramToolbar from '../../components/DiagramToolbar.jsx';

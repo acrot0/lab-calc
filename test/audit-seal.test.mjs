@@ -1,14 +1,15 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
-  SEAL_ALGORITHM,
-  SEAL_VERSION,
   canonicalizeJcs,
   sha256Hex,
   shortDigest,
   sealBundle,
-  verifyBundle,
   sealReportSnapshot,
 } from '../src/ui/audit-seal.mjs';
+import { verifyRawBundle } from '../src/export/bundle';
+
+const SEAL_VERSION = 1;
+const SEAL_ALGORITHM = 'RFC8785-JCS+SHA-256';
 
 const NIST_EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const NIST_ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
@@ -71,7 +72,7 @@ describe('shortDigest', () => {
   });
 });
 
-describe('sealBundle and verifyBundle', () => {
+describe('legacy sealing and verification', () => {
   const sampleBundle = () => ({
     version: 2,
     entries: [
@@ -99,9 +100,9 @@ describe('sealBundle and verifyBundle', () => {
     expect(sealed.integrity.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(sealed.integrity.shortCode).toBe(shortDigest(sealed.integrity.sha256));
 
-    const result = await verifyBundle(sealed);
-    expect(result).toEqual({
-      status: 'valid',
+    const result = await verifyRawBundle(sealed);
+    expect(result).toMatchObject({
+      status: 'legacy-verified',
       valid: true,
       expected: sealed.integrity.sha256,
       actual: sealed.integrity.sha256,
@@ -123,8 +124,8 @@ describe('sealBundle and verifyBundle', () => {
       entries: [{ outputs: { massG: 7.305 }, inputs: { v: 250, c: 0.5 }, summary: 'NaCl 0.5 mol/L', id: 'e1' }],
       version: 2,
     };
-    const result = await verifyBundle(reordered);
-    expect(result.status).toBe('valid');
+    const result = await verifyRawBundle(reordered);
+    expect(result.status).toBe('legacy-verified');
     expect(result.valid).toBe(true);
   });
 
@@ -138,7 +139,7 @@ describe('sealBundle and verifyBundle', () => {
       sealedAt: '2026-12-05T10:00:00.000Z',
     });
     expect(sealed.integrity.sha256).not.toBe('deadbeef');
-    expect((await verifyBundle(sealed)).status).toBe('valid');
+    expect((await verifyRawBundle(sealed)).status).toBe('legacy-verified');
   });
 
   it('detects single-character tampering in an entry', async () => {
@@ -153,7 +154,7 @@ describe('sealBundle and verifyBundle', () => {
       ],
     };
 
-    const result = await verifyBundle(tampered);
+    const result = await verifyRawBundle(tampered);
     expect(result.status).toBe('tampered');
     expect(result.valid).toBe(false);
     expect(result.expected).toBe(sealed.integrity.sha256);
@@ -161,18 +162,18 @@ describe('sealBundle and verifyBundle', () => {
   });
 
   it('returns unsigned for legacy bundles without integrity', async () => {
-    const result = await verifyBundle(sampleBundle());
+    const result = await verifyRawBundle(sampleBundle());
     expect(result).toEqual({
       status: 'unsigned',
       valid: null,
-      reason: 'legacyUnsigned',
+      reason: 'noIntegrity',
     });
   });
 
   it('returns invalid for non-object inputs', async () => {
-    expect(await verifyBundle(null)).toEqual({ status: 'invalid', valid: false, reason: 'notObject' });
-    expect(await verifyBundle('str')).toEqual({ status: 'invalid', valid: false, reason: 'notObject' });
-    expect(await verifyBundle([])).toEqual({ status: 'invalid', valid: false, reason: 'notObject' });
+    expect(await verifyRawBundle(null)).toEqual({ status: 'tampered', valid: false, reason: 'notObject' });
+    expect(await verifyRawBundle('str')).toEqual({ status: 'tampered', valid: false, reason: 'invalidJson' });
+    expect(await verifyRawBundle([])).toEqual({ status: 'tampered', valid: false, reason: 'notObject' });
   });
 });
 

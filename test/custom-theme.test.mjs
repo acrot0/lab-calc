@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
 import {
-  CUSTOM_KEY, OVERRIDE_KEYS, RADIUS_STEPS, DENSITY_STEPS, MOTION_STEPS,
+  OVERRIDE_KEYS, RADIUS_STEPS, DENSITY_STEPS, MOTION_STEPS,
   emptyOverrides, loadOverrides, saveOverrides, migrateOverrides,
   withOverride, clearOverride, overrideCount, isCustomised,
   overridesToJson, overridesFromJson, describeOverrides, resolveOverrides,
@@ -10,6 +10,8 @@ import {
 } from '../src/ui/custom-theme.mjs';
 import { PALETTE_KEYS, cssVariables } from '../src/ui/palettes.mjs';
 import { memoryStore } from '../src/ui/history.mjs';
+
+const CUSTOM_KEY = 'lab-calc.custom.v1';
 
 /*
  * User overrides on top of a palette.

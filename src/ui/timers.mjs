@@ -1,3 +1,6 @@
+import { resolveSafeStorage } from '../runtime/browser-storage';
+export { createMemoryStorage as memoryStore } from '../runtime/browser-storage';
+
 /**
  * The bench timers.
  *
@@ -20,7 +23,7 @@
  */
 
 export const TIMERS_KEY = 'lab-calc.timers.v1';
-export const MAX_TIMERS = 12;
+const MAX_TIMERS = 12;
 
 /** Under a minute reads as seconds; the floor keeps 0 meaning "just ended". */
 export function formatRemaining(ms) {
@@ -53,26 +56,9 @@ export function parseDuration(text) {
 }
 
 /** The shared probe-based store resolution. */
-export function memoryStore(initial = {}) {
-  const map = new Map(Object.entries(initial));
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => void map.set(k, v),
-    removeItem: (k) => void map.delete(k),
-  };
-}
 
 export function resolveStore(candidate) {
-  try {
-    const s = candidate ?? globalThis.localStorage;
-    if (!s) return memoryStore();
-    const probe = '__labcalc_timer_probe__';
-    s.setItem(probe, '1');
-    s.removeItem(probe);
-    return s;
-  } catch {
-    return memoryStore();
-  }
+  return resolveSafeStorage(candidate, '__labcalc_timer_probe__');
 }
 
 let seq = 0;

@@ -125,6 +125,7 @@ function ringDigitsBalanced(smiles) {
  * message; it does not need an exception, and an exception here would blank the
  * whole tab.
  */
+/** @internal */
 export async function parseSmiles(smiles) {
   if (typeof smiles !== 'string' || smiles.trim() === '') return null;
 

@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import DiagramToolbar from './DiagramToolbar.jsx';
 import { Warn } from './Fields.jsx';
 import { fmt, fmtSci } from '../format.mjs';

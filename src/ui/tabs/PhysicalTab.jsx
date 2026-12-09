@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { arrhenius, concentrationAt, crossoverTemperature, degreeOfDissociation, equilibriumConstant, eutectic, fitOrder, gibbsEnergy, halfLife, molarConductivity, ostwaldDilutionLaw } from '../../core/physical-electro';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';

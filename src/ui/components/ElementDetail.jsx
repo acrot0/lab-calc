@@ -1,4 +1,3 @@
-import React from 'react';
 import { categoryOf, blockOf } from '../../core/elements';
 import { discoveryOf } from '../../core/elements';
 import { fmt, fmtSci } from '../format.mjs';

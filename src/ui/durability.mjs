@@ -41,9 +41,9 @@
  * reader of the banner's logic should not have to guess which happened.
  */
 export const PERSIST_UNKNOWN = 'unknown';
-export const PERSIST_GRANTED = 'granted';
-export const PERSIST_DENIED = 'denied';
-export const PERSIST_UNSUPPORTED = 'unsupported';
+const PERSIST_GRANTED = 'granted';
+const PERSIST_DENIED = 'denied';
+const PERSIST_UNSUPPORTED = 'unsupported';
 
 /**
  * Ask once. Never throws, never rejects.

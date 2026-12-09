@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { browserStorage } from '../../runtime/browser-storage';
+import { useEffect, useMemo, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import Card from '../components/Card.jsx';
@@ -35,7 +36,7 @@ const INITIAL_DRAFT = {
 export default function InventoryTab() {
   const { t } = useI18n();
   const [items, setItems] = useState(() => loadInventory(
-    typeof localStorage !== 'undefined' ? localStorage : null,
+    browserStorage(),
   ));
   const [draft, setDraft] = useState(INITIAL_DRAFT);
   const [query, setQuery] = useState('');
@@ -46,7 +47,7 @@ export default function InventoryTab() {
   const write = (next) => {
     setItems(next);
     setSaveFailed(!saveInventoryLive(
-      typeof localStorage !== 'undefined' ? localStorage : null,
+      browserStorage(),
       next,
     ));
   };

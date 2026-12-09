@@ -32,7 +32,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  */
 
 /** How long the bar stays up, in milliseconds. */
-export const UNDO_MS = 8000;
+const UNDO_MS = 8000;
 
 /**
  * Manage the undo affordance.

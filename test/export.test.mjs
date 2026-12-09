@@ -7,7 +7,6 @@ import {
   downloadCsv,
   downloadMarkdown,
   UTF8_BOM,
-  CSV_COLUMNS,
   toBundle,
   parseBundle,
   mergeEntries,
@@ -18,6 +17,7 @@ import {
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
 import { SAVE_FAILED } from '../src/runtime/save-file';
+import { CSV_COLUMNS_ZH as CSV_COLUMNS } from '../src/export/csv';
 
 const entry = (over = {}) => ({
   id: 'a1',

@@ -258,16 +258,17 @@ function analyzeSourceFiles() {
       const mods = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
       const hasExport = Boolean(mods?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
       const hasDefault = Boolean(mods?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword));
+      const internal = hasExport && ts.getJSDocTags(node).some((tag) => tag.tagName.text === 'internal');
 
       if (ts.isFunctionDeclaration(node) && node.name) {
         info.declaredNames.add(node.name.text);
         if (hasExport && !hasDefault) {
-          info.exports.push({ name: node.name.text, line: lineOf(sf, node.name.getStart(sf)), isTypeOnly: false });
+          info.exports.push({ name: node.name.text, line: lineOf(sf, node.name.getStart(sf)), isTypeOnly: false, internal });
         }
       } else if (ts.isClassDeclaration(node) && node.name) {
         info.declaredNames.add(node.name.text);
         if (hasExport && !hasDefault) {
-          info.exports.push({ name: node.name.text, line: lineOf(sf, node.name.getStart(sf)), isTypeOnly: false });
+          info.exports.push({ name: node.name.text, line: lineOf(sf, node.name.getStart(sf)), isTypeOnly: false, internal });
         }
       } else if (ts.isVariableStatement(node)) {
         for (const decl of node.declarationList.declarations) {
@@ -276,7 +277,7 @@ function analyzeSourceFiles() {
           for (const n of names) {
             info.declaredNames.add(n);
             if (hasExport) {
-              info.exports.push({ name: n, line: lineOf(sf, decl.name.getStart(sf)), isTypeOnly: false });
+              info.exports.push({ name: n, line: lineOf(sf, decl.name.getStart(sf)), isTypeOnly: false, internal });
             }
           }
         }
@@ -555,6 +556,7 @@ function runExportsCheck(parsed) {
 
   const dead = [];
   const testOnly = [];
+  const internalProbes = [];
 
   const barrelTargets = new Set();
   const publicBarrels = new Set([
@@ -594,7 +596,8 @@ function runExportsCheck(parsed) {
       }
       if (usedInSrc || otherWords.has(ex.name)) continue;
       if (testWords.has(ex.name)) {
-        testOnly.push(`${f.rel}:${ex.line}:${ex.name}`);
+        const destination = ex.internal ? internalProbes : testOnly;
+        destination.push(`${f.rel}:${ex.line}:${ex.name}`);
       } else {
         dead.push(`${f.rel}:${ex.line}: dead export '${ex.name}'`);
       }
@@ -605,9 +608,12 @@ function runExportsCheck(parsed) {
     name: 'exports',
     errors: dead,
     warnings: [],
-    notes: VERBOSE ? testOnly.map((t) => `test-only ${t}`) : [],
+    notes: VERBOSE ? [
+      ...testOnly.map((t) => `test-only ${t}`),
+      ...internalProbes.map((t) => `internal test probe ${t}`),
+    ] : [],
     summary: dead.length === 0
-      ? `ok    exports: 0 dead exports (${testOnly.length} kept alive by tests only)`
+      ? `ok    exports: 0 dead exports (${testOnly.length} test-only, ${internalProbes.length} internal probes)`
       : `FAIL  exports: ${dead.length} dead export(s) (${testOnly.length} test-only)`,
   };
 }
@@ -619,6 +625,7 @@ function runExportsCheck(parsed) {
 const PURE_CORE_PREFIXES = ['src/core/', 'src/calc/'];
 const STRICT_HYGIENE_PREFIXES = ['src/core/', 'src/runtime/', 'src/export/', 'src/ui/primitives/'];
 const LOCALSTORAGE_ALLOWLIST = new Set([
+  'src/runtime/browser-storage.ts',
   'src/runtime/ledger.ts',
   'src/ui/state/preferences-store.ts',
 ]);
@@ -908,7 +915,7 @@ async function runIconsCheck(parsed) {
 // ---------------------------------------------------------------------------
 
 const ALLOWED_LICENSES = new Set([
-  'MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0',
+  'MIT', 'MIT-0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0',
   'CC0-1.0', '0BSD', 'Unlicense', 'BlueOak-1.0.0', 'Zlib',
   'CC-BY-4.0', 'OFL-1.1', 'Python-2.0',
 ]);
@@ -1052,6 +1059,7 @@ function runLicencesCheck() {
   const errors = [];
   const warnings = [];
   const results = [];
+  const notes = [];
 
   // 1. Direct dependencies from package.json
   const directNames = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
@@ -1077,10 +1085,13 @@ function runLicencesCheck() {
       }
       const { verdict, id } = evaluateSpdx(raw);
       const displayName = meta.name ?? pkgKey.replace(/^node_modules\//, '');
+      // Lightning CSS and its unmodified platform binaries stay in the
+      // build toolchain. A future runtime dependency still requires review.
+      const buildOnly = id === 'MPL-2.0' && meta.dev === true && /^lightningcss(?:-[a-z0-9-]+)?$/.test(displayName);
       results.push({
         scope: 'transitive',
         name: `${displayName}@${meta.version ?? '?'}`,
-        verdict,
+        verdict: buildOnly ? 'build-only' : verdict,
         id,
         expr: typeof raw === 'string' ? raw : (raw ? JSON.stringify(raw) : null),
       });
@@ -1094,15 +1105,19 @@ function runLicencesCheck() {
   const seenUnknown = new Set();
   for (const r of results) {
     const key = `${r.name}|${r.expr}`;
-    if (r.verdict === 'refused' && !seenRefused.has(key)) {
+    if (r.verdict === 'build-only') {
+      notes.push(`build-only ${r.name}: unmodified build dependency (${r.id})`);
+    } else if (r.verdict === 'refused' && !seenRefused.has(key)) {
       seenRefused.add(key);
       errors.push(`${r.scope} ${r.name}: refused licence '${r.expr}' (matched ${r.id})`);
     } else if (r.verdict === 'review' && !seenReview.has(key)) {
       seenReview.add(key);
-      warnings.push(`review (${r.scope}) ${r.name}: '${r.expr}'`);
+      (STRICT_V3 ? errors : warnings).push(`review (${r.scope}) ${r.name}: '${r.expr}'`);
     } else if ((r.verdict === 'unknown' || r.verdict === 'missing') && !seenUnknown.has(key)) {
       seenUnknown.add(key);
-      if (VERBOSE) warnings.push(`unknown (${r.scope}) ${r.name}: ${r.expr ?? '(no license field)'}`);
+      if (STRICT_V3 || VERBOSE) {
+        (STRICT_V3 ? errors : warnings).push(`unknown (${r.scope}) ${r.name}: ${r.expr ?? '(no license field)'}`);
+      }
     }
   }
 
@@ -1114,9 +1129,10 @@ function runLicencesCheck() {
     name: 'licences',
     errors,
     warnings,
+    notes: VERBOSE ? notes : [],
     summary: errors.length === 0
       ? `ok    licences: ${directNames.length} direct + ${transitiveCount} transitive packages checked (0 refused, ${seenReview.size} review, ${seenUnknown.size} unknown)`
-      : `FAIL  licences: ${errors.length} refused licence(s) across ${directNames.length} direct + ${transitiveCount} transitive packages`,
+      : `FAIL  licences: ${errors.length} unapproved licence(s) across ${directNames.length} direct + ${transitiveCount} transitive packages`,
   };
 }
 

@@ -39,6 +39,7 @@
  */
 
 /** Which zone a key belongs to. Drives the colour, and nothing else. */
+/** @internal */
 export const ZONE = {
   fn: 'fn',
   digit: 'digit',

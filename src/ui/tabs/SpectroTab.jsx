@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   beerLambert, standardCurve, predictFromCurve, fitFourPL, interpolateFourPL, fitFivePL, interpolateFivePL, LINEAR_ABSORBANCE_MAX,
 } from '../../core/spectro-calib';

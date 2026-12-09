@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { molarityFromPercent, volumeForMolarity, normality, equivalentWeight, molality, moleFraction, ionicStrength, activityCoefficient, withinDaviesRange } from '../../core/aqueous';
 import { molarMass } from '../../core/formula';
 import { glasswareUncertainty, productUncertainty } from '../../core/uncertainty';

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { qpcrEfficiency } from '../../../core/molbio';
 import { arrayMax } from '../../../core/branded';
 import { FieldControl, ResultCard, WorkedSteps } from '../../primitives';

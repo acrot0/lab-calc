@@ -1,3 +1,6 @@
+import { resolveSafeStorage } from '../runtime/browser-storage';
+export { createMemoryStorage as memoryStore } from '../runtime/browser-storage';
+
 /**
  * The reagent inventory.
  *
@@ -28,7 +31,7 @@
 export const INVENTORY_KEY = 'lab-calc.inventory.v1';
 
 /** Storage bound, not validation. Matches MAX_ENTRIES' reasoning. */
-export const MAX_ITEMS = 200;
+const MAX_ITEMS = 200;
 
 /**
  * How many days ahead counts as "expiring soon".
@@ -36,30 +39,13 @@ export const MAX_ITEMS = 200;
  * Exported for the tests and for a future dashboard; the status function is
  * the only runtime reader.
  */
-export const EXPIRING_DAYS = 30;
+const EXPIRING_DAYS = 30;
 
 /** A stand-in store, the same contract history and nav use. */
-export function memoryStore(initial = {}) {
-  const map = new Map(Object.entries(initial));
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => void map.set(k, v),
-    removeItem: (k) => void map.delete(k),
-  };
-}
 
 /** The same probe-based resolution the nav order uses. */
 export function resolveStore(candidate) {
-  try {
-    const s = candidate ?? globalThis.localStorage;
-    if (!s) return memoryStore();
-    const probe = '__labcalc_inv_probe__';
-    s.setItem(probe, '1');
-    s.removeItem(probe);
-    return s;
-  } catch {
-    return memoryStore();
-  }
+  return resolveSafeStorage(candidate, '__labcalc_inv_probe__');
 }
 
 const MAX_TEXT = 80;

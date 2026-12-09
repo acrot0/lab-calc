@@ -35,10 +35,10 @@
  * real stretch of bare title bar — enough to grab with a finger, not just with
  * a precise cursor.
  */
-export const GRAB_MARGIN = 120;
+const GRAB_MARGIN = 120;
 
 /** The gap left between the window and the viewport edge on first open. */
-export const DEFAULT_INSET = 16;
+const DEFAULT_INSET = 16;
 
 /**
  * Where the window should sit the first time it opens.

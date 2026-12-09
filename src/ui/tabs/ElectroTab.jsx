@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { nernst, nernstLine, cellFromHalfCells, STANDARD_POTENTIALS } from '../../core/physical-electro';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';

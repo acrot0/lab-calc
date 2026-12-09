@@ -1,4 +1,5 @@
 import { fmtSci } from './format.mjs';
+import { formatFormulaNotation } from '../core/formula';
 
 /**
  * Human-readable one-line summaries for the history list.
@@ -42,7 +43,7 @@ const fmt = (v, digits = 2) => (
 const byMode = (table, fallback) => (i, o, t) => (table[i.mode] ?? table[fallback])(i, o, t);
 
 const weigh = (i, o, t) => t('summaries.weigh', {
-  mass: fmt(o.massG), formula: i.formula, volume: i.volumeMl, molarity: i.molarity,
+  mass: fmt(o.massG), formula: formatFormulaNotation(i.formula), volume: i.volumeMl, molarity: i.molarity,
 });
 
 const dilution = (i, o, t) => t('summaries.dilution', {

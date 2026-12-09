@@ -3,7 +3,6 @@ import { loadStylesCss } from './helpers/load-css.mjs';
 import {
   THEMES,
   CONCRETE_THEMES,
-  THEME_KEY,
   detectTheme,
   resolveTheme,
   loadTheme,
@@ -11,6 +10,8 @@ import {
   nextTheme,
   applyTheme,
 } from '../src/ui/theme.mjs';
+
+const THEME_KEY = 'lab-calc.theme.v2';
 
 const store = () => {
   const m = new Map();

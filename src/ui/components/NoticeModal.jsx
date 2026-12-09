@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { DISCLAIMER_POINTS } from '../disclaimer.mjs';
 import { useI18n } from '../LocaleContext.jsx';

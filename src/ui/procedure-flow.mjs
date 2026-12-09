@@ -54,6 +54,7 @@ const TEXT_PAD = 10;
  * step the moment the box is narrowed. The 5.5px is the average advance of a
  * proportional sans face at the 11px the steps render at.
  */
+/** @internal */
 export const TEXT_BUDGET = Math.floor((BOX.w - TEXT_LEFT - TEXT_PAD) / 5.5);
 
 /**
@@ -64,6 +65,7 @@ export const TEXT_BUDGET = Math.floor((BOX.w - TEXT_LEFT - TEXT_PAD) / 5.5);
  * find the weighing step without reading every line. The roles are distinct so
  * no two kinds draw the same.
  */
+/** @internal */
 export const STEP_KINDS = Object.freeze({
   weigh: 'amount',
   measure: 'amount',

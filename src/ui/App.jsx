@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Icons, ICON_SIZE } from './icons.jsx';
 import {
   resolveStore, addEntry, boundHistory, removeEntry, restoreEntry, clearHistory,

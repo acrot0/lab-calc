@@ -1194,18 +1194,14 @@ function compileEquilibriumSystem(spec: SpeciationSweepSpec): CompiledSystem {
   for (let k = 0; k < complexes.length; k++) {
     const cx = complexes[k]!;
     requireFinite(cx.logK, 'logK');
-    const compRecord: Record<string, number> = { [cx.metal]: 1 };
-    for (const key of Object.keys(cx.ligands)) {
-      if (Object.hasOwn(cx.ligands, key)) {
-        compRecord[key] = cx.ligands[key]!;
-      }
+    const composition = new Map([[cx.metal, 1]]);
+    for (const [key, count] of Object.entries(cx.ligands)) {
+      composition.set(key, (composition.get(key) ?? 0) + count);
     }
 
     let nuH = 0;
     let effLogK = cx.logK;
-    for (const key of Object.keys(compRecord)) {
-      if (!Object.hasOwn(compRecord, key)) continue;
-      const nu = compRecord[key]!;
+    for (const [key, nu] of composition) {
       requireFinite(nu, 'stoichiometry');
       if (nu === 0) continue;
       if (isHydrogenKey(key)) {

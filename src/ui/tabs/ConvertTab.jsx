@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import { DIMENSIONS, convert, sharedDimension } from '../../core/units';
 import { evaluate } from '../../core/expression';
 import { Result, Err } from '../components/Fields.jsx';
@@ -290,6 +290,7 @@ function Calculator() {
 }
 
 /** Re-exported for the tests, which check every dimension has a label. */
+/** @internal */
 export const SHOWN_DIMENSIONS = DIMENSIONS_SHOWN;
 /** Re-exported so a test can assert the list covers the units module. */
 export { DIMENSIONS };

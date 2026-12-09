@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { browserStorage } from '../../runtime/browser-storage';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import Card from '../components/Card.jsx';
@@ -23,7 +24,7 @@ export default function TimersTab() {
   const [duration, setDuration] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [timers, setTimers] = useState(() => loadTimers(
-    typeof localStorage !== 'undefined' ? localStorage : null,
+    browserStorage(),
   ));
   const [acknowledged, setAcknowledged] = useState(new Set());
   const [saveFailed, setSaveFailed] = useState(false);
@@ -32,7 +33,7 @@ export default function TimersTab() {
   const write = (next) => {
     setTimers(next);
     setSaveFailed(!saveTimersLive(
-      typeof localStorage !== 'undefined' ? localStorage : null,
+      browserStorage(),
       next,
     ));
   };

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { loadStylesCss } from './helpers/load-css.mjs';
+import { loadStylesCss, mediaRules, unconditionalDeclarations } from './helpers/load-css.mjs';
 import {
-  GRAB_MARGIN, DEFAULT_INSET,
   clampPosition, defaultPosition, dragTo, isDragHandle, keyboardInset,
 } from '../src/ui/float-window.mjs';
+
+const DEFAULT_INSET = 16;
+const GRAB_MARGIN = 120;
 
 const VIEW = { width: 1440, height: 900 };
 const SIZE = { width: 420, height: 560 };
@@ -215,8 +217,7 @@ describe('mobile layout regressions', () => {
    * their absence.
    */
   const css = loadStylesCss();
-  const narrow = css.slice(css.indexOf('@media (max-width: 620px)'));
-  const block = narrow.slice(0, narrow.indexOf('/* ===='));
+  const block = mediaRules(css, '(max-width: 620px)');
 
   it('should let the topbar controls wrap within their row', () => {
     expect(block).toMatch(/\.topbar-actions\s*\{[^}]*flex-wrap:\s*wrap/);
@@ -248,9 +249,7 @@ describe('calculator landscape layout', () => {
    * pointer, which jsdom has neither of.
    */
   const css = loadStylesCss();
-  const marker = '@media (pointer: coarse) and (max-height: 500px) and (min-width: 640px)';
-  const start = css.indexOf(marker);
-  const landscape = css.slice(start, css.indexOf('/* ====', start));
+  const landscape = mediaRules(css, '(pointer: coarse) and (max-height: 500px) and (min-width: 640px)');
 
   it('should transpose the keypad rather than scrolling it', () => {
     // Ten columns is what turns ten rows into four. Without it the keypad is
@@ -314,8 +313,7 @@ describe('calculator touch targets', () => {
    * floor, on the surface a thumb is meant to hit without looking.
    */
   const css = loadStylesCss();
-  const coarse = css.slice(css.indexOf('@media (pointer: coarse)'));
-  const block = coarse.slice(0, coarse.indexOf('/* ===='));
+  const block = mediaRules(css, '(pointer: coarse)');
 
   it('should size the keypad keys for a fingertip', () => {
     expect(block).toMatch(/\.calc-key\s*\{[^}]*min-height:\s*44px/);
@@ -355,25 +353,25 @@ describe('topbar control alignment', () => {
    * absence.
    */
   const css = loadStylesCss();
-  const rule = /\.control-group select\.control\s*\{([^}]*)\}/.exec(css);
+  const rule = unconditionalDeclarations(css, '.control-group select.control');
 
   it('should size the grouped select from its wrapper, not from a literal', () => {
     expect(rule, '.control-group select.control rule').not.toBeNull();
-    expect(rule[1]).toMatch(/height:\s*100%/);
+    expect(rule).toMatch(/height:\s*100%/);
     // The literal that caused the mismatch must not come back.
-    expect(rule[1]).not.toMatch(/height:\s*\d+px/);
+    expect(rule).not.toMatch(/height:\s*\d+px/);
   });
 
   it('should stretch the select so the percentage height resolves', () => {
     // The wrapper is a flex row with `align-items: center`, which sizes children
     // to their content and leaves `height: 100%` with nothing to resolve
     // against. Without this the fix silently does nothing.
-    expect(rule[1]).toMatch(/align-self:\s*stretch/);
+    expect(rule).toMatch(/align-self:\s*stretch/);
   });
 
   it('should centre the dropdown arrow rather than pinning it to a pixel', () => {
     // It was `14px`, which was the middle of the old 32px box and one pixel low
     // in a 34px one.
-    expect(rule[1]).toMatch(/background-position:[^;]*center/);
+    expect(rule).toMatch(/background-position:[^;]*center/);
   });
 });

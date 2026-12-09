@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { weakAcidPh, weakBasePh, weakAcidPhActivity, BUFFER_PRESETS } from '../../core/aqueous';
 import { speciationCurve } from '../../core/equilibrium';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';

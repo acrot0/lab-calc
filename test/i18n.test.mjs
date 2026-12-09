@@ -8,12 +8,13 @@ import {
   saveLocale,
   localeStoreKey,
   LOCALES,
-  DEFAULT_LOCALE,
 } from '../src/ui/i18n.mjs';
 import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
 import { ELEMENT_CATEGORIES } from '../src/core/elements';
 import { ERA_KINDS } from '../src/core/elements';
+
+const DEFAULT_LOCALE = 'zh';
 
 describe('detectLocale', () => {
   it('should prefer a stored choice over the browser language', () => {

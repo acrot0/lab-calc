@@ -1,4 +1,4 @@
-import React, { useRef, useMemo } from 'react';
+import { useRef, useMemo } from 'react';
 import { useI18n } from '../LocaleContext.jsx';
 import { chartColors } from '../chart-colors.mjs';
 import { useChartDraw, sizeCanvas } from '../chart-animate.mjs';
@@ -43,8 +43,12 @@ export default function KineticsPlot({ points, fit, theme = 'dark', width = 520,
     const pw = width - pad.l - pad.r;
     const ph = height - pad.t - pad.b;
 
-    const sMax = Math.max(...points.map((p) => p.s));
-    const vMax = Math.max(fit.vmax, ...points.map((p) => p.v));
+    let sMax = -Infinity;
+    let vMax = fit.vmax;
+    for (const { s, v } of points) {
+      sMax = Math.max(sMax, s);
+      vMax = Math.max(vMax, v);
+    }
     const xMax = sMax * 1.08;
     const yMax = vMax * 1.12;
 

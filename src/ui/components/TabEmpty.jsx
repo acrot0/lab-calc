@@ -1,4 +1,3 @@
-import React from 'react';
 
 /*
  * The space below a tab's form, before anything has been calculated.

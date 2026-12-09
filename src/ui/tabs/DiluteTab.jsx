@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dilution } from '../../core/aqueous';
 import { loadActivePipettes, planPipetteTransfer, planAutoSerialDilution } from '../../core/bench';
 import { glasswareUncertainty, productUncertainty } from '../../core/uncertainty';

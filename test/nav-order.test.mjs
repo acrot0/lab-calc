@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
-  BAR_SIZE, MIN_BAR, NAV_STORAGE_KEY,
+  BAR_SIZE, MIN_BAR,
   memoryStore, resolveStore,
   reconcile, loadNav, saveNav,
   moveItem, clampBar, resolveTabs,
 } from '../src/ui/nav-order.mjs';
+
+const NAV_STORAGE_KEY = 'lab-calc.nav.v1';
 
 const ALL = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 

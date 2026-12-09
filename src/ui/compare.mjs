@@ -94,6 +94,7 @@ export function compareSeries(elements, axes, propsFor) {
  * Axis 0 points straight up, so the first property in `COMPARE_KEYS` is the
  * one at twelve o'clock — the position a reader looks at first.
  */
+/** @internal */
 export function radarPoint(index, count, pos, radius) {
   const angle = (Math.PI * 2 * index) / count - Math.PI / 2;
   const r = pos * radius;
@@ -176,6 +177,7 @@ export function pathOf(points, close = false) {
  * for the individual value: a scale must not switch notation partway along, or
  * the two ends stop being comparable.
  */
+/** @internal */
 export function scaleOf(range) {
   return range.log ? 'sci' : 'plain';
 }

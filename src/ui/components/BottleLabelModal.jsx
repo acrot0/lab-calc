@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { saveFile } from '../../runtime/save-file';

@@ -61,6 +61,7 @@ export function visibleCount(progress, n) {
  * decelerates into place the same way, which is the whole requirement: a chart
  * should arrive like the card it sits in, not like a linear wipe.
  */
+/** @internal */
 export function easeOut(t) {
   if (!Number.isFinite(t)) return 1;
   const x = Math.min(1, Math.max(0, t));
@@ -68,7 +69,7 @@ export function easeOut(t) {
 }
 
 /** How long a chart takes to draw itself. Inside the 350ms `--dur-move-s`. */
-export const DRAW_MS = 320;
+const DRAW_MS = 320;
 
 /**
  * Size a canvas for the device pixel ratio and return its 2D context.

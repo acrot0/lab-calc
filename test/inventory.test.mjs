@@ -2,8 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   loadInventory, saveInventory, addItem, updateItem, removeItem,
   expiryStatus, daysLeft, sortForDisplay, searchInventory,
-  memoryStore, INVENTORY_KEY, MAX_ITEMS, EXPIRING_DAYS,
+  memoryStore, INVENTORY_KEY,
 } from '../src/ui/inventory.mjs';
+
+const EXPIRING_DAYS = 30;
+const MAX_ITEMS = 200;
 
 const NOW = new Date('2026-10-24T00:00:00.000Z');
 const inDays = (n) => new Date(NOW.getTime() + n * 86400000).toISOString().slice(0, 10);

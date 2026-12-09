@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import { useId } from 'react';
 import { ApparatusIcon, APPARATUS_REGISTRY } from '../assets/apparatus';
 
 /**
@@ -168,62 +168,6 @@ export function ArtEmptySearch() {
       {/* Lens glint. */}
       <path d="M30 27a10 10 0 0 1 6-3" stroke="white" strokeOpacity="0.55" strokeWidth="0.6" strokeLinecap="round" />
       <path d="M49 45l9 9" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" strokeOpacity="0.85" />
-    </Art>
-  );
-}
-
-/**
- * A conical flask mid-reaction — the notice panel's header mark.
- *
- * The most detailed of the set, because it is the one shown once on first run
- * and sets the impression of everything after it.
- */
-export function ArtReaction() {
-  const u = useGradientId();
-  return (
-    <Art size={64}>
-      <defs>
-        <linearGradient id={`${u}-g`} x1="0" y1="0" x2="1" y2="0.2">
-          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.40" />
-          <stop offset="38%" stopColor="var(--accent)" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.30" />
-        </linearGradient>
-        <linearGradient id={`${u}-l`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.85" />
-          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.45" />
-        </linearGradient>
-      </defs>
-
-      <ellipse cx="48" cy="79" rx="26" ry="3.2" fill="var(--text-dim)" opacity="0.14" />
-
-      {/* Body. */}
-      <path
-        d="M37 12h22v19l15.5 37a5 5 0 0 1-4.6 7H26.1a5 5 0 0 1-4.6-7L37 31V12Z"
-        fill={`url(#${u}-g)`}
-        stroke="var(--accent)"
-        strokeOpacity="0.65"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-
-      {/* Liquid, with a bright surface band. */}
-      <path
-        d="M31.5 52h33L74 68.5a3.5 3.5 0 0 1-3.2 4.9H25.2A3.5 3.5 0 0 1 22 68.5Z"
-        fill={`url(#${u}-l)`}
-      />
-      <path d="M32 52h32" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" />
-
-      {/* Bubbles rising through the liquid. */}
-      <circle cx="38" cy="63" r="3" fill="var(--accent)" opacity="0.9" />
-      <circle cx="52" cy="68" r="2.2" fill="var(--accent)" opacity="0.75" />
-      <circle cx="45" cy="57" r="1.6" fill="var(--accent)" opacity="0.65" />
-      <circle cx="59" cy="61" r="1.3" fill="var(--accent)" opacity="0.55" />
-
-      {/* Neck glint. */}
-      <path d="M40.5 16v11" stroke="white" strokeOpacity="0.5" strokeWidth="0.6" strokeLinecap="round" />
-
-      {/* The rim, drawn last so it sits above the body outline. */}
-      <path d="M35 12h26" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" />
     </Art>
   );
 }

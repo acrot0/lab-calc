@@ -1,4 +1,3 @@
-import React from 'react';
 import { useIconWeight } from './icon-style-context.mjs';
 import { normalize } from './icon-metrics.mjs';
 /*
@@ -73,20 +72,6 @@ import { Alarm } from '@phosphor-icons/react/dist/csr/Alarm';
 import { SquaresFour } from '@phosphor-icons/react/dist/csr/SquaresFour';
 import { ChartLineUp } from '@phosphor-icons/react/dist/csr/ChartLineUp';
 import { Copy } from '@phosphor-icons/react/dist/csr/Copy';
-
-/*
- * React is imported explicitly, not left to the JSX transform.
- *
- * The build uses the automatic runtime, which injects the binding and makes
- * this import look redundant. The test run does not, and compiled these
- * wrappers to `React.createElement(...)` with nothing named React in scope —
- * so every component using an icon threw `React is not defined` when rendered
- * outside the browser. The build was fine, which is exactly what made it hard
- * to find: the failure only existed in the environment meant to catch failures.
- *
- * The explicit import is correct under both transforms, so it is the fix
- * rather than a workaround.
- */
 
 /**
  * The icon set, in one place.

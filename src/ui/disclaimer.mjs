@@ -23,7 +23,7 @@
  * because it manufactures consent.
  */
 
-export const ACK_KEY = 'lab-calc.disclaimer-ack.v1';
+const ACK_KEY = 'lab-calc.disclaimer-ack.v1';
 
 /** The substantive points, each in both languages. */
 export const DISCLAIMER_POINTS = [
@@ -130,6 +130,7 @@ export function acknowledge(store) {
   }
 }
 
+/** @internal */
 export function resetAcknowledgement(store) {
   try {
     store?.removeItem(ACK_KEY);

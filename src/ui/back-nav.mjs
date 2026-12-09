@@ -31,6 +31,7 @@
  * while both are open closes the modal, and a second press closes the drawer.
  * A single press closing both would make a two-step stack feel like one.
  */
+/** @internal */
 export const LAYER_ORDER = ['notice', 'quickJump', 'calc'];
 
 /**
@@ -53,6 +54,7 @@ export function topLayer(open) {
  * not have to keep a second piece of state in step with the first — the open
  * flags are the single source of truth.
  */
+/** @internal */
 export function ownedEntries(open) {
   return LAYER_ORDER.filter((layer) => open?.[layer]).length;
 }

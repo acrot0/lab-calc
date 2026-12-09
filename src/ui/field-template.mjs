@@ -32,7 +32,7 @@
  * stops being asked for.
  */
 
-export const TEMPLATE_KEY = 'lab-calc.field-template.v1';
+const TEMPLATE_KEY = 'lab-calc.field-template.v1';
 
 /**
  * Storage-bounds, not validation. A user hitting these has a different problem.
@@ -44,7 +44,7 @@ const MAX_LABEL = 40;
 const MAX_VALUE = 200;
 
 export const MAX_FIELDS = 20;
-export const MAX_OPTIONS = 20;
+const MAX_OPTIONS = 20;
 
 const FIELD_TYPES = ['text', 'number', 'date', 'select'];
 
@@ -126,6 +126,7 @@ function labelTag(label) {
  * The `u-` prefix keeps user keys out of the built-in namespace; the `x-` on a
  * tag keeps a hash from ever colliding with a real slug.
  */
+/** @internal */
 export function makeKey(label, taken = []) {
   const used = new Set(taken);
   const slug = String(label ?? '')
@@ -516,6 +517,7 @@ export function saveTemplate(store, fields) {
  * Property order is fixed by the literal below, so the output is byte-stable
  * without a key-sorting replacer.
  */
+/** @internal */
 export function templateJson(fields) {
   const shape = (fields ?? []).map((f) => {
     const out = { key: f.key, type: f.type, label: { zh: f.label?.zh ?? '', en: f.label?.en ?? '' } };

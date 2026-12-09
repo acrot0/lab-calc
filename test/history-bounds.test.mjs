@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   addEntry, removeEntry, clearHistory, saveHistory, loadHistory,
-  memoryStore, MAX_ENTRIES, MAX_TOMBSTONES,
+  memoryStore, MAX_ENTRIES,
 } from '../src/ui/history.mjs';
+
+const MAX_TOMBSTONES = 300;
 
 /*
  * Bounds on the deleted records, and the promise that a rejected write is

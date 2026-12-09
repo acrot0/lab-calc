@@ -43,13 +43,13 @@ describe('illustrations render valid SVG', () => {
   it('should give two instances of the same illustration different gradient ids', () => {
     // Duplicate ids mean the second gradient is ignored and the first one's
     // colours are used — invisible until two are compared side by side.
-    const a = renderToStaticMarkup(React.createElement(Illustrations.ArtReaction));
-    const b = renderToStaticMarkup(React.createElement(Illustrations.ArtReaction));
-    const idA = [...a.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
-    const idB = [...b.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
-    // Server rendering resets the counter per call, so ids repeat across
-    // separate renders; what matters is that within one tree they are unique.
-    expect(new Set(idA).size).toBe(idA.length);
-    expect(new Set(idB).size).toBe(idB.length);
+    const html = renderToStaticMarkup(React.createElement(
+      React.Fragment, null,
+      React.createElement(Illustrations.ArtBalance),
+      React.createElement(Illustrations.ArtBalance),
+    ));
+    const ids = [...html.matchAll(/id="([^"]+)"/g)].map((match) => match[1]);
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

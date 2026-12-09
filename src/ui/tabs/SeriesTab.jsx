@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dilutionSeries, plateDilutionMap, plateMapToCsv } from '../../core/aqueous';
 import { planPipetteTransfer, loadActivePipettes } from '../../core/bench';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';

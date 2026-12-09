@@ -7,12 +7,11 @@ import {
   SEAL_ALGORITHM_V1,
   SEAL_VERSION_V1,
   sealBundle as sealBundleV2,
-  verifyRawBundle,
 } from '../export/bundle';
 
 export { canonicalizeJcs, sha256Hex, shortDigest };
-export const SEAL_ALGORITHM = SEAL_ALGORITHM_V1;
-export const SEAL_VERSION = SEAL_VERSION_V1;
+const SEAL_ALGORITHM = SEAL_ALGORITHM_V1;
+const SEAL_VERSION = SEAL_VERSION_V1;
 
 export async function sealBundle(bundleObj, opts = {}) {
   if (!bundleObj || typeof bundleObj !== 'object' || Array.isArray(bundleObj)) {
@@ -41,27 +40,6 @@ export async function sealBundle(bundleObj, opts = {}) {
       sha256,
       shortCode: shortDigest(sha256),
     },
-  };
-}
-
-export async function verifyBundle(bundleObj) {
-  if (!bundleObj || typeof bundleObj !== 'object' || Array.isArray(bundleObj)) {
-    return { status: 'invalid', valid: false, reason: 'notObject' };
-  }
-  const res = await verifyRawBundle(bundleObj);
-  if (res.status === 'unsigned') {
-    return { status: 'unsigned', valid: null, reason: 'legacyUnsigned' };
-  }
-  const valid = res.status === 'verified' || res.status === 'legacy-verified';
-  return {
-    status: valid ? 'valid' : 'tampered',
-    valid,
-    expected: res.expected,
-    actual: res.actual,
-    shortCode: res.shortCode,
-    sealedAt: res.sealedAt ?? null,
-    appVersion: res.appVersion ?? null,
-    algorithm: res.algorithm ?? SEAL_ALGORITHM,
   };
 }
 

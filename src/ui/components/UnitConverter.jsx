@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { DIMENSIONS, UNITS, convert, unitsOf, unitLabel } from '../../core/units';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -51,6 +51,7 @@ export const DIMENSIONS_SHOWN = [
  * asserts that, because a dimension missing from the groups would silently
  * vanish from the converter rather than fail.
  */
+/** @internal */
 export const DIMENSION_GROUPS = [
   {
     id: 'solution',

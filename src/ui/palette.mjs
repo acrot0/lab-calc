@@ -33,6 +33,7 @@
  * Pure black is deliberately absent: on a dark theme it is invisible, and on a
  * light theme it reads as a border rather than a category.
  */
+/** @internal */
 export const OKABE_ITO = {
   orange: '#E69F00',
   skyBlue: '#56B4E9',
@@ -45,6 +46,7 @@ export const OKABE_ITO = {
 };
 
 /** The palette as an ordered list, for cycling through categories. */
+/** @internal */
 export const CATEGORICAL = Object.values(OKABE_ITO);
 
 /**
@@ -137,6 +139,7 @@ export function sequentialColor(t) {
 }
 
 /** Linear interpolation between two hex colours, in sRGB. */
+/** @internal */
 export function mixHex(a, b, t) {
   const [ar, ag, ab] = hexToRgb(a);
   const [br, bg, bb] = hexToRgb(b);
@@ -176,6 +179,7 @@ export function rgbToHex(r, g, b) {
  * The 0.03928 threshold and the 1.055 exponent are the sRGB transfer function's
  * linear segment and gamma, not tunable constants.
  */
+/** @internal */
 export function relativeLuminance(hex) {
   const [r, g, b] = hexToRgb(hex).map((v) => {
     const c = v / 255;
@@ -245,6 +249,7 @@ export const CVD_KINDS = Object.keys(CVD_MATRICES);
  * rgba() so the result still parses as a hex colour — which is what
  * `mixHex` and the contrast checks expect.
  */
+/** @internal */
 export function withAlpha(hex, alpha) {
   const a = Math.round(Math.min(1, Math.max(0, alpha)) * 255)
     .toString(16).padStart(2, '0');

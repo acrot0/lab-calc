@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import postcss from 'postcss';
 
 const DEFAULT_ENTRY = path.resolve(import.meta.dirname, '../../src/ui/styles.css');
 
@@ -30,4 +31,24 @@ function expandCss(entryPath, seen) {
  */
 export function loadStylesCss(entryPath = DEFAULT_ENTRY) {
   return expandCss(entryPath, new Set());
+}
+
+export function mediaRules(css, query) {
+  const blocks = [];
+  postcss.parse(css).walkAtRules('media', (rule) => {
+    if (rule.params === query) blocks.push(rule.toString());
+  });
+  return blocks.join('\n');
+}
+
+export function unconditionalDeclarations(css, selector) {
+  const declarations = [];
+  postcss.parse(css).walkRules((rule) => {
+    if (!rule.selectors.includes(selector)) return;
+    for (let parent = rule.parent; parent.type !== 'root'; parent = parent.parent) {
+      if (parent.type !== 'atrule' || parent.name !== 'layer') return;
+    }
+    rule.walkDecls((decl) => { declarations.push(decl.toString()); });
+  });
+  return declarations.length ? declarations.join(';\n') : null;
 }

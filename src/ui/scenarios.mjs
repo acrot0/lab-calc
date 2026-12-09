@@ -40,6 +40,7 @@
  * `title`/`why` are bilingual: the title is the experiment, the `why` is the
  * one sentence that says what the tab shows that a formula cannot.
  */
+/** @internal */
 export const SCENARIOS = [
   {
     tab: 'weigh',
@@ -248,6 +249,7 @@ export function scenarioFor(tabId) {
 }
 
 /** Every tab id that has a scenario. */
+/** @internal */
 export function scenarioTabs() {
   return SCENARIOS.map((s) => s.tab);
 }

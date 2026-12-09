@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   COLOR_PROPERTIES,
   NUMERIC_KEYS,
-  LOG_THRESHOLD,
   valueOf,
   rangeOf,
   positionOf,
@@ -11,6 +10,8 @@ import {
 } from '../src/ui/heat.mjs';
 import { ELEMENTS } from '../src/core/elements';
 import { propertiesOf } from '../src/core/elements';
+
+const LOG_THRESHOLD = 100;
 
 const propsFor = (el) => propertiesOf(el.number);
 

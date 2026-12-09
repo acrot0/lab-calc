@@ -34,6 +34,7 @@ import { fmt, fmtSci } from './format.mjs';
  * language. Both locales are listed for every tab so a query works regardless
  * of the interface language.
  */
+/** @internal */
 export const TAB_ALIASES = {
   weigh: ['molarity', 'mol', '母液', 'stock', '称量', '配方', 'recipe', 'hydrate', '水合物', '无水盐'],
   dilute: ['稀释', 'dilution', 'v1 v2', '母液'],
@@ -67,6 +68,7 @@ export const TAB_ALIASES = {
  * "buffer, colligative, uncertainty" and make the top hit unpredictable.
  * Returns null when nothing matches.
  */
+/** @internal */
 export function scoreCandidates(query, candidates) {
   const q = String(query ?? '').trim().toLowerCase();
   if (!q) return null;
@@ -102,6 +104,7 @@ function tabHaystack(id, title) {
  * made, the metadata they typed, and the input values as JSON so a query for
  * a formula or a number finds the record it produced.
  */
+/** @internal */
 export function entryHaystack(entry, summary) {
   const meta = Object.values(entry?.meta ?? {}).join(' ');
   const note = typeof entry?.note === 'string' ? entry.note : '';

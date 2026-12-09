@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import { detectLocale, loadLocale, saveLocale, makeTranslator } from './i18n.mjs';
 import { zh } from './locales/zh.mjs';
 

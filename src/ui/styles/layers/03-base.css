@@ -57,7 +57,7 @@
     text-wrap: balance;
   }
 
-  h1 { font-size: var(--t-xl); }
+  h1 { font-size: var(--t-xl); overflow-wrap: anywhere; }
   h2 { font-size: var(--t-lg); }
   h3 { font-size: var(--t-md); }
   h4 { font-size: var(--t-base); }

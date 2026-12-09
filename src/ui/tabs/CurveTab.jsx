@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { locateEquivalencePoint, speciationCurve, speciate, EQUILIBRIUM_PRESETS } from '../../core/equilibrium';
 import { productUncertainty, glasswareUncertainty } from '../../core/uncertainty';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';

@@ -34,6 +34,7 @@
  */
 
 /** The densities, in the order a toggle cycles them. */
+/** @internal */
 export const DENSITIES = ['comfortable', 'compact', 'spacious'];
 
 export const DEFAULT_DENSITY = 'comfortable';
@@ -47,6 +48,7 @@ const DENSITY_KEY = 'lab-calc.density.v1';
  * fitting a desktop row and the navigation wraps, which is a worse trade than
  * the extra room buys.
  */
+/** @internal */
 export const DENSITY_SCALE = {
   comfortable: { space: 1, type: 1 },
   compact: { space: 0.8, type: 0.94 },
@@ -59,9 +61,11 @@ export const DENSITY_SCALE = {
  * 11px is the floor for the 11.5px body-small token: below it the CJK
  * ideographs this app renders lose their internal strokes on a low-DPI screen.
  */
+/** @internal */
 export const MIN_TYPE_PX = 11;
 
 /** Anything unrecognised resolves to the default rather than to no density. */
+/** @internal */
 export function detectDensity(stored) {
   return DENSITIES.includes(stored) ? stored : DEFAULT_DENSITY;
 }

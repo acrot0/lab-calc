@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
-  GROUP_KEY, MAX_GROUPS, MAX_GROUP_NAME,
+  MAX_GROUPS, MAX_GROUP_NAME,
   loadGroups, saveGroups, migrateGroups,
   createGroup, renameGroup, removeGroup, setGroupNote,
-  entriesInGroup, groupCounts, ungroupedCount, groupById,
+  groupCounts, ungroupedCount,
   assignGroup, filterByGroup,
 } from '../src/ui/groups.mjs';
 import { memoryStore } from '../src/ui/history.mjs';
+
+const GROUP_KEY = 'lab-calc.groups.v1';
 
 /*
  * Experiment groups.
@@ -237,24 +239,5 @@ describe('counts', () => {
   it('should not count a record that is not there', () => {
     // Nulls reach here from a corrupt file; counting them invents records.
     expect(ungroupedCount([null, entry('e1'), undefined])).toBe(1);
-  });
-});
-
-describe('groupById', () => {
-  it('should find a group', () => {
-    expect(groupById([group('g1', 'x')], 'g1').name).toBe('x');
-  });
-
-  it('should return null for an unknown id rather than undefined', () => {
-    // The caller renders this; `undefined.name` is a crash and `null` is a
-    // branch that already has to exist for the ungrouped case.
-    expect(groupById([group('g1', 'x')], 'nope')).toBeNull();
-    expect(groupById([group('g1', 'x')], null)).toBeNull();
-  });
-});
-
-describe('entriesInGroup', () => {
-  it('should find the records of one group', () => {
-    expect(entriesInGroup([entry('e1', 'g1'), entry('e2', 'g2')], 'g1').map((e) => e.id)).toEqual(['e1']);
   });
 });

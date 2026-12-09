@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
-  BUILTIN_FIELDS, TEMPLATE_KEY, MAX_FIELDS, MAX_OPTIONS,
+  BUILTIN_FIELDS, MAX_FIELDS,
   makeKey, resolveTemplate, activeFields, retainedKeys, fieldOf, labelOf, defaultsOf,
   addField, updateField, retireField, restoreField, deleteField, moveField,
   loadTemplate, saveTemplate, templateJson,
 } from '../src/ui/field-template.mjs';
 import { memoryStore } from '../src/ui/history.mjs';
+
+const MAX_OPTIONS = 20;
+const TEMPLATE_KEY = 'lab-calc.field-template.v1';
 
 /*
  * The record-field template.

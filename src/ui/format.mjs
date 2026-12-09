@@ -61,6 +61,7 @@ const superDigits = (exponent) => String(Number(exponent))
  * the key: "no direction selected" must hide every result, not reveal all of
  * them because two undefineds compared equal.
  */
+/** @internal */
 export const shownFor = (out, key, value) => (
   out && value != null && out[key] === value ? out : null
 );

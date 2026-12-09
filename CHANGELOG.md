@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-09
+
+### Changed
+
+- Replaced Electron with Tauri v2 for desktop. The Web PWA and Capacitor Android app use the same calculator frontend.
+- Moved scientific calculations to a strict TypeScript core. Titration, equilibrium curves and workbook generation can run in a browser Worker, with an in-process fallback.
+- Moved history and experiment groups to an atomic IndexedDB ledger with cross-window updates. Existing localStorage records and JSON backups remain readable.
+- Promoted strict architecture checks to the default gate and pruned unused styles and exports.
+
+### Fixed
+
+- Decimal subscripts and fractional hydrate coefficients are parsed separately. Formula displays use the middle dot for hydrates while accepting legacy keyboard dots.
+- In equilibrium models, a component used as both the center and the ligand now contributes both stoichiometric terms.
+
 ## [2.0.1] - 2026-12-05
 
 ### Fixed

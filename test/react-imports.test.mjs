@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 
 /**
  * Every React hook a component uses must be imported.
@@ -120,22 +121,27 @@ describe('React imports', () => {
     expect(problems).toEqual([]);
   });
 
-  it('should import React itself in every component that uses JSX', () => {
-    // The project builds with the automatic runtime, so this is not strictly
-    // required — but a file that uses React.useMemo without importing React
-    // fails at runtime, and that is the same class of bug as the one above.
+  it('should bind React where code accesses a member on the namespace', () => {
     const problems = [];
     for (const file of files) {
       const src = readFileSync(file, 'utf8');
-      const { hasDefault, named } = reactBindings(src);
-      if (/React\.\w/.test(src) && !hasDefault) {
-        // A named import of the thing being accessed is fine too.
-        const accessed = [...src.matchAll(/React\.(\w+)/g)].map((m) => m[1]);
-        const missing = accessed.filter((a) => !named.has(a));
-        if (missing.length > 0) {
-          problems.push(`${file}: uses React.${missing[0]} without importing React`);
+      const ast = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
+      const bound = ast.statements.some((node) => {
+        if (!ts.isImportDeclaration(node) || node.moduleSpecifier.text !== 'react') return false;
+        const { name, namedBindings } = node.importClause ?? {};
+        return name?.text === 'React' ||
+          (namedBindings && ts.isNamespaceImport(namedBindings) && namedBindings.name.text === 'React');
+      });
+      if (bound) continue;
+      const missing = new Set();
+      function visit(node) {
+        if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'React') {
+          missing.add(node.name.text);
         }
+        ts.forEachChild(node, visit);
       }
+      visit(ast);
+      for (const member of missing) problems.push(`${file}: uses React.${member} without importing React`);
     }
     expect(problems).toEqual([]);
   });

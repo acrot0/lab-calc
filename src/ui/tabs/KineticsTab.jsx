@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fitMichaelisMenten, michaelisMentenCurve, batchInitialRates, fitEnzymeInhibition, evalInhibitionRate, chengPrusoff, INHIBITION_MODELS } from '../../core/kinetics';
 import { arrayMax, arrayMin } from '../../core/branded';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';

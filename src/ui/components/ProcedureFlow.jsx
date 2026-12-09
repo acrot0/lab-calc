@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import ProcedureDiagram from './diagrams/ProcedureDiagram.jsx';
 import BenchMode from './BenchMode.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';

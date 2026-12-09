@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { resolveSafeStorage, type StorageLike } from '../../runtime/browser-storage';
+export { createMemoryStorage, resolveSafeStorage, type StorageLike } from '../../runtime/browser-storage';
 
 export type LocaleId = 'zh' | 'en';
 
@@ -45,12 +47,6 @@ export interface PreferencesState {
   readonly autoSave: boolean;
   readonly calcPos: CalcPosition | null;
   readonly installDismissed: boolean;
-}
-
-export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
 }
 
 const PREFS_STORAGE_KEY = 'lab-calc.preferences.v3';
@@ -105,33 +101,6 @@ export const DEFAULT_PREFERENCES: PreferencesState = {
   calcPos: null,
   installDismissed: false,
 };
-
-/** In-memory StorageLike fallback so no call ever crashes when localStorage is blocked. */
-export function createMemoryStorage(initial?: Record<string, string>): StorageLike {
-  const map = new Map<string, string>(initial ? Object.entries(initial) : []);
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k)! : null),
-    setItem: (k, v) => {
-      map.set(k, v);
-    },
-    removeItem: (k) => {
-      map.delete(k);
-    },
-  };
-}
-
-export function resolveSafeStorage(candidate?: StorageLike | null): StorageLike {
-  try {
-    const store = candidate ?? (typeof globalThis !== 'undefined' ? globalThis.localStorage : undefined);
-    if (!store) return createMemoryStorage();
-    const probeKey = '__lc_prefs_probe__';
-    store.setItem(probeKey, '1');
-    store.removeItem(probeKey);
-    return store;
-  } catch {
-    return createMemoryStorage();
-  }
-}
 
 function isValidHex(hex: unknown): hex is string {
   return typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex.trim());

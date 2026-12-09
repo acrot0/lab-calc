@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { bufferRecipe, bufferCapacity, bufferCapacityCurve, BUFFER_PRESETS, PKA_REFERENCE_C, bufferPreset, correctedBuffer, STANDARD_RECIPES, scaleRecipe, loadCustomRecipes, addCustomRecipe, removeCustomRecipe } from '../../core/aqueous';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';

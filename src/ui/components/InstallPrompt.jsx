@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { browserStorage } from '../../runtime/browser-storage';
+import { useEffect, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { installMode, isIos, isStandalone, watchInstall } from '../install.mjs';
@@ -18,7 +19,7 @@ const DISMISS_KEY = 'lab-calc.installDismissed.v1';
 
 function readDismissed() {
   try {
-    return globalThis.localStorage?.getItem(DISMISS_KEY) === '1';
+    return browserStorage()?.getItem(DISMISS_KEY) === '1';
   } catch {
     // Private mode, or storage disabled. Treat as dismissed: the prompt is a
     // convenience, and a user whose storage does not work should not be shown
@@ -70,7 +71,7 @@ export default function InstallPrompt() {
   const onDismiss = () => {
     setDismissed(true);
     try {
-      globalThis.localStorage?.setItem(DISMISS_KEY, '1');
+      browserStorage()?.setItem(DISMISS_KEY, '1');
     } catch {
       // Storage unavailable: the prompt is hidden for this session only, which
       // is the best that can be done and is not worth an error.

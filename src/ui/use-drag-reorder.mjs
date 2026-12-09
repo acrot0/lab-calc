@@ -82,6 +82,7 @@ const SHIFT_MS = 120;
  * @param slot    the pitch between two rows, in px
  * @param count   how many rows the list has
  */
+/** @internal */
 export function dragTarget(origin, travel, slot, count) {
   // `Math.round` is the hysteresis: the slot changes at the halfway point of a
   // neighbour rather than flickering between two as the pointer jitters on a
@@ -102,6 +103,7 @@ export function dragTarget(origin, travel, slot, count) {
  * dragged row drops into, and it is why the dragged row and these rows must
  * share a slot size: if they disagree by even the gap, they overlap.
  */
+/** @internal */
 export function rowShift(index, origin, target, slot) {
   const between = origin < target
     ? index > origin && index <= target // dragged down

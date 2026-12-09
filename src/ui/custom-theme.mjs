@@ -39,7 +39,7 @@
 import { shiftLightness, darkenHex, alpha } from './palettes.mjs';
 
 /** Where the overrides live. Versioned like the other keys, for the same reason. */
-export const CUSTOM_KEY = 'lab-calc.custom.v1';
+const CUSTOM_KEY = 'lab-calc.custom.v1';
 
 /*
  * The export format, so an import can tell a theme from a history bundle — a
@@ -61,6 +61,7 @@ const THEME_VERSION = 1;
  * them: `--text`, `--text-mid`, `--text-dim`, `--surface*`, `--border*`,
  * `--bg*`, and the status colours.
  */
+/** @internal */
 export const OVERRIDE_KEYS = ['--accent', '--radius', '--density', '--motion'];
 
 /**
@@ -78,6 +79,7 @@ export const RADIUS_STEPS = [
 
 /** Spacing and type scale, adjusted together — the stylesheet's own note says
  *  the two move as one, and a compact density with large type is unreadable. */
+/** @internal */
 export const DENSITY_STEPS = [
   {
     id: 'compact',
@@ -148,11 +150,13 @@ export function emptyOverrides() {
 }
 
 /** Whether anything is customised — the settings row reads this. */
+/** @internal */
 export function isCustomised(overrides) {
   return overrideCount(overrides) > 0;
 }
 
 /** How many tokens are overridden. */
+/** @internal */
 export function overrideCount(overrides) {
   return Object.keys(overrides ?? {}).length;
 }
@@ -194,6 +198,7 @@ export function clearOverride(overrides, key) {
  * is dropped rather than applied, and a value that is not a colour or a known
  * step id is dropped with it. A hand-edited file is the expected input.
  */
+/** @internal */
 export function migrateOverrides(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out = {};
@@ -372,6 +377,7 @@ export function overridesFromJson(text) {
  * string. `test/custom-theme.test.mjs` asserts the count, which is the whole
  * contract.
  */
+/** @internal */
 export function describeOverrides(overrides) {
   const o = migrateOverrides(overrides);
   let count = 0;

@@ -24,6 +24,7 @@
  */
 
 /** The states the panel can be in, and what each one renders. */
+/** @internal */
 export const UPDATE_STATES = [
   'idle', // nothing has been asked yet
   'checking', // a request is in flight
@@ -166,6 +167,7 @@ export function downloadFraction(state) {
  * different words: the first is not a bug and will resolve itself, the second
  * means something is wrong with the release, the third is the user's network.
  */
+/** @internal */
 export function classifyUpdateError(e) {
   const text = String(e?.message ?? e ?? '');
   /*

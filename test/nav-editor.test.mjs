@@ -6,9 +6,11 @@ import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
 import { NavOrderProvider } from '../src/ui/NavOrderContext.jsx';
 import NavEditor from '../src/ui/components/NavEditor.jsx';
 import { dragTarget, rowShift } from '../src/ui/use-drag-reorder.mjs';
-import { NAV_STORAGE_KEY, memoryStore } from '../src/ui/nav-order.mjs';
+import { memoryStore } from '../src/ui/nav-order.mjs';
 import { readFileSync } from 'node:fs';
-import { loadStylesCss } from './helpers/load-css.mjs';
+import { loadStylesCss, unconditionalDeclarations } from './helpers/load-css.mjs';
+
+const NAV_STORAGE_KEY = 'lab-calc.nav.v1';
 
 /*
  * The navigation editor, mounted.
@@ -257,14 +259,7 @@ describe('the navigation editor', () => {
 describe('the editor’s touch-action', () => {
   const css = loadStylesCss();
 
-  /** The declarations of a rule, comments stripped. */
-  const rule = (selector) => {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const m = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`, 'm').exec(
-      css.replace(/\/\*[\s\S]*?\*\//g, ''),
-    );
-    return m ? m[1] : null;
-  };
+  const rule = (selector) => unconditionalDeclarations(css, selector);
 
   it('should not stop the list scrolling from a touch that lands on a row', () => {
     const body = rule('.nav-editor-item');

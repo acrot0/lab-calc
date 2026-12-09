@@ -132,6 +132,7 @@ export function claimField(el, label) {
 }
 
 /** The current target, or null. */
+/** @internal */
 export function currentField() {
   return target;
 }
@@ -147,6 +148,7 @@ export function currentFieldLabel() {
  * Only for tests and for a caller that knows the whole form has gone; ordinary
  * unmounting goes through the release function `claimField` returns.
  */
+/** @internal */
 export function clearField() {
   target = null;
   targetLabel = null;
@@ -362,6 +364,7 @@ export function getLatestResults() {
 /**
  * Reset all published result snapshots (primarily for tests).
  */
+/** @internal */
 export function clearResults() {
   if (resultsBySource.size === 0) return;
   resultsBySource.clear();

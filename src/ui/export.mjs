@@ -4,7 +4,6 @@
  * `src/runtime/save-file.ts`.
  */
 import {
-  CSV_COLUMNS_ZH,
   UTF8_BOM,
   escapeCsvField,
   formatLocalStamp,
@@ -32,7 +31,6 @@ import { getTemplate } from './field-template.mjs';
 import { createBackgroundCalculation } from '../runtime/browser-calculations.mjs';
 
 export {
-  CSV_COLUMNS_ZH as CSV_COLUMNS,
   UTF8_BOM,
   escapeCsvField,
   formatLocalStamp as localStamp,
@@ -53,6 +51,7 @@ export function toCsv(entries, locale = 'zh', opts = {}) {
 
 const EXT = { csv: 'csv', markdown: 'md', md: 'md', json: 'json', xlsx: 'xlsx' };
 
+/** @internal */
 export function exportFilename(format, now = new Date()) {
   const d = now.toISOString().slice(0, 10);
   return `lab-calc-${d}.${EXT[format] ?? 'txt'}`;

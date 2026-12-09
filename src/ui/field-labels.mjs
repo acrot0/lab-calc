@@ -396,6 +396,7 @@ export function fieldLabel(key, locale = 'zh') {
 }
 
 /** Every key this module knows a label for. Used by the coverage test. */
+/** @internal */
 export const LABELLED_KEYS = Object.keys(COMMON);
 
 /**
@@ -414,6 +415,7 @@ export const LABELLED_KEYS = Object.keys(COMMON);
  * kind directly above the field, so the symbol is legible in both contexts and
  * a single spelled-out label would be wrong in one of them.
  */
+/** @internal */
 export const SYMBOL_KEYS = new Set(['pKa', 'pka', 'ph', 'poh', 'a260', 'a280', 'e0', 'n', 'q', 'k']);
 
 /*

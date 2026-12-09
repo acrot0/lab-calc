@@ -5,7 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
 import HistoryPanel from '../src/ui/components/HistoryPanel.jsx';
 import { memoryStore, removeEntry, clearHistory, visibleEntries, deletedEntries } from '../src/ui/history.mjs';
-import { UNDO_MS } from '../src/ui/use-undo.mjs';
+
+const UNDO_MS = 8000;
+
 
 /*
  * The undo bar, wired into the panel.

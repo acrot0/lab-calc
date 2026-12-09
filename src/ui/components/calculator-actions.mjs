@@ -57,6 +57,7 @@ export function asQuantity(result) {
  * silently poison every later recall, and there is no way for the user to see
  * where it came from.
  */
+/** @internal */
 export function accumulate(memory, addend, sign) {
   if (!addend) return memory;
   if (!memory) return sign > 0 ? addend : { ...addend, value: -addend.value };

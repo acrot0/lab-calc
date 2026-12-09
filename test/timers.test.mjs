@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   parseDuration, formatRemaining, loadTimers, saveTimers,
   addTimer, removeTimer, nextDue, sortTimers,
-  memoryStore, TIMERS_KEY, MAX_TIMERS,
+  memoryStore, TIMERS_KEY,
 } from '../src/ui/timers.mjs';
+
+const MAX_TIMERS = 12;
 
 const NOW = 1_800_000_000_000;
 

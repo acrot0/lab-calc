@@ -1,4 +1,3 @@
-import React from 'react';
 import { Diagram, Axis, linePath, scale, Note, PLOT } from '../Diagram.jsx';
 import { useI18n } from '../../LocaleContext.jsx';
 

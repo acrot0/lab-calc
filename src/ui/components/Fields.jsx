@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useId } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { looksLikeExpression } from '../../core/expression';
 import { readNumberField, safeEvaluate } from '../field-input.mjs';
@@ -296,9 +296,7 @@ function ShareButton({ value, unit, rows, note, label }) {
         version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
         theme,
       });
-      const blob = await renderShareCard(markup, {
-        background: theme === 'light' ? '#fbfaf7' : '#12161f',
-      });
+      const blob = await renderShareCard(markup, { theme });
       await saveFile(blob, shareCardFilename({ title: label ?? '' }), 'image/png');
     } catch {
       // Keep result visible if PNG rendering fails.

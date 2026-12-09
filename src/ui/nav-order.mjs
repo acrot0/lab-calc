@@ -1,3 +1,6 @@
+import { resolveSafeStorage } from '../runtime/browser-storage';
+export { createMemoryStorage as memoryStore } from '../runtime/browser-storage';
+
 /**
  * The order the user has put their tabs in.
  *
@@ -29,7 +32,7 @@
  * the arrangement or dropping the new tab on the floor.
  */
 
-export const NAV_STORAGE_KEY = 'lab-calc.nav.v1';
+const NAV_STORAGE_KEY = 'lab-calc.nav.v1';
 
 /**
  * How many tabs the phone bar holds, before the "more" item.
@@ -44,30 +47,13 @@ export const BAR_SIZE = 5;
 export const MIN_BAR = 3;
 
 /** A localStorage stand-in, used by tests and when storage is unavailable. */
-export function memoryStore(initial = {}) {
-  const map = new Map(Object.entries(initial));
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => void map.set(k, v),
-    removeItem: (k) => void map.delete(k),
-  };
-}
 
 /**
  * localStorage can throw — Safari private mode, a full quota, a browser policy.
  * The navigation must still work when it does, so fall back to memory.
  */
 export function resolveStore(candidate) {
-  try {
-    const s = candidate ?? globalThis.localStorage;
-    if (!s) return memoryStore();
-    const probe = '__labcalc_nav_probe__';
-    s.setItem(probe, '1');
-    s.removeItem(probe);
-    return s;
-  } catch {
-    return memoryStore();
-  }
+  return resolveSafeStorage(candidate, '__labcalc_nav_probe__');
 }
 
 /**

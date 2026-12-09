@@ -45,7 +45,7 @@ export const NUMERIC_KEYS = Object.keys(COLOR_PROPERTIES);
  * they do not need. Electronegativity (5.7) stays linear; melting point
  * (4,000) and density (251,000) go logarithmic.
  */
-export const LOG_THRESHOLD = 100;
+const LOG_THRESHOLD = 100;
 
 /** Read one property off an element, given its `from` table. */
 export function valueOf(el, properties, mode) {
@@ -66,18 +66,21 @@ export function valueOf(el, properties, mode) {
  * all of them.
  */
 export function rangeOf(elements, propsFor, mode) {
-  const vals = [];
+  let min = Infinity;
+  let max = -Infinity;
+  let count = 0;
   for (const el of elements) {
     const v = valueOf(el, propsFor(el), mode);
     // Zero is a legitimate value for a year but never for a physical quantity
     // here, and log(0) is undefined — filter it out of the log branch only.
-    if (v !== null && v > 0) vals.push(v);
+    if (v === null || v <= 0) continue;
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+    count++;
   }
-  if (vals.length === 0) return { min: 0, max: 1, log: false, count: 0 };
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
+  if (count === 0) return { min: 0, max: 1, log: false, count: 0 };
   const log = min > 0 && max / min >= LOG_THRESHOLD;
-  return { min, max, log, count: vals.length };
+  return { min, max, log, count };
 }
 
 /**
@@ -112,6 +115,7 @@ export function positionOf(value, range) {
  * rounds, and `10 ** -4` comes out as 0.00009999999999999999 — a legend
  * label, printed at full length, of a value that is not the one it means.
  */
+/** @internal */
 export function ticksOf(range, count = 4) {
   if (range.log) {
     const firstExp = Math.ceil(Math.log10(range.min));

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { percentToMolarity, molarityToPercent, preparePercentSolution } from '../../core/aqueous';
 import { molarMass } from '../../core/formula';
 import { glasswareUncertainty, weighingUncertainty, productUncertainty } from '../../core/uncertainty';

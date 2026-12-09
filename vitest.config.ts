@@ -3,17 +3,9 @@ import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 
 export default defineConfig({
-  /*
-   * The React plugin is required, not optional.
-   *
-   * Without it esbuild falls back to the classic JSX transform, which compiles
-   * `<div />` into `React.createElement(...)` and expects `React` to be in
-   * scope at the point of use. In a file with more than one component — a chart
-   * helper above the default export, say — the inner function does not see the
-   * module-level binding, and rendering throws `React is not defined`. The
-   * build was fine because vite.config.js has the plugin; only the test run
-   * disagreed with it, which is the worst way for a difference to exist.
-   */
+  // Vitest's bundled Vite uses esbuild, while the production React plugin
+  // configures Oxc. Both must compile JSX with the automatic runtime.
+  esbuild: { jsx: 'automatic' },
   plugins: [react() as any],
   test: {
     // Standalone config so this project does not inherit the workspace-level

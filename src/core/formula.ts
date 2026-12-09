@@ -283,12 +283,32 @@ function extractIonicCharge(src: string, whole: string): { body: string; charge:
  * subscripts (`Fe0.95O`, `YBa2Cu3O6.92`, `La0.7Sr0.3MnO3`).
  */
 function splitHydrateSegments(src: string, whole: string): string[] {
+  const digit = (char: string | undefined) => char !== undefined && char >= '0' && char <= '9';
+  const waterSuffix = /\d+[HDT]2O(?=$|[·•.])/y;
+  const fractionalAdduct = /\d+\.\d+(?=[A-Z([{])/y;
   const segments: string[] = [];
   let start = 0;
   let depth = 0;
+  let numberStart = -1;
+  let decimal = false;
+
+  const separate = (index: number) => {
+    segments.push(src.slice(start, index).trim());
+    start = index + 1;
+    numberStart = -1;
+    decimal = false;
+  };
 
   for (let i = 0; i < src.length; i++) {
     const ch = src[i]!;
+    if (digit(ch)) {
+      if (numberStart < 0) numberStart = i;
+      continue;
+    }
+    if (ch !== '.') {
+      numberStart = -1;
+      decimal = false;
+    }
     if (ch === '(' || ch === '[' || ch === '{') {
       depth++;
       if (depth > MAX_GROUP_DEPTH) fail('formulaTooDeep', { max: MAX_GROUP_DEPTH });
@@ -300,54 +320,38 @@ function splitHydrateSegments(src: string, whole: string): string[] {
     }
 
     if (depth === 0 && (ch === '·' || ch === '•')) {
-      segments.push(src.slice(start, i));
-      start = i + 1;
+      separate(i);
       continue;
     }
 
     if (depth === 0 && ch === '.') {
-      const prev = i > 0 ? src[i - 1]! : '';
-      const next = i + 1 < src.length ? src[i + 1]! : '';
-
-      // Leading, trailing, or consecutive dot is always malformed (push empty segment -> fail).
-      if (i === start || i === src.length - 1 || next === '.' || next === '·' || next === '•') {
+      const next = src[i + 1];
+      if (i === start || next === undefined || next === '.' || next === '·' || next === '•') {
         fail('malformedFormula', { formula: whole });
       }
 
-      // If not flanked by digits, `.` is a hydrate separator (e.g. `NaCl.H2O`, `CuSO4.H2O`).
-      if (!/\d/.test(prev) || !/\d/.test(next)) {
-        segments.push(src.slice(start, i));
-        start = i + 1;
+      if (!digit(src[i - 1]) || !digit(next) || decimal) {
+        separate(i);
         continue;
       }
 
-      // Flanked by digits: check whether it starts a fractional hydrate (`CaSO4.0.5H2O`)
-      // or an integer water hydrate (`CuSO4.5H2O`, `Na2CO3.10H2O`).
-      const rest = src.slice(i + 1);
-      if (/^\d+\.\d+/.test(rest)) {
-        // e.g. `CaSO4.0.5H2O` -> first `.` is hydrate separator, `0.5` is hydrate multiplier.
-        segments.push(src.slice(start, i));
-        start = i + 1;
-        continue;
+      // A coefficient immediately after a separator is a numeric token.
+      // Preserve legacy keyboard spellings like CuSO4.5H2O and CaSO4.0.5H2O.
+      const coefficient = start > 0 && src.slice(start, numberStart).trim() === '';
+      if (!coefficient && Number(src.slice(numberStart, i)) > 0) {
+        waterSuffix.lastIndex = i + 1;
+        fractionalAdduct.lastIndex = i + 1;
+        if (waterSuffix.test(src) || fractionalAdduct.test(src)) {
+          separate(i);
+          continue;
+        }
       }
-
-      // Check integer part before `.`
-      let intStart = i - 1;
-      while (intStart > start && /\d/.test(src[intStart - 1]!)) intStart--;
-      const intPart = src.slice(intStart, i);
-
-      // `0.xxx` is always a decimal subscript (e.g. `Fe0.95O`, `Ba0.5Sr0.5TiO3`).
-      // For non-zero integer before `.`, if followed by `<digits>(H2O|D2O|T2O)` at segment end,
-      // treat `.` as hydrate dot (`CuSO4.5H2O`); otherwise decimal subscript (`YBa2Cu3O6.92`).
-      if (Number(intPart) > 0 && /^\d+(?:H2O|D2O|T2O)(?:$|[·•.])/.test(rest)) {
-        segments.push(src.slice(start, i));
-        start = i + 1;
-      }
+      decimal = true;
     }
   }
 
-  segments.push(src.slice(start));
-  if (segments.some((s) => s.trim().length === 0)) {
+  segments.push(src.slice(start).trim());
+  if (segments.some((segment) => segment.length === 0)) {
     fail('malformedFormula', { formula: whole });
   }
   return segments;
@@ -455,9 +459,10 @@ function parseSegmentRecursive(body: string, whole: string): Map<string, number>
  * `Cr2O7^2-`), and free electrons (`e-`, `e^-`).
  */
 const FORMULA_CACHE_MAX = 256;
-const formulaCache = new Map<string, FormulaWithCharge>();
+type FormulaCacheEntry = FormulaWithCharge & { notation: string };
+const formulaCache = new Map<string, FormulaCacheEntry>();
 
-function readParsedFormula(formula: string): FormulaWithCharge {
+function readParsedFormula(formula: string): FormulaCacheEntry {
   if (typeof formula !== 'string' || formula.trim().length === 0) {
     fail('formulaEmpty');
   }
@@ -475,7 +480,7 @@ function readParsedFormula(formula: string): FormulaWithCharge {
   // Free electron (`e-` / `e^-`) carries -1 charge and zero atoms.
   if (neutralSrc === '' && charge === -1) {
     if (deuterated > 0) fail('tooManyDeuteriums', { formula, asked: deuterated, available: 0 });
-    return applied.length > 0 ? { elements: [], charge, expandedFrom: applied } : { elements: [], charge };
+    return { elements: [], charge, notation: trimmed, ...(applied.length > 0 ? { expandedFrom: applied } : {}) };
   }
 
   if (/^\d/.test(neutralSrc)) {
@@ -486,7 +491,7 @@ function readParsedFormula(formula: string): FormulaWithCharge {
   const totals = new Map<string, number>();
 
   for (let sIdx = 0; sIdx < rawSegments.length; sIdx++) {
-    const segment = rawSegments[sIdx]!.trim();
+    const segment = rawSegments[sIdx]!;
     let mult = 1;
     let segBody = segment;
 
@@ -525,9 +530,11 @@ function readParsedFormula(formula: string): FormulaWithCharge {
   }
 
   const elements: FormulaAtom[] = [...totals.entries()].map(([element, count]) => ({ element, count }));
-  const parsed: FormulaWithCharge = applied.length > 0
-    ? { elements, charge, expandedFrom: applied }
-    : { elements, charge };
+  const notation = rawSegments.length === 1 ? trimmed
+    : rawSegments.join('·') + src.slice(neutralSrc.length) + (deuterated > 0 ? `-d${deuterated}` : '');
+  const parsed: FormulaCacheEntry = {
+    elements, charge, notation, ...(applied.length > 0 ? { expandedFrom: applied } : {}),
+  };
   if (formulaCache.size >= FORMULA_CACHE_MAX) {
     const oldest = formulaCache.keys().next().value;
     if (oldest !== undefined) formulaCache.delete(oldest);
@@ -543,6 +550,17 @@ export function parseFormulaWithCharge(formula: string): FormulaWithCharge {
     charge,
     ...(expandedFrom ? { expandedFrom: expandedFrom.map((item) => ({ ...item })) } : {}),
   };
+}
+
+/** Display valid adduct separators as middle dots while preserving decimal coefficients. */
+export function formatFormulaNotation(formula: string): string {
+  if (typeof formula !== 'string' || !/[.·•]/.test(formula)) return formula;
+  try {
+    return readParsedFormula(formula).notation;
+  } catch {
+    // Imported records may contain unrecognized or partially entered formulas.
+    return formula;
+  }
 }
 
 /**

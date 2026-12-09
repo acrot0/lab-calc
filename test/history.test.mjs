@@ -11,13 +11,14 @@ import {
   filterHistory,
   setEntryNote,
   noteTags, allNoteTags, filterByTags,
-  MAX_NOTE_LENGTH,
   replayInputs,
   planReplay,
   KIND_TO_TAB,
   STORAGE_KEY,
   MAX_ENTRIES,
 } from '../src/ui/history.mjs';
+
+const MAX_NOTE_LENGTH = 500;
 
 const entry = (kind = 'massForMolarity', inputs = {}) => ({
   kind,

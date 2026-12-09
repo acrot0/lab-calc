@@ -1,6 +1,6 @@
 {
   "name": "lab-calc",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "description": "实验室溶液计算器：称量、稀释、缓冲液、pH、滴定曲线。每次计算自动留存，可导出。中英双语，可离线。",
   "type": "module",
   "license": "MIT",
@@ -11,8 +11,8 @@
     "build": "vite build",
     "smoke": "node scripts/smoke-dist.mjs",
     "typecheck": "tsc --noEmit",
-    "check": "node scripts/arch-guard.mjs",
-    "verify": "npm run typecheck && node scripts/arch-guard.mjs && node scripts/release-preflight.mjs",
+    "check": "node scripts/arch-guard.mjs --strict-v3",
+    "verify": "npm run typecheck && npm run check && node scripts/release-preflight.mjs",
     "icons": "node scripts/make-icons.mjs",
     "screenshots": "node scripts/make-screenshots.mjs",
     "package:android": "node scripts/package-android.mjs",

@@ -1,19 +1,15 @@
 /**
  * Property-based mathematical & physical invariant tests (fast-check).
  *
- * These 13 suites lock the core scientific invariants of Lab Calc and expose
- * the v2.0.1 P0 calculation defects until Phase 1 migrates them to `src/core/`.
- *
- * NOTE: Currently imports from `../../src/calc/*.mjs`. Phase 1 will retarget
- * imports to `../../src/core/*.ts`.
+ * Exercises scientific invariants independently of the UI.
  */
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 
-import { parseFormula, molarMass, limitingReagent, balanceEquation, expandShorthand } from '../../src/core/formula';
+import { formatFormulaNotation, parseFormula, molarMass, limitingReagent, balanceEquation, expandShorthand } from '../../src/core/formula';
 import { crossoverTemperature, eutectic, liquidusAt } from '../../src/core/physical-electro';
 import { pKaAt, weakAcidPhActivity } from '../../src/core/aqueous';
-import { titrationCurve } from '../../src/core/equilibrium';
+import { speciate, titrationCurve } from '../../src/core/equilibrium';
 import { convert } from '../../src/core/units';
 import { evaluate } from '../../src/core/expression';
 import { grubbs, dixon } from '../../src/core/stats-dist';
@@ -58,6 +54,76 @@ describe('Core Mathematical & Physical Invariants (P1–P13)', () => {
       const oEntry = so4.find((e: { element: string; count: number }) => e.element === 'O');
       expect(sEntry?.count).toBe(1);
       expect(oEntry?.count).toBe(4);
+    });
+
+    it('round-trips keyboard hydrates, fractional coefficients, and deuterated water', () => {
+      fc.assert(fc.property(
+        fc.constantFrom('CuSO4', 'CaSO4', 'Na2CO3', 'Fe0.5'),
+        fc.constantFrom('H2O', 'D2O'),
+        fc.integer({ min: 1, max: 80 }),
+        fc.boolean(),
+        (salt, water, numerator, fractional) => {
+          const amount = fractional ? numerator / 10 : numerator;
+          const number = String(amount);
+          const centered = `${salt}·${number}${water}`;
+          const keyboard = `${salt}.${number}${water}`;
+          const displayed = formatFormulaNotation(keyboard);
+          expect(displayed).toBe(centered);
+          expect(formatFormulaNotation(displayed)).toBe(displayed);
+          expect(parseFormula(displayed)).toEqual(parseFormula(keyboard));
+          expect(molarMass(displayed)).toBeCloseTo(molarMass(salt) + amount * molarMass(water), 9);
+        },
+      ), FC_OPTS);
+      expect(formatFormulaNotation('Fe0.95O')).toBe('Fe0.95O');
+      expect(formatFormulaNotation('CaSO4•2.5D2O')).toBe('CaSO4·2.5D2O');
+      expect(formatFormulaNotation('CuSO4..5H2O')).toBe('CuSO4..5H2O');
+      expect(() => molarMass('CuSO4..5H2O')).toThrow();
+    });
+  });
+
+  describe('Fixed-pH equilibrium conservation', () => {
+    it('conserves both masters and reports the physical net charge near complete association', () => {
+      fc.assert(fc.property(
+        fc.integer({ min: -12, max: -1 }),
+        fc.integer({ min: -2, max: 16 }),
+        fc.integer({ min: 1, max: 50 }),
+        (exponent, ph, imbalance) => {
+          const metal = 10 ** exponent;
+          const ligand = metal * (1 + imbalance * 1e-8);
+          const out = speciate({
+            ph,
+            components: [{ id: 'M', charge: 1, total: metal }, { id: 'A', charge: -1, total: ligand }],
+            complexes: [{ id: 'MA', metal: 'M', ligands: { A: 1 }, charge: 0, logK: 12 }],
+          });
+          expect(out.converged).toBe(true);
+          expect(Number.isFinite(out.residual)).toBe(true);
+          const bound = out.species.find((species) => species.id === 'MA')?.conc ?? 0;
+          expect(Math.abs(out.free.M! + bound - metal) / metal).toBeLessThan(1e-7);
+          expect(Math.abs(out.free.A! + bound - ligand) / ligand).toBeLessThan(1e-7);
+          const hydrogen = 10 ** -ph;
+          const hydroxide = 10 ** (ph - 14);
+          const charge = hydrogen - hydroxide + metal - ligand;
+          expect(Math.abs(out.chargeBalance - charge)).toBeLessThan(1e-7 * metal + 1e-12);
+          const expectedI = (hydrogen + hydroxide + out.free.M! + out.free.A!) / 2;
+          expect(Math.abs(out.ionicStrength - expectedI)).toBeLessThan(1e-12);
+          expect(out.species.every((species) => Number.isFinite(species.conc) && species.conc > 0)).toBe(true);
+        },
+      ), FC_OPTS);
+    });
+
+    it('counts a dimer master as both the center and the ligand', () => {
+      fc.assert(fc.property(fc.integer({ min: -6, max: -1 }), (exponent) => {
+        const total = 10 ** exponent;
+        const out = speciate({
+          ph: 7,
+          components: [{ id: 'M', charge: 1, total }],
+          complexes: [{ id: 'M2', metal: 'M', ligands: { M: 1 }, charge: 2, logK: 6 }],
+        });
+        const dimer = out.species.find((species) => species.id === 'M2')!.conc;
+        expect(out.converged).toBe(true);
+        expect(Math.abs(out.free.M! + 2 * dimer - total) / total).toBeLessThan(1e-7);
+        expect(Math.abs(out.chargeBalance - total) / total).toBeLessThan(1e-7);
+      }), FC_OPTS);
     });
   });
 

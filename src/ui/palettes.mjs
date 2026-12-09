@@ -598,4 +598,5 @@ export function cssVariables(key) {
 }
 
 /** The three surface levels body text is rendered on, for contrast checks. */
+/** @internal */
 export const TEXT_SURFACES = ['--surface', '--surface-2', '--surface-3'];

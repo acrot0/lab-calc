@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { describe as describeStats, dixon, grubbs, meanConfidenceInterval, rsd, tTest, fTest } from '../../core/stats-dist';
 import { significantFigures, roundToSignificant } from '../../core/uncertainty';
 import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';

@@ -33,7 +33,7 @@
  */
 
 /** Where the group list lives. Versioned like the history key, for the same reason. */
-export const GROUP_KEY = 'lab-calc.groups.v1';
+const GROUP_KEY = 'lab-calc.groups.v1';
 
 /** A cap, because an unbounded list eventually fails every write. */
 export const MAX_GROUPS = 200;
@@ -200,16 +200,4 @@ export function groupCounts(entries) {
 /** How many records have no group. */
 export function ungroupedCount(entries) {
   return (entries ?? []).filter((e) => e && !e.groupId).length;
-}
-
-/** The group with this id, or null. Null rather than undefined so the caller's
- *  ungrouped branch is the same branch. */
-export function groupById(groups, id) {
-  if (!id) return null;
-  return (groups ?? []).find((g) => g.id === id) ?? null;
-}
-
-/** The records in one group. */
-export function entriesInGroup(entries, id) {
-  return (entries ?? []).filter((e) => e && e.groupId === id);
 }

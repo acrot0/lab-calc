@@ -33,7 +33,8 @@ describe('v3 verification gates are wired up', () => {
   it('should run typecheck, arch-guard, and release-preflight in npm run verify', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
     expect(pkg.scripts.verify).toContain('typecheck');
-    expect(pkg.scripts.verify).toContain('scripts/arch-guard.mjs');
+    expect(pkg.scripts.verify).toContain('npm run check');
+    expect(pkg.scripts.check).toBe('node scripts/arch-guard.mjs --strict-v3');
     expect(pkg.scripts.verify).toContain('scripts/release-preflight.mjs');
   });
 

@@ -277,6 +277,7 @@ function bake(source, target, opts = {}) {
  * @param {boolean} [opts.paperLight] When true, force white background and crisp dark ink
  * @returns {string} a complete `<svg>` document
  */
+/** @internal */
 export function serializeDiagram(svg, { background, paperLight = false } = {}) {
   if (!svg) return '';
   const doc = svg.ownerDocument;

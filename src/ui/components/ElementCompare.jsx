@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback } from 'react';
+import { useMemo, useCallback } from 'react';
 import { ELEMENTS, elementBySymbol } from '../../core/elements';
 import { propertiesOf } from '../../core/elements';
 import { fmt, fmtSci } from '../format.mjs';

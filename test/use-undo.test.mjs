@@ -2,7 +2,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useUndo, UNDO_MS } from '../src/ui/use-undo.mjs';
+import { useUndo } from '../src/ui/use-undo.mjs';
+
+const UNDO_MS = 8000;
 
 /*
  * React refuses to batch updates through `act` unless the environment says it

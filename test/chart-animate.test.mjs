@@ -4,8 +4,9 @@ import {
   easeOut,
   prefersReducedMotion,
   sizeCanvas,
-  DRAW_MS,
 } from '../src/ui/chart-animate.mjs';
+
+const DRAW_MS = 320;
 
 describe('visibleCount', () => {
   it('should return the whole series when progress is complete', () => {

@@ -15,7 +15,7 @@ export const LOCALES = {
   en: 'English',
 };
 
-export const DEFAULT_LOCALE = 'zh';
+const DEFAULT_LOCALE = 'zh';
 
 export const STORAGE_KEY = 'lab-calc.locale.v1';
 
@@ -52,6 +52,7 @@ export function saveLocale(store, locale) {
   }
 }
 
+/** @internal */
 export function localeStoreKey() {
   return STORAGE_KEY;
 }
