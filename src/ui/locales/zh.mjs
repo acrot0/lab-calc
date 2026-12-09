@@ -3321,6 +3321,7 @@ export const zh = {
     curvePrecipitated: '沉淀析出 {amt} mol/L (SI={si})',
     curveDissolved: '全部溶解 (SI={si})',
     kineticsMmTitle: 'Michaelis–Menten 饱和曲线',
+    kineticsFitted: '拟合曲线',
     kineticsObserved: '实验测点',
     kineticsBatchTitle: '批量时间历程曲线',
     kineticsBatchX: '时间 t',

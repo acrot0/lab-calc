@@ -148,27 +148,18 @@ describe('tab rendering', () => {
  */
 describe('app shell', () => {
   const shell = async () => {
-    const { LocaleProvider } = await import('./helpers/preference-fixtures.mjs');
-    const { ThemeProvider } = await import('./helpers/preference-fixtures.mjs');
-    const { MaterialProvider } = await import('./helpers/preference-fixtures.mjs');
-    const { default: App } = await import('../src/ui/App.jsx');
-    return renderToStaticMarkup(
-      createElement(LocaleProvider, { store: null },
-        createElement(ThemeProvider, { store: null },
-          createElement(MaterialProvider, { store: null },
-            createElement(App)))),
-    );
+    const { default: AppRoot } = await import('../src/ui/AppRoot.jsx');
+    const { memoryStore } = await import('../src/ui/history.mjs');
+    return renderToStaticMarkup(createElement(AppRoot, { store: memoryStore() }));
   };
 
   it('should render the desktop rail with every tab', async () => {
     const html = await shell();
-    // The toggle is a `.rail-item` too and is not a destination, so it is
-    // counted out rather than making the totals disagree by one.
-    const items = [...html.matchAll(/class="rail-item"/g)].length
-      + [...html.matchAll(/class="rail-item rail-toggle"/g)].length;
+    const items = [...html.matchAll(/class="rail-item"/g)].length;
+    const { TAB_IDS } = await import('../src/ui/App.jsx');
     const { BAR_SIZE } = await import('../src/ui/nav-order.mjs');
     const bar = [...html.matchAll(/class="mobile-nav-item/g)].length;
-    expect(items, 'rail items').toBeGreaterThan(BAR_SIZE);
+    expect(items, 'rail items').toBe(TAB_IDS.length);
     // The phone bar is the default number of destinations plus the "more"
     // button. No stored preference exists in a fresh render, so it is BAR_SIZE.
     expect(bar, 'bottom bar items').toBe(BAR_SIZE + 1);

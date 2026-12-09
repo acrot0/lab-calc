@@ -223,30 +223,31 @@ export interface PreferencesStore {
 
 export function createPreferencesStore(storageCandidate?: StorageLike | null, allIds: readonly string[] = []): PreferencesStore {
   const storage = resolveSafeStorage(storageCandidate);
+  const readable = storageCandidate ?? storage;
   const listeners = new Set<() => void>();
 
   let state: PreferencesState = (() => {
     const storageValue = (key: string) => {
-      try { return storage.getItem(key); } catch { return null; }
+      try { return readable.getItem(key); } catch { return null; }
     };
-    const overrides = loadOverrides(storage) as Record<string, string>;
+    const overrides = loadOverrides(readable) as Record<string, string>;
     const legacyDensity = overrides['--density'];
     delete overrides['--density'];
     const autoSave = storageValue('lab-calc.autoSave.v1');
     const legacy = sanitizePreferences({
-      locale: detectLocale(globalThis.navigator?.language ?? '', loadLocale(storage)),
-      theme: loadTheme(storage) ?? 'system',
-      density: legacyDensity ?? loadDensity(storage),
-      iconStyle: loadIconStyle(storage),
-      nav: { ...DEFAULT_PREFERENCES.nav, ...loadNav(storage, allIds) },
+      locale: detectLocale(globalThis.navigator?.language ?? '', loadLocale(readable)),
+      theme: loadTheme(readable) ?? 'system',
+      density: legacyDensity ?? loadDensity(readable),
+      iconStyle: loadIconStyle(readable),
+      nav: { ...DEFAULT_PREFERENCES.nav, ...loadNav(readable, allIds) },
       autoSave: autoSave === '1' || autoSave === 'true',
       installDismissed: storageValue('lab-calc.installDismissed.v1') === '1',
       disclaimerAccepted: storageValue('lab-calc.disclaimer-ack.v1') === '1',
-      fields: loadTemplate(storage),
+      fields: loadTemplate(readable),
       overrides,
     }, DEFAULT_PREFERENCES, allIds);
     try {
-      const raw = storage.getItem(PREFS_STORAGE_KEY);
+      const raw = readable.getItem(PREFS_STORAGE_KEY);
       if (raw) return sanitizePreferences(JSON.parse(raw), legacy, allIds);
     } catch {
       // Ignore corrupt payloads and fall back to defaults.

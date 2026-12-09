@@ -3315,6 +3315,7 @@ export const en = {
     curvePrecipitated: 'Precipitated {amt} mol/L (SI={si})',
     curveDissolved: 'Dissolved (SI={si})',
     kineticsMmTitle: 'Michaelis–Menten Saturation Curve',
+    kineticsFitted: 'Fitted curve',
     kineticsObserved: 'Observed',
     kineticsBatchTitle: 'Batch Kinetic Time Courses',
     kineticsBatchX: 'Time t',

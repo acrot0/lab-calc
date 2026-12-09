@@ -10,13 +10,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Replaced Electron with Tauri v2 for desktop. The Web PWA and Capacitor Android app use the same calculator frontend.
 - Moved scientific calculations to a strict TypeScript core. Titration, equilibrium curves and workbook generation can run in a browser Worker, with an in-process fallback.
-- Moved history and experiment groups to an atomic IndexedDB ledger with cross-window updates. Existing localStorage records and JSON backups remain readable.
-- Promoted strict architecture checks to the default gate and pruned unused styles and exports.
+- Moved history, experiment groups, inventory, timers and workflows to one IndexedDB ledger with cross-window updates and sealed offline `.labcalc` backups. Existing localStorage records and JSON backups remain readable.
+- Standardized the layout across 25 tools, with keyboard precision steppers, mobile readouts, shared plot probing and annotated SVG export. Quick Jump previews formula and solution calculations and opens the matching prefilled tool.
+- Consolidated seven preference contexts and removed the legacy CSS layer. Strict architecture checks enforce the storage and UI boundaries. Property tests cover all 17 scientific core modules.
 
 ### Fixed
 
 - Decimal subscripts and fractional hydrate coefficients are parsed separately. Formula displays use the middle dot for hydrates while accepting legacy keyboard dots.
 - In equilibrium models, a component used as both the center and the ligand now contributes both stoichiometric terms.
+- Applying a replay, worked example or Quick Jump result while its tab is already open refreshes the form with the supplied values.
 
 ## [2.0.1] - 2026-12-05
 
