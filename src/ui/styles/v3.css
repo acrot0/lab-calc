@@ -5,14 +5,17 @@
    without selector arms races or override sprawl.
    ========================================================================== */
 
-@layer reset, tokens, base, layout, legacy, primitives, surfaces, charts, overrides, print;
+@layer reset, tokens, base, layout, primitives, surfaces, charts, overrides, print;
 
 @import './fonts.css';
 @import './layers/01-reset.css';
 @import './layers/02-tokens.css';
 @import './layers/03-base.css';
 @import './layers/04-layout.css';
-@import './layers/04b-legacy.css';
+@import './layers/04-app-frame.css';
+@import './layers/04-form-and-history.css';
+@import './layers/04-calculator-tools.css';
+@import './layers/04-laboratory-features.css';
 @import './layers/05-primitives.css';
 @import './layers/06-surfaces.css';
 @import './layers/07-charts.css';

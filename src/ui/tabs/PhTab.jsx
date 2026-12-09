@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import { weakAcidPh, weakBasePh, weakAcidPhActivity, BUFFER_PRESETS } from '../../core/aqueous';
 import { speciationCurve } from '../../core/equilibrium';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, InstrumentPlot } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
-import SpeciationPlot from '../components/SpeciationPlot.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
@@ -15,7 +14,7 @@ function computePh(s) {
   return { inputs, outputs: { ph, pOH: 14 - ph, ...inputs } };
 }
 
-export default function PhTab({ onRecord, onSave, restored, theme = 'dark' }) {
+export default function PhTab({ onRecord, onSave, restored }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => ({
@@ -85,9 +84,25 @@ export default function PhTab({ onRecord, onSave, restored, theme = 'dark' }) {
   }, [shown, t]);
 
   const presetOptions = [{ value: '', label: t('ph.presetCustom') }, ...BUFFER_PRESETS.filter((p) => p.kind === f.kind).map((p) => ({ value: p.name, label: `${t(`buffer.preset_${p.name}`)} — ${f.kind === 'acid' ? 'pKa' : 'pKb'} ${fmt(p.presetPk, 2)}` }))];
+  const plot = useMemo(() => {
+    if (!showCurve || !speciation) return null;
+    const { points, species, phMin, phMax, pKas } = speciation;
+    const references = pKas.map((value) => ({ axis: 'x', value, label: `pKa ${fmt(value, 3)}` }));
+    if (shown && shown.ph >= phMin && shown.ph <= phMax) {
+      references.push({ axis: 'x', value: shown.ph, label: `pH ${fmt(shown.ph, 3)}` });
+    }
+    return {
+      title: t('ph.showSpeciation'), xLabel: 'pH', yLabel: t('ph.axisFraction'),
+      xDomain: [phMin, phMax], yDomain: [0, 1],
+      series: species.map((label, index) => ({
+        id: String(index), label, data: points.map(({ ph, fractions }) => ({ x: ph, y: fractions[index] })),
+      })),
+      referenceLines: references.filter(({ value }) => value >= phMin && value <= phMax),
+    };
+  }, [showCurve, speciation, shown, t]);
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(shown || real || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(shown || real || err)}>
       <WorkbenchForm
         title={t('tabs.ph')} headerAction={<ApparatusArt tab="ph" size={36} />}
         actions={<><button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>{speciation && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setShowCurve((v) => !v)}>{showCurve ? t('diagram.hide') : t('ph.showSpeciation')}</button>}</>}
@@ -130,9 +145,9 @@ export default function PhTab({ onRecord, onSave, restored, theme = 'dark' }) {
             <WorkedSteps steps={[{ term: t('ph.ionicStrength'), value: t('common.worked_IonicStep', { I: fmtSci(real.ionicStrength, 4) }) }, { term: t('ph.gammaH'), value: t('common.worked_ActivityPhStep', { gamma: fmt(real.gammaH, 3), shift: fmt(real.shift, 3) }) }]} label={t('common.worked')} locale={locale} />
           </ResultCard>
         )}
-        {showCurve && speciation && <SpeciationPlot curve={speciation} currentPh={shown ? shown.ph : null} theme={theme} />}
+        {plot && <InstrumentPlot spec={plot} locale={locale} />}
         {!shown && !real && !err && <div className="lc-empty"><ApparatusArt tab="ph" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

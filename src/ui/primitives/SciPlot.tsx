@@ -36,6 +36,7 @@ export const PUBLICATION_PRESETS: Record<
 export interface PlotPoint {
   readonly x: number;
   readonly y: number;
+  readonly residualTo?: number;
 }
 
 export interface PlotSeries {
@@ -240,6 +241,10 @@ export function toPublicationSvg(
 
     if (s.kind === 'scatter') {
       for (const p of pts) {
+        if (p.residualTo !== undefined && Number.isFinite(p.residualTo)) {
+          const x = sx(p.x).toFixed(2);
+          parts.push(`<line x1="${x}" x2="${x}" y1="${sy(p.y).toFixed(2)}" y2="${sy(p.residualTo).toFixed(2)}" stroke="${color}" stroke-opacity=".45"/>`);
+        }
         parts.push(`<circle cx="${sx(p.x).toFixed(2)}" cy="${sy(p.y).toFixed(2)}" r="2.2" fill="${color}"/>`);
       }
     } else {
@@ -378,8 +383,18 @@ export function SciPlot({
       const color = pickSeriesColor(s, idx, series.length, palette);
       if (s.kind === 'scatter') {
         ctx.fillStyle = color;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
         for (const p of s.data) {
           if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+          if (p.residualTo !== undefined && Number.isFinite(p.residualTo)) {
+            ctx.globalAlpha = 0.45;
+            ctx.beginPath();
+            ctx.moveTo(sx(p.x), sy(p.y));
+            ctx.lineTo(sx(p.x), sy(p.residualTo));
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
           ctx.beginPath();
           ctx.arc(sx(p.x), sy(p.y), 2.5, 0, Math.PI * 2);
           ctx.fill();
@@ -564,7 +579,12 @@ export function SciPlot({
                 return (
                   <g key={s.id}>
                     {pts.map((p, pIdx) => (
-                      <circle key={`${s.id}-${pIdx}`} cx={sx(p.x)} cy={sy(p.y)} r={3.2} fill={color} />
+                      <g key={`${s.id}-${pIdx}`}>
+                        {p.residualTo !== undefined && Number.isFinite(p.residualTo) && (
+                          <line x1={sx(p.x)} x2={sx(p.x)} y1={sy(p.y)} y2={sy(p.residualTo)} stroke={color} strokeOpacity={0.45} />
+                        )}
+                        <circle cx={sx(p.x)} cy={sy(p.y)} r={3.2} fill={color} />
+                      </g>
                     ))}
                   </g>
                 );

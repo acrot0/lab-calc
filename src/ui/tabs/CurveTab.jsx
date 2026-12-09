@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { locateEquivalencePoint, speciationCurve, speciate, EQUILIBRIUM_PRESETS } from '../../core/equilibrium';
 import { productUncertainty, glasswareUncertainty } from '../../core/uncertainty';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -233,7 +233,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
   const hasOutput = Boolean((mode === 'model' && out) || (mode === 'measured' && located) || (mode === 'speciation' && eqOutcome?.point) || activeErr);
 
   return (
-    <div className="lc-workbench" data-has-output={hasOutput ? 'true' : 'false'}>
+    <Workbench hasOutput={hasOutput}>
       <WorkbenchForm
         title={t('tabs.curve')} headerAction={<ApparatusArt tab="curve" size={36} />}
         actions={
@@ -350,6 +350,6 @@ export default function CurveTab({ onRecord, onSave, restored }) {
         )}
         {!hasOutput && !pending && <div className="lc-empty"><ApparatusArt tab="curve" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

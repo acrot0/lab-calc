@@ -1,14 +1,13 @@
 import { useState, useMemo, useCallback, useRef } from 'react';
 import { DIMENSIONS, convert, sharedDimension } from '../../core/units';
 import { evaluate } from '../../core/expression';
-import { Result, Err } from '../components/Fields.jsx';
 import { ArtBalance } from '../components/Illustrations.jsx';
 import { fmt } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
 import { ACTIONS } from '../components/calculator-actions.mjs';
 import CalculatorKeypad from '../components/CalculatorKeypad.jsx';
-import Card from '../components/Card.jsx';
+import { ResultCard, WorkbenchPanel } from '../primitives';
 import UnitConverter, { DIMENSIONS_SHOWN } from '../components/UnitConverter.jsx';
 import { useLiveCalc } from '../use-live-calc.mjs';
 
@@ -29,7 +28,7 @@ export default function ConvertTab() {
   const [mode, setMode] = useState('convert');
 
   return (
-    <Card>
+    <WorkbenchPanel>
       <div className="seg" role="group" aria-label={t('convert.title')}>
         <button
           type="button"
@@ -50,7 +49,7 @@ export default function ConvertTab() {
       </div>
 
       {mode === 'convert' ? <UnitConverter /> : <Calculator />}
-    </Card>
+    </WorkbenchPanel>
   );
 }
 
@@ -269,7 +268,7 @@ function Calculator() {
         </div>
       )}
 
-      {result?.error && <Err>{result.error}</Err>}
+      {result?.error && <div className="lc-banner lc-banner--err msg-err" role="alert">{result.error}</div>}
 
       {result === null ? (
         <div className="empty">
@@ -277,12 +276,15 @@ function Calculator() {
           {t('convert.calcEmpty')}
         </div>
       ) : (
-        <Result
+        <ResultCard
+          title={t('convert.calcResult')}
+          share
           value={result.value !== null ? fmt(result.value, 8) : null}
+          raw={result.value ?? undefined}
           unit={result.unit ?? ''}
           rows={result.value !== null && dimLabel
-            ? [[t('convert.calcResult'), dimLabel]]
-            : null}
+            ? [{ label: t('convert.calcResult'), value: dimLabel }]
+            : []}
         />
       )}
     </>

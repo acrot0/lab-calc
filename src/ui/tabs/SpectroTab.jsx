@@ -4,7 +4,7 @@ import {
 } from '../../core/spectro-calib';
 import { arrayMinMax } from '../../core/branded';
 import { productUncertainty, spectrophotometerUncertainty, cuvetteUncertainty, SPECTROPHOTOMETER_ACCURACY_A } from '../../core/uncertainty';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -227,7 +227,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
   const warnMsg = (w) => (w ? errorMessage({ code: w.code, params: w.params }, t) : null);
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(shown || err)}>
       <WorkbenchForm
         title={t('tabs.spectro')} headerAction={<ApparatusArt tab="spectro" size={36} />}
         actions={<><button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>{isBeerMode && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}</>}
@@ -414,6 +414,6 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
         })()}
         {!shown && !err && <div className="lc-empty"><ApparatusArt tab="spectro" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

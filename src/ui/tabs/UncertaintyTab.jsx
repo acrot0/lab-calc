@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { molarMassUncertainty, monteCarloUncertainty, productUncertainty, quantity, relativeUncertainty, roundPair, significantFigures, sumUncertainty } from '../../core/uncertainty';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -146,7 +146,7 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
   const mcCoverage = mcResult ? { low: mcResult.shortestInterval[0], high: mcResult.shortestInterval[1], unit: out?.mode === 'weigh' ? 'mol/L' : undefined, coveragePct: 95, trials: mcResult.trials } : null;
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean((f.mode === 'molarMass' && mmLive) || out || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean((f.mode === 'molarMass' && mmLive) || out || err)}>
       <WorkbenchForm title={t('tabs.uncertainty')} headerAction={<ApparatusArt tab="uncertainty" size={36} />} actions={f.mode !== 'molarMass' ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={f.mode === 'propagate' && parsed.terms.length === 0}>{t('common.calc')}</button> : null}>
         <div className="lc-form-grid">
           <FieldControl kind="select" id="unc-mode" label={t('uncertainty.mode')} value={f.mode} onChange={(v) => { setF((s) => ({ ...s, mode: v })); setOut(null); setErr(null); }} fullWidth options={MODES.map((m) => ({ value: m, label: t(`uncertainty.mode_${m}`) }))} />
@@ -196,6 +196,6 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
         {mcPlotSpec && <div className="lc-plot-wrap"><PlotToolbar spec={mcPlotSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...mcPlotSpec} height={240} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
         {!(f.mode === 'molarMass' && mmLive) && !out && !err && <div className="lc-empty"><ApparatusArt tab="uncertainty" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

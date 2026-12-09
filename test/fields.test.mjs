@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
-import { NumField } from '../src/ui/components/Fields.jsx';
+import { FieldControl } from '../src/ui/primitives';
 
 /**
  * The number field, as the user drives it.
@@ -64,7 +64,7 @@ async function mountField({ label, initial, onChange: spy = () => {} }) {
   // drives it.
   function Host() {
     const [v, setV] = React.useState(initial ?? '');
-    return React.createElement(NumField, {
+    return React.createElement(FieldControl, { kind: 'number',
       label,
       value: v,
       onChange: (next) => { spy(next); setV(next); },

@@ -1,5 +1,5 @@
 import React, { useId, useRef, useMemo } from 'react';
-import DiagramToolbar from './DiagramToolbar.jsx';
+import DiagramToolbar from '../components/DiagramToolbar.jsx';
 
 /**
  * The shared drawing surface for explanatory diagrams.

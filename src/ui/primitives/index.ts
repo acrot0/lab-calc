@@ -59,7 +59,7 @@ export {
   type SciPlotSpec,
 } from './SciPlot';
 
-export { PlotToolbar, type PlotToolbarProps } from './PlotToolbar';
+export { InstrumentPlot, PlotToolbar, type PlotToolbarProps } from './PlotToolbar';
 
 export {
   createInitialValues,
@@ -75,6 +75,8 @@ export {
 
 export {
   CalculatorWorkbench,
+  Workbench,
+  WorkbenchPanel,
   WorkbenchForm,
   WorkbenchOutput,
   type CalculatorWorkbenchProps,

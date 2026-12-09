@@ -501,7 +501,7 @@ export default function HistoryPanel({
 
   return (
     <div
-      className="card"
+      className="lc-workbench-panel work-history"
       onDragOver={(e) => { if (e.dataTransfer?.types?.includes?.('Files')) e.preventDefault(); }}
       onDrop={handleCardDrop}
     >

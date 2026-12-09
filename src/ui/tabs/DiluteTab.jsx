@@ -3,7 +3,7 @@ import { dilution } from '../../core/aqueous';
 import { loadActivePipettes, planPipetteTransfer, planAutoSerialDilution } from '../../core/bench';
 import { glasswareUncertainty, productUncertainty } from '../../core/uncertainty';
 import { safePrefGet } from '../../runtime/ledger';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
@@ -147,7 +147,7 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
   const measured = out && uncOpen && budget ? fmtMeasured(out.stockVolumeMl, budget.pipette.unc, { unit: ' mL' }) : null;
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(out || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(out || err)}>
       <WorkbenchForm
         title={t('tabs.dilute')} headerAction={<ApparatusArt tab="dilute" size={36} />}
         actions={
@@ -257,6 +257,6 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
         ) : !err && <div className="lc-empty"><ApparatusArt tab="dilute" size={56} /></div>}
       </WorkbenchOutput>
       <BottleLabelModal open={labelOpen} onClose={() => setLabelOpen(false)} initial={labelInitial} />
-    </div>
+    </Workbench>
   );
 }

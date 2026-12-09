@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { WORKFLOW_PRESETS, WORKFLOW_STEP_TYPES, evaluateWorkflow, scaleWorkflowSteps } from '../../core/bench';
-import { NumField, TextField, Result, Warn, Err } from '../components/Fields.jsx';
+import { FieldControl, ResultCard, Workbench, WorkbenchForm, WorkbenchOutput, WorkedSteps } from '../primitives';
 import BenchMode from '../components/BenchMode.jsx';
-import Card from '../components/Card.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { fmt, fmtSci } from '../format.mjs';
 import { errorMessage } from '../errors.mjs';
@@ -154,7 +153,7 @@ function formatStepSummary(stepEval, t) {
 }
 
 export default function WorkflowTab({ onRecord, restored }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const initialPreset = WORKFLOW_PRESETS.find((p) => p.id === restored?.presetId) ?? WORKFLOW_PRESETS[0];
   const [presetId, setPresetId] = useState(() => (
@@ -441,7 +440,7 @@ export default function WorkflowTab({ onRecord, restored }) {
             </button>
           </div>
         )}
-        <NumField
+        <FieldControl kind="number"
           id={`wf-${step.id}-${fieldKey}`}
           label={t(labelKey)}
           value={displayVal}
@@ -511,7 +510,7 @@ export default function WorkflowTab({ onRecord, restored }) {
         return (
           <>
             <div className="row">
-              <TextField
+              <FieldControl kind="text"
                 id={`wf-${step.id}-formula`}
                 label={t('workflow.field.formula')}
                 value={inp.formula ?? ''}
@@ -655,13 +654,13 @@ export default function WorkflowTab({ onRecord, restored }) {
                     alignItems: 'end',
                   }}
                 >
-                  <TextField
+                  <FieldControl kind="text"
                     id={`wf-${step.id}-ins-${insIdx}-name`}
                     label={t('workflow.field.insertName')}
                     value={ins.name ?? ''}
                     onChange={(v) => updateGibsonInsert(index, insIdx, { name: v })}
                   />
-                  <NumField
+                  <FieldControl kind="number"
                     id={`wf-${step.id}-ins-${insIdx}-len`}
                     label={t('workflow.field.insertLengthBp')}
                     value={ins.lengthBp ?? ''}
@@ -669,14 +668,14 @@ export default function WorkflowTab({ onRecord, restored }) {
                     step="1"
                     onChange={(v) => updateGibsonInsert(index, insIdx, { lengthBp: parseNumericInput(v) })}
                   />
-                  <NumField
+                  <FieldControl kind="number"
                     id={`wf-${step.id}-ins-${insIdx}-conc`}
                     label={t('workflow.field.insertConcNgUl')}
                     value={ins.concNgUl ?? ''}
                     min="0"
                     onChange={(v) => updateGibsonInsert(index, insIdx, { concNgUl: parseNumericInput(v) })}
                   />
-                  <NumField
+                  <FieldControl kind="number"
                     id={`wf-${step.id}-ins-${insIdx}-ratio`}
                     label={t('workflow.field.insertRatio')}
                     value={ins.ratio ?? ''}
@@ -717,7 +716,8 @@ export default function WorkflowTab({ onRecord, restored }) {
   };
 
   return (
-    <Card>
+    <Workbench hasOutput>
+      <WorkbenchForm>
       {/* 1. Preset Selector Strip */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s2)', marginBottom: 'var(--s4)' }}>
         <span style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mid)' }}>
@@ -1057,12 +1057,12 @@ export default function WorkflowTab({ onRecord, restored }) {
                   {stepEval?.warnings?.length > 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s2)', marginTop: 'var(--s2)' }}>
                       {stepEval.warnings.map((w, wIdx) => (
-                        <Warn key={wIdx}>
+                        <div className="lc-banner lc-banner--warn" key={wIdx}>
                           {t(`workflow.linkWarn.${w.reason}`, {
                             field: w.targetField ?? '',
                             source: w.sourceField ?? '',
                           })}
-                        </Warn>
+                        </div>
                       ))}
                     </div>
                   )}
@@ -1070,7 +1070,7 @@ export default function WorkflowTab({ onRecord, restored }) {
                   {/* Step Error */}
                   {stepEval?.error && (
                     <div style={{ marginTop: 'var(--s2)' }}>
-                      <Err>{errorMessage(stepEval.error, t)}</Err>
+                      <div className="lc-banner lc-banner--err" role="alert">{errorMessage(stepEval.error, t)}</div>
                     </div>
                   )}
 
@@ -1118,8 +1118,9 @@ export default function WorkflowTab({ onRecord, restored }) {
         </button>
       </div>
 
-      {/* 4. Chain Summary Result Card */}
-      <Result
+      </WorkbenchForm>
+      <WorkbenchOutput>
+      <ResultCard share
         value={`${succeededCount}/${evaluation.totalSteps}`}
         unit={t('workflow.summary.unit')}
         title={activePreset ? t(`workflow.preset.${activePreset.id}.title`) : t('tabs.workflow')}
@@ -1141,10 +1142,12 @@ export default function WorkflowTab({ onRecord, restored }) {
           [t('workflow.summary.failedSteps'), String(evaluation.failedCount)],
           [t('workflow.summary.scaleFactor'), scaleLabel],
           [t('workflow.summary.benchSteps'), String(evaluation.mergedBenchSteps.length)],
-        ]}
-        worked={worked}
-        workedLabel={t('common.worked')}
-      />
+        ].map(([label, value]) => ({ label, value }))}
+        locale={locale}
+      >
+        <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+      </ResultCard>
+      </WorkbenchOutput>
 
       <BenchMode
         open={benchOpen}
@@ -1155,6 +1158,6 @@ export default function WorkflowTab({ onRecord, restored }) {
         })}
         steps={benchSteps}
       />
-    </Card>
+    </Workbench>
   );
 }

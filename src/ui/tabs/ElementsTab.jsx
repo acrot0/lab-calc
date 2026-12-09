@@ -13,7 +13,7 @@ import { useI18n } from '../LocaleContext.jsx';
 import ElementCompare from '../components/ElementCompare.jsx';
 import ElementDetail from '../components/ElementDetail.jsx';
 import Molecule from '../components/Molecule.jsx';
-import Card from '../components/Card.jsx';
+import { WorkbenchPanel } from '../primitives';
 
 /**
  * Interactive periodic table.
@@ -290,7 +290,7 @@ export default function ElementsTab({ theme = 'dark' }) {
   const props = selected ? propertiesOf(selected.number) : null;
 
   return (
-    <Card className="is-elements">
+    <WorkbenchPanel className="is-elements">
       <div className="row">
         <div className="field">
           <label htmlFor="el-color">{t('elements.colorBy')}</label>
@@ -622,6 +622,6 @@ export default function ElementsTab({ theme = 'dark' }) {
         properties={props}
       />
       </div>
-    </Card>
+    </WorkbenchPanel>
   );
 }

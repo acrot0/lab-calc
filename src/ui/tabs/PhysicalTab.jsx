@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { arrhenius, concentrationAt, crossoverTemperature, degreeOfDissociation, equilibriumConstant, eutectic, fitOrder, gibbsEnergy, halfLife, molarConductivity, ostwaldDilutionLaw } from '../../core/physical-electro';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -170,7 +170,7 @@ export default function PhysicalTab({ onRecord, onSave, restored }) {
   } : null;
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(out || err || modeError) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(out || err || modeError)}>
       <WorkbenchForm title={t('tabs.physical')} headerAction={<ApparatusArt tab="physical" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={Boolean(modeError)}>{t('common.calc')}</button>}>
         <div className="lc-form-grid">
           <FieldControl kind="select" id="physical-mode" label={t('physical.mode')} value={f.mode} onChange={(v) => { setF((s) => ({ ...s, mode: v })); setOut(null); setErr(null); }} fullWidth options={MODES.map((m) => ({ value: m, label: t(`physical.mode_${m}`) }))} />
@@ -189,6 +189,6 @@ export default function PhysicalTab({ onRecord, onSave, restored }) {
         {phaseSpec && <div className="lc-plot-wrap"><PlotToolbar spec={phaseSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...phaseSpec} height={290} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
         {!out && !err && !modeError && <div className="lc-empty"><ApparatusArt tab="physical" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

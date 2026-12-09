@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { molarityFromPercent, volumeForMolarity, normality, equivalentWeight, molality, moleFraction, ionicStrength, activityCoefficient, withinDaviesRange } from '../../core/aqueous';
 import { molarMass } from '../../core/formula';
 import { glasswareUncertainty, productUncertainty } from '../../core/uncertainty';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -160,7 +160,7 @@ export default function ReagentTab({ onRecord, onSave, restored, resetSignal }) 
   } : null;
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(card || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(card || err)}>
       <WorkbenchForm
         title={t('tabs.reagent')} headerAction={<ApparatusArt tab="reagent" size={36} />}
         actions={
@@ -237,6 +237,6 @@ export default function ReagentTab({ onRecord, onSave, restored, resetSignal }) 
           </ResultCard>
         ) : !err && <div className="lc-empty"><ApparatusArt tab="reagent" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

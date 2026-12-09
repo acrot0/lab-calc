@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fitMichaelisMenten, michaelisMentenCurve, batchInitialRates, fitEnzymeInhibition, evalInhibitionRate, chengPrusoff, INHIBITION_MODELS } from '../../core/kinetics';
 import { arrayMax, arrayMin } from '../../core/branded';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -217,7 +217,7 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
   const hasOutput = Boolean((mode === 'mm' && (mmOutcome?.res || mmOutcome?.err)) || (mode === 'batch' && (batchOutcome?.res || batchOutcome?.err)) || (mode === 'inhibition' && (inhOutcome?.res || inhOutcome?.err)));
 
   return (
-    <div className="lc-workbench" data-has-output={hasOutput ? 'true' : 'false'}>
+    <Workbench hasOutput={hasOutput}>
       <WorkbenchForm
         title={t('kinetics.title')} headerAction={<ApparatusArt tab="kinetics" size={36} />}
         actions={mode === 'mm' && mmOutcome?.res ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={saveMmRecord}>{t('common.save')}</button> : mode === 'inhibition' && activeModel ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={saveInhRecord}>{t('common.save')}</button> : null}
@@ -360,6 +360,6 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
         )}
         {!hasOutput && <div className="lc-empty"><ApparatusArt tab="kinetics" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

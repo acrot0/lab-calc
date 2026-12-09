@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc, seedingVolume, doublingTime, centrifuge, kFactor, michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, primerPairTm, proteinParams, qpcrRelative, gibsonAssembly } from '../../core/molbio';
 import { loadActivePipettes } from '../../core/bench';
 import { nucleicAcidInstrumentUncertainty } from '../../core/uncertainty';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, InstrumentPlot } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
-import KineticsPlot from '../components/KineticsPlot.jsx';
 import { Icons } from '../icons.jsx';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -246,7 +245,7 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
   const setRefEff = useMemo(() => set('qpcrRefEff'), [set]);
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(shown || err)}>
       <WorkbenchForm
         title={t('tabs.bio')} headerAction={<ApparatusArt tab="bio" size={36} />}
         actions={
@@ -303,7 +302,7 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
         {shown?.mode === 'centrifuge' && <ResultCard title={t('bio.mode_centrifuge')} value={fmtSci(shown.rcf, 4)} raw={shown.rcf} unit="× g" note={t('bio.rcfNote', { rpm: fmt(n(f.rpm), 0), radius: fmt(n(f.radius), 3) })} rows={[{ label: t('bio.kFactor'), value: fmt(shown.k, 0), raw: shown.k }, { label: t('bio.timeAtRcf'), value: `${fmt(shown.k / 10000, 3)} min @ 10 000 × g` }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'kinetics' && (
           <ResultCard title={t('bio.mode_kinetics')} value={fmt(shown.vmax, 4)} raw={shown.vmax} unit="Vmax" warning={shown.diffusionLimited ? t('bio.diffusionLimited') : null} note={t('bio.kineticsNote', { n: shown.points, r2: fmt(shown.r2, 4) })} rows={[{ label: t('bio.km'), value: fmt(shown.km, 4), raw: shown.km }, { label: t('bio.kcatOverKm'), value: `${fmtSci(shown.efficiency, 4)} M⁻¹s⁻¹`, raw: shown.efficiency }, { label: t('bio.r2'), value: fmt(shown.r2, 4), raw: shown.r2 }]} onSave={run} locale={locale}>
-            <KineticsPlot points={parsePoints(f.pointsText)} fit={shown} theme={theme} />
+            <InstrumentPlot spec={kineticsPlotSpec(parsePoints(f.pointsText), shown, t, locale)} locale={locale} />
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
           </ResultCard>
         )}
@@ -359,8 +358,29 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
         {shown?.mode === 'gibson' && <BioGibsonResults shown={shown} onSave={run} theme={theme} />}
         {!shown && !err && <div className="lc-empty"><ApparatusArt tab="bio" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
+}
+
+function kineticsPlotSpec(points, fit, t, locale) {
+  let max = 0;
+  for (const { s } of points) max = Math.max(max, s);
+  const rate = (s) => (fit.vmax * s) / (fit.km + s);
+  const extent = max * 1.08;
+  const referenceLines = [{ axis: 'y', value: fit.vmax, label: 'Vmax' }];
+  if (fit.km <= extent) referenceLines.push({ axis: 'x', value: fit.km, label: `Km ${fmt(fit.km, 3)}` });
+  return {
+    title: t('bio.mode_kinetics'), xLabel: t('bio.axisSubstrate'), yLabel: t('bio.axisRate'),
+    xDomain: [0, extent], referenceLines,
+    series: [
+      { id: 'fit', label: locale === 'en' ? 'Model' : '拟合曲线', data: Array.from({ length: 161 }, (_, i) => {
+        const x = i * extent / 160;
+        return { x, y: rate(x) };
+      }) },
+      { id: 'samples', label: locale === 'en' ? 'Measured' : '测量值', kind: 'scatter',
+        data: points.map(({ s, v }) => ({ x: s, y: v, residualTo: rate(s) })) },
+    ],
+  };
 }
 
 export function parsePoints(text) {

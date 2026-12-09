@@ -3,7 +3,7 @@ import { DIMENSIONS, UNITS, convert, unitsOf, unitLabel } from '../../core/units
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { errorMessage } from '../errors.mjs';
-import { NumField, Result, Err, Warn } from './Fields.jsx';
+import { FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ArtConvert, ArtCylinder } from './Illustrations.jsx';
 
 /**
@@ -199,7 +199,7 @@ export default function UnitConverter({ compact = false, onFill = null }) {
 
   return (
     <>
-      <NumField label={t('convert.value')} value={value} onChange={setValue} />
+      <FieldControl kind="number" label={t('convert.value')} value={value} onChange={setValue} />
 
       {/* Wide: this picker lists every dimension the app knows, and their names
           are the longest text in the panel. */}
@@ -285,7 +285,7 @@ export default function UnitConverter({ compact = false, onFill = null }) {
 
       {result.error && (
         <>
-          <Err>{result.error}</Err>
+          <div className="lc-banner lc-banner--err" role="alert">{result.error}</div>
           {/* The one state where the converter has nothing to show. A graduated
               cylinder rather than the balance: two empty states that look alike
               make the user check which one they are on. */}
@@ -297,17 +297,22 @@ export default function UnitConverter({ compact = false, onFill = null }) {
           )}
         </>
       )}
-      {sameUnit && !result.error && <Warn>{t('convert.sameUnit')}</Warn>}
+      {sameUnit && !result.error && <div className="lc-banner lc-banner--warn">{t('convert.sameUnit')}</div>}
 
-      <Result
+      <ResultCard
+        title={t('convert.title')}
+        locale={locale}
+        share
         value={result.value !== null ? fmt(result.value, 6) : null}
+        raw={result.value ?? undefined}
         unit={to}
-        worked={worked} workedLabel={t('common.worked')}
         rows={result.value !== null ? [
-          [t('convert.from'), `${value} ${from}`],
-          [t(`convert.dim_${dim}`), `${fmt(result.value, 6)} ${to}`],
-        ] : null}
-      />
+          { label: t('convert.from'), value: `${value} ${from}` },
+          { label: t(`convert.dim_${dim}`), value: `${fmt(result.value, 6)} ${to}` },
+        ] : []}
+      >
+        <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+      </ResultCard>
 
       {/* The dimension's base unit, and the factor from it to the unit being
           converted from. Named "base unit", not "unnamed dimension" — the

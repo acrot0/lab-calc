@@ -4,7 +4,7 @@ import { monoisotopicMass, adductMasses, isotopeDistribution } from '../../core/
 import { arrayMin } from '../../core/branded';
 import { loadActivePipettes } from '../../core/bench';
 import { loadInventory } from '../inventory.mjs';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -235,7 +235,7 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
   const hasOutput = Boolean((mode === 'hrms' ? hrmsLive?.res : shown) || activeErr);
 
   return (
-    <div className="lc-workbench" data-has-output={hasOutput ? 'true' : 'false'}>
+    <Workbench hasOutput={hasOutput}>
       <WorkbenchForm title={t('tabs.reaction')} headerAction={<ApparatusArt tab="reaction" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{mode === 'hrms' ? t('common.save') : t('common.calc')}</button>}>
         <div className="lc-form-grid">
           <FieldControl kind="select" id="rx-mode" label={t('reaction.mode')} value={mode} onChange={setMode} fullWidth options={MODES.map((m) => ({ value: m, label: m === 'hrms' ? t('uiV3.rxModeHrms') : t(`reaction.mode_${m}`) }))} />
@@ -408,6 +408,6 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
         )}
         {!hasOutput && <div className="lc-empty"><ApparatusArt tab="reaction" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

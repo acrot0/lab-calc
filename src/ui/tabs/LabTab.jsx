@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { moleConvert, cfuPerMl, nucleicAcid, masterMix, inVivoFormulation, sdsPageGel, SDS_PAGE_RANGES, COUNTABLE_MIN, COUNTABLE_MAX } from '../../core/molbio';
 import { loadActivePipettes, equalizeConcentrations } from '../../core/bench';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import DiagramToolbar from '../components/DiagramToolbar.jsx';
 import BenchMode from '../components/BenchMode.jsx';
@@ -220,7 +220,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
   const eqLabel = t('uiV3.labEqLabel');
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(shown || err)}>
       <WorkbenchForm
         title={t('tabs.lab')} headerAction={<ApparatusArt tab="lab" size={36} />}
         actions={
@@ -386,7 +386,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
         {!shown && !err && <div className="lc-empty"><ApparatusArt tab="lab" size={56} /></div>}
       </WorkbenchOutput>
       {benchData && <BenchMode key={f.mode} open={benchOpen} onClose={() => setBenchOpen(false)} title={benchData.title} steps={benchData.steps} />}
-    </div>
+    </Workbench>
   );
 }
 

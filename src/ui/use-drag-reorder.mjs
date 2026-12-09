@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { prefersReducedMotion } from './chart-animate.mjs';
 
 /**
  * Drag-to-reorder, as a hook.
@@ -430,7 +429,7 @@ export function useDragReorder(items, onReorder) {
     /** Index held by the keyboard, or null. */
     held: heldIndex,
     /** Reduced motion, so the caller can skip its own animations too. */
-    reducedMotion: prefersReducedMotion(),
+    reducedMotion: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true,
 
     /*
      * The list's own handlers: movement and release only.

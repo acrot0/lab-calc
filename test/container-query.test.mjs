@@ -4,7 +4,7 @@ import { loadStylesCss } from './helpers/load-css.mjs';
 /*
  * A container query whose threshold can never be reached.
  *
- * `@container card (min-width: 620px)` guarded four rule groups — the
+ * `@container workbench (min-width: 620px)` guarded four rule groups — the
  * two-column results layout, the flex column, the result spacing and the
  * un-nesting of a result panel. The container is `.work`, and the grid track
  * sizes it to 612px:
@@ -32,7 +32,7 @@ const css = loadStylesCss().replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** The min-width a container query for `card` requires, or null. */
 function queryThreshold() {
-  const m = css.match(/@container\s+card\s*\(\s*min-width:\s*(\d+)px\s*\)/);
+  const m = css.match(/@container\s+workbench\s*\(\s*min-width:\s*(\d+)px\s*\)/);
   return m ? Number(m[1]) : null;
 }
 
@@ -44,14 +44,14 @@ function queryThreshold() {
  * silently stop this guard from finding the rule.
  */
 function trackWidth() {
-  const m = css.match(/\.split:not\(:has\(>\s*\.card\.is-elements\)\)[^{]*\{[^}]*grid-template-columns:[^;]*?(\d+)px/);
+  const m = css.match(/\.split:not\(\.is-wide\)[^{]*\{[^}]*grid-template-columns:[^;]*?(\d+)px/);
   return m ? Number(m[1]) : null;
 }
 
 describe('the card container query', () => {
   it('should find both numbers in the stylesheet', () => {
     // A silent no-match here would make the comparison below vacuous.
-    expect(queryThreshold(), 'no @container card query found').not.toBeNull();
+    expect(queryThreshold(), 'no @container workbench query found').not.toBeNull();
     expect(trackWidth(), 'no split track width found').not.toBeNull();
   });
 
@@ -72,7 +72,7 @@ describe('the card container query', () => {
   it('should keep the two-column results layout inside the query', () => {
     // The rule the query exists for. If it moves out, this guard is checking
     // a threshold that no longer guards anything.
-    const block = css.slice(css.indexOf('@container card'));
-    expect(block).toContain('.card:has(> .card-results)');
+    const block = css.slice(css.indexOf('@container workbench'));
+    expect(block).toContain('.lc-workbench[data-has-output="true"]');
   });
 });

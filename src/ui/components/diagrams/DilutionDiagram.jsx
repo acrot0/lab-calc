@@ -1,4 +1,4 @@
-import { Diagram, Axis, linePath, scale, PLOT } from '../Diagram.jsx';
+import { Diagram, Axis, linePath, scale, PLOT } from '../../primitives/ApparatusDiagram.jsx';
 import { useI18n } from '../../LocaleContext.jsx';
 
 /**

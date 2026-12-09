@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { nernst, nernstLine, cellFromHalfCells, STANDARD_POTENTIALS } from '../../core/physical-electro';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -94,7 +94,7 @@ export default function ElectroTab({ onRecord, onSave, restored }) {
   }, [shown, f.mode, f.q, t]);
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(shown || err)}>
       <WorkbenchForm
         title={t('tabs.electro')}
         headerAction={<ApparatusArt tab="electro" size={36} />}
@@ -140,6 +140,6 @@ export default function ElectroTab({ onRecord, onSave, restored }) {
           </>
         ) : !err && <div className="lc-empty"><ApparatusArt tab="electro" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

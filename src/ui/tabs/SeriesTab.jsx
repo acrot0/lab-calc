@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dilutionSeries, plateDilutionMap, plateMapToCsv } from '../../core/aqueous';
 import { planPipetteTransfer, loadActivePipettes } from '../../core/bench';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import DilutionDiagram from '../components/diagrams/DilutionDiagram.jsx';
 import PlateMap from '../components/PlateMap.jsx';
@@ -104,7 +104,7 @@ export default function SeriesTab({ onRecord, onSave, restored, resetSignal, the
   const noteParts = t('series.note').split(/<\/?em>/);
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(out || err || showDiagram) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(out || err || showDiagram)}>
       <WorkbenchForm
         title={t('tabs.series')} headerAction={<ApparatusArt tab="series" size={36} />}
         actions={
@@ -189,6 +189,6 @@ export default function SeriesTab({ onRecord, onSave, restored, resetSignal, the
           </ResultCard>
         ) : !err && !showDiagram && <div className="lc-empty"><ApparatusArt tab="series" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

@@ -2,7 +2,7 @@ import { browserStorage } from '../../runtime/browser-storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
-import Card from '../components/Card.jsx';
+import { WorkbenchPanel } from '../primitives';
 import {
   loadTimers, addTimer, removeTimer,
   parseDuration, formatRemaining, sortTimers, nextDue,
@@ -124,7 +124,7 @@ export default function TimersTab() {
   }
 
   return (
-    <Card>
+    <WorkbenchPanel>
       <form className="timer-form" onSubmit={submit}>
         <label>
           <span>{t('timers.label')}</span>
@@ -204,6 +204,6 @@ export default function TimersTab() {
           })}
         </ul>
       )}
-    </Card>
+    </WorkbenchPanel>
   );
 }

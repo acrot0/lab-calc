@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { percentToMolarity, molarityToPercent, preparePercentSolution } from '../../core/aqueous';
 import { molarMass } from '../../core/formula';
 import { glasswareUncertainty, weighingUncertainty, productUncertainty } from '../../core/uncertainty';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -80,7 +80,7 @@ export default function PercentTab({ onRecord, onSave, restored }) {
   const measured = uncOpen && budget ? fmtMeasured(budget.mass.value, budget.mass.unc, { unit: ' g' }) : null;
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(shown || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(shown || err)}>
       <WorkbenchForm
         title={t('tabs.percent')} headerAction={<ApparatusArt tab="percent" size={36} />}
         actions={<><button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M}>{t('common.calc')}</button>{f.mode === 'prepare' && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}</>}
@@ -132,6 +132,6 @@ export default function PercentTab({ onRecord, onSave, restored }) {
           </ResultCard>
         ) : !err && <div className="lc-empty"><ApparatusArt tab="percent" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

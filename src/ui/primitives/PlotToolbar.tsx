@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import {
   PUBLICATION_PRESETS,
+  SciPlot,
   plotSeriesToCsv,
   toPublicationSvg,
   type PublicationPreset,
   type SciPlotSpec,
 } from './SciPlot';
+import { saveFile } from '../../runtime/save-file';
 
 export interface PlotToolbarProps {
   title?: string;
@@ -20,13 +22,18 @@ export interface PlotToolbarProps {
 }
 
 function triggerDownload(blob: Blob, filename: string): void {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') return;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveFile({ content: blob, filename, mime: blob.type });
+}
+
+export function InstrumentPlot({ spec, locale }: { spec: SciPlotSpec; locale: 'zh' | 'en' }) {
+  const [zoomed, setZoomed] = useState(false);
+  const [reset, setReset] = useState(0);
+  return (
+    <div className="lc-plot-wrap">
+      <PlotToolbar spec={spec} locale={locale} zoomed={zoomed} onResetZoom={() => setReset((value) => value + 1)} />
+      <SciPlot {...spec} onZoomChange={setZoomed} resetZoomSignal={reset} />
+    </div>
+  );
 }
 
 async function svgMarkupToPngBlob(svgMarkup: string, scale = 3): Promise<Blob | null> {

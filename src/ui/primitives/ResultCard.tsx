@@ -2,7 +2,10 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { publishResults } from '../field-bridge.mjs';
 import { fmtSci } from '../format.mjs';
 import { Icons } from '../icons.jsx';
+import { saveFile } from '../../runtime/save-file';
 import { formatTypographicMinus, renderScientificText } from './WorkedSteps';
+
+declare const __APP_VERSION__: string | undefined;
 
 export interface ResultRowItem {
   readonly label: string;
@@ -28,6 +31,7 @@ export interface ResultCardProps {
   rows?: readonly ResultRowItem[];
   note?: string;
   warning?: string | null;
+  share?: boolean;
   onSave?: () => void;
   onToggleUncertainty?: () => void;
   uncertaintyOpen?: boolean;
@@ -62,6 +66,7 @@ export function ResultCard({
   rows = [],
   note,
   warning,
+  share = false,
   onSave,
   onToggleUncertainty,
   uncertaintyOpen = false,
@@ -71,6 +76,7 @@ export function ResultCard({
 }: ResultCardProps): React.ReactElement | null {
   const sourceId = useId();
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [sharing, setSharing] = useState(false);
   const [primaryVisible, setPrimaryVisible] = useState(true);
   const primaryRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -130,8 +136,24 @@ export function ResultCard({
   );
 
   const labels = locale === 'zh'
-    ? { copy: '复制', copied: '已复制', failed: '复制失败', save: '保存记录', unc: '不确定度' }
-    : { copy: 'Copy', copied: 'Copied', failed: 'Copy failed', save: 'Save', unc: 'Uncertainty' };
+    ? { copy: '复制', copied: '已复制', failed: '复制失败', save: '保存记录', unc: '不确定度', share: '导出结果图' }
+    : { copy: 'Copy', copied: 'Copied', failed: 'Copy failed', save: 'Save', unc: 'Uncertainty', share: 'Export result image' };
+
+  const handleShare = async (): Promise<void> => {
+    setSharing(true);
+    try {
+      const { shareCardSvg, renderShareCard, shareCardFilename } = await import('../share-card.mjs');
+      const theme = document.documentElement.dataset.themeScheme === 'light' ? 'light' : 'dark';
+      const svg = shareCardSvg({
+        title, value: formattedPrimary, unit, note: uncertainty ?? note, theme, rows: rows.map((row) => [row.label, String(row.value)]),
+        version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
+      });
+      const png = await renderShareCard(svg, { theme });
+      await saveFile(png, shareCardFilename({ title }), 'image/png');
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const handleCopy = async (): Promise<void> => {
     const summaryLines = [
@@ -167,6 +189,12 @@ export function ResultCard({
           {onSave && (
             <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={onSave}>
               {labels.save}
+            </button>
+          )}
+          {share && (
+            <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" disabled={sharing}
+              onClick={() => void handleShare().catch(() => setCopyState('failed'))}>
+              {labels.share}
             </button>
           )}
           {onToggleUncertainty && (

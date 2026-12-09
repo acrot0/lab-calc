@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { EDTA_FORMATION, conditionalLogK, edtaTitration, gravimetricFactor, gravimetricPercent, recoveryBias, redoxEquivalence, spikeRecovery, detectionLimit, hplcMethodTransfer, resolution, theoreticalPlates } from '../../core/spectro-calib';
 import { speciate, EQUILIBRIUM_PRESETS, presetById } from '../../core/equilibrium';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -192,7 +192,7 @@ export default function AnalyticalTab({ onRecord, onSave, restored }) {
   }, [out, f, locale, t]);
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(out || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(out || err)}>
       <WorkbenchForm title={t('tabs.analytical')} headerAction={<ApparatusArt tab="analytical" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>}>
         <div className="lc-form-grid">
           <FieldControl kind="select" id="analytical-mode" label={t('analytical.mode')} value={f.mode} onChange={(v) => { set('mode')(v); setOut(null); setErr(null); }} fullWidth options={MODES.map((m) => ({ value: m, label: t(`analytical.mode_${m}`) }))} />
@@ -264,6 +264,6 @@ export default function AnalyticalTab({ onRecord, onSave, restored }) {
         )}
         {!out && !err && <div className="lc-empty"><ApparatusArt tab="analytical" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

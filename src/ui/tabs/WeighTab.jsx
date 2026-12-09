@@ -3,7 +3,7 @@ import { stockFromSolid, hydrateConvert } from '../../core/aqueous';
 import { formatFormulaNotation, molarMass, molarMassBreakdown } from '../../core/formula';
 import { molarMassUncertainty, productUncertainty, glasswareUncertainty, weighingUncertainty } from '../../core/uncertainty';
 import { safePrefGet } from '../../runtime/ledger';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
@@ -146,7 +146,7 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
   const measured = out && uncOpen && budget ? fmtMeasured(out.massG, budget.balance.unc, { unit: ` ${t('weigh.unit')}` }) : null;
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(out || err || showHydrate) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(out || err || showHydrate)}>
       <WorkbenchForm
         title={t('tabs.weigh')} headerAction={<ApparatusArt tab="weigh" size={36} />}
         presets={['NaCl', 'CuSO4·5H2O'].map((formula) => ({
@@ -189,7 +189,7 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
         {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
         {out ? (
           <ResultCard
-            title={t('tabs.weigh')} value={fmtSci(out.massG, 3)} raw={out.massG} unit={t('weigh.unit')}
+            title={t('tabs.weigh')} value={measured?.value ?? fmtSci(out.massG, 3)} raw={out.massG} unit={t('weigh.unit')}
             uncertainty={measured?.uncText || undefined}
             uncertaintyDetail={uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
             note={t('weigh.note', { volume: out.finalVolumeMl })}
@@ -255,6 +255,6 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
         )}
       </WorkbenchOutput>
       <BottleLabelModal open={labelOpen} onClose={() => setLabelOpen(false)} initial={labelInitial} />
-    </div>
+    </Workbench>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scale, PLOT, VIEW } from '../src/ui/components/Diagram.jsx';
+import { scale, PLOT, VIEW } from '../src/ui/primitives/ApparatusDiagram.jsx';
 
 /**
  * The diagram helpers are pure functions, so they are tested directly rather

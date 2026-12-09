@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { describe as describeStats, dixon, grubbs, meanConfidenceInterval, rsd, tTest, fTest } from '../../core/stats-dist';
 import { significantFigures, roundToSignificant } from '../../core/uncertainty';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -95,7 +95,7 @@ export default function StatsTab({ onRecord, onSave, restored }) {
   ];
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(summary || out || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(summary || out || err)}>
       <WorkbenchForm title={t('tabs.stats')} headerAction={<ApparatusArt tab="stats" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={parsed.a.values.length < 2}>{t('stats.runTests')}</button>}>
         <div className="lc-form-grid">
           <FieldControl kind="textarea" label={t('stats.sampleA')} value={seriesA} onChange={setSeriesA} rows={3} fullWidth hint={t('stats.seriesHint')} error={parsed.a.bad.length ? t('stats.badNumbers', { values: parsed.a.bad.join(', ') }) : null} />
@@ -139,6 +139,6 @@ export default function StatsTab({ onRecord, onSave, restored }) {
         )}
         {!summary && !out && !err && <div className="lc-empty"><ApparatusArt tab="stats" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }

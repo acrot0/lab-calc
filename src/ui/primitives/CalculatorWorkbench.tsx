@@ -19,13 +19,32 @@ import {
    ========================================================================== */
 
 export interface WorkbenchFormProps {
-  title: React.ReactNode;
+  title?: React.ReactNode;
   subtitle?: React.ReactNode;
   headerAction?: React.ReactNode;
   actions?: React.ReactNode;
   presets?: readonly { label: string; apply: () => void }[];
   children: React.ReactNode;
   className?: string;
+}
+
+export function Workbench({ children, hasOutput = false, className = '' }: {
+  children: React.ReactNode;
+  hasOutput?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={`lc-workbench${className ? ` ${className}` : ''}`} data-has-output={hasOutput}>
+      {children}
+    </div>
+  );
+}
+
+export function WorkbenchPanel({ children, className = '' }: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <section className={`lc-workbench-panel${className ? ` ${className}` : ''}`}>{children}</section>;
 }
 
 export function WorkbenchForm({
@@ -39,14 +58,16 @@ export function WorkbenchForm({
 }: WorkbenchFormProps): React.ReactElement {
   return (
     <div className={`lc-workbench-form${className ? ` ${className}` : ''}`}>
-      <section className="lc-workbench-panel">
-        <header className="lc-workbench-header">
-          <div>
-            <h2 className="lc-workbench-title">{title}</h2>
-            {subtitle && <p className="lc-workbench-subtitle">{subtitle}</p>}
-          </div>
-          {headerAction}
-        </header>
+      <WorkbenchPanel>
+        {(title || subtitle || headerAction) && (
+          <header className="lc-workbench-header">
+            <div>
+              {title && <h2 className="lc-workbench-title">{title}</h2>}
+              {subtitle && <p className="lc-workbench-subtitle">{subtitle}</p>}
+            </div>
+            {headerAction}
+          </header>
+        )}
         {presets && (
           <div className="lc-workbench-presets">
             {presets.map(({ label, apply }) => (
@@ -56,7 +77,7 @@ export function WorkbenchForm({
         )}
         {children}
         {actions && <div className="lc-workbench-actions">{actions}</div>}
-      </section>
+      </WorkbenchPanel>
     </div>
   );
 }
@@ -175,10 +196,7 @@ export function CalculatorWorkbench<
   };
 
   return (
-    <div
-      className={`lc-workbench${className ? ` ${className}` : ''}`}
-      data-has-output={hasOutput ? 'true' : 'false'}
-    >
+    <Workbench hasOutput={hasOutput} className={className}>
       <WorkbenchForm
         title={resolveText(schema.title, locale)}
         subtitle={schema.subtitle ? resolveText(schema.subtitle, locale) : undefined}
@@ -296,6 +314,6 @@ export function CalculatorWorkbench<
           </div>
         </WorkbenchOutput>
       )}
-    </div>
+    </Workbench>
   );
 }

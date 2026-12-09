@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bufferRecipe, bufferCapacity, bufferCapacityCurve, BUFFER_PRESETS, PKA_REFERENCE_C, bufferPreset, correctedBuffer, STANDARD_RECIPES, scaleRecipe, loadCustomRecipes, addCustomRecipe, removeCustomRecipe } from '../../core/aqueous';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
@@ -144,7 +144,7 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
   const hasOutput = Boolean((tabMode === 'calc' && (out || real || err)) || (tabMode === 'recipes' && (scaledRecipe || recipeErr)));
 
   return (
-    <div className="lc-workbench" data-has-output={hasOutput ? 'true' : 'false'}>
+    <Workbench hasOutput={hasOutput}>
       <WorkbenchForm
         title={t('tabs.buffer')} headerAction={<ApparatusArt tab="buffer" size={36} />}
         actions={tabMode === 'calc' ? (
@@ -264,6 +264,6 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
         {!hasOutput && <div className="lc-empty"><ApparatusArt tab="buffer" size={56} /></div>}
       </WorkbenchOutput>
       <BottleLabelModal open={Boolean(labelInitial)} onClose={() => setLabelInitial(null)} initial={labelInitial} />
-    </div>
+    </Workbench>
   );
 }

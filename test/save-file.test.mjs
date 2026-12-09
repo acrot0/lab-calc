@@ -157,9 +157,9 @@ describe('one route, not five', () => {
     const files = [
       'src/ui/export.mjs',
       'src/ui/components/CustomisePanel.jsx',
-      'src/ui/components/Diagram.jsx',
+      'src/ui/primitives/ApparatusDiagram.jsx',
       'src/ui/components/DiagramToolbar.jsx',
-      'src/ui/components/Fields.jsx',
+      'src/ui/primitives/ResultCard.tsx',
     ];
     const offending = files.filter((f) => readFileSync(f, 'utf8').includes('URL.createObjectURL'));
     expect(offending, `these still build their own download: ${offending.join(', ')}`).toEqual([]);
@@ -170,7 +170,7 @@ describe('one route, not five', () => {
       'src/ui/export.mjs',
       'src/ui/components/CustomisePanel.jsx',
       'src/ui/components/DiagramToolbar.jsx',
-      'src/ui/components/Fields.jsx',
+      'src/ui/primitives/ResultCard.tsx',
     ];
     const missing = files.filter((f) => !readFileSync(f, 'utf8').includes("/runtime/save-file"));
     expect(missing, `not routed through save-file: ${missing.join(', ')}`).toEqual([]);

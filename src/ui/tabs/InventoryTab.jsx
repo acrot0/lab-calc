@@ -2,7 +2,7 @@ import { browserStorage } from '../../runtime/browser-storage';
 import { useEffect, useMemo, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
-import Card from '../components/Card.jsx';
+import { WorkbenchPanel } from '../primitives';
 import {
   loadInventory, addItem, updateItem, removeItem,
   sortForDisplay, searchInventory, expiryStatus, daysLeft,
@@ -91,7 +91,7 @@ export default function InventoryTab() {
   function setEdit(k, v) { setEditDraft((d) => ({ ...d, [k]: v })); }
 
   return (
-    <Card>
+    <WorkbenchPanel>
       <form className="inv-form" onSubmit={submit}>
         <label>
           <span>{t('inv.name')}</span>
@@ -345,6 +345,6 @@ export default function InventoryTab() {
           })}
         </ul>
       )}
-    </Card>
+    </WorkbenchPanel>
   );
 }

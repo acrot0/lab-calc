@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TextField, NumField } from '../src/ui/components/Fields.jsx';
+import { FieldControl } from '../src/ui/primitives';
 import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
 import {
   canFill, currentFieldLabel, clearField, fillField, fillFieldById, listFields,
@@ -71,7 +71,7 @@ describe('fill target registration', () => {
   it('should register a text field, not only a numeric one', async () => {
     // The reported case. A formula box is a TextField, and focusing it has to
     // make the calculator's fill button live.
-    await render(React.createElement(TextField, {
+    await render(React.createElement(FieldControl, { kind: 'text',
       label: '化学式', value: 'NaCl', onChange: () => {},
     }));
     await focusInput();
@@ -82,7 +82,7 @@ describe('fill target registration', () => {
   it('should register a numeric field', async () => {
     // The case that already worked, kept so a regression in the other
     // direction is caught too.
-    await render(React.createElement(NumField, {
+    await render(React.createElement(FieldControl, { kind: 'number',
       label: '目标浓度 (mol/L)', value: '0.5', onChange: () => {},
     }));
     await focusInput();
@@ -90,7 +90,7 @@ describe('fill target registration', () => {
   });
 
   it('should name the target, so the button can say where it writes', async () => {
-    await render(React.createElement(TextField, {
+    await render(React.createElement(FieldControl, { kind: 'text',
       label: '序列', value: 'ATGC', onChange: () => {},
     }));
     await focusInput();
@@ -102,7 +102,7 @@ describe('fill target registration', () => {
   it('should release the target when the field unmounts', async () => {
     // A tab switch unmounts the field. A stale target means the button stays
     // live and writes into an element that is no longer on screen.
-    await render(React.createElement(TextField, {
+    await render(React.createElement(FieldControl, { kind: 'text',
       label: '化学式', value: 'NaCl', onChange: () => {},
     }));
     await focusInput();
@@ -115,8 +115,8 @@ describe('fill target registration', () => {
   it('should follow focus from a text field to a numeric one', async () => {
     // Two fields on one tab: the last one focused wins, whichever kind it is.
     await render(React.createElement('div', null,
-      React.createElement(TextField, { label: '化学式', value: 'NaCl', onChange: () => {} }),
-      React.createElement(NumField, { label: '目标浓度', value: '0.5', onChange: () => {} })));
+      React.createElement(FieldControl, { kind: 'text', label: '化学式', value: 'NaCl', onChange: () => {} }),
+      React.createElement(FieldControl, { kind: 'number', label: '目标浓度', value: '0.5', onChange: () => {} })));
 
     const inputs = container.querySelectorAll('input');
     await act(async () => { inputs[0].focus(); });
@@ -138,7 +138,7 @@ describe('fill target registration', () => {
       return React.createElement(
         'div',
         null,
-        React.createElement(NumField, {
+        React.createElement(FieldControl, { kind: 'number',
           label: '目标浓度 (mol/L)',
           value: molarity,
           onChange: setMolarity,

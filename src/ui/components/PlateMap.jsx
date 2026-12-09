@@ -1,6 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import DiagramToolbar from './DiagramToolbar.jsx';
-import { Warn } from './Fields.jsx';
 import { fmt, fmtSci } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
@@ -121,13 +120,13 @@ export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
     <div style={{ marginTop: 'var(--s4)' }}>
       {!plate.fitsPlate && (
         <div style={{ marginBottom: 'var(--s3)' }}>
-          <Warn>
+          <div className="lc-banner lc-banner--warn">
             {t('series.plateOverflowWarn', {
               steps: plate.steps,
               blanks: plate.blankWells,
               reps: plate.replicates,
             })}
-          </Warn>
+          </div>
         </div>
       )}
 

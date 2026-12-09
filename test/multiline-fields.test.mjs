@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
-import { TextField } from '../src/ui/components/Fields.jsx';
+import { FieldControl } from '../src/ui/primitives';
 
 /*
  * Fields that say "one per line" must be able to hold a line break.
@@ -53,7 +53,7 @@ afterEach(async () => {
 async function mount(props) {
   function Host() {
     const [v, setV] = React.useState(props.value ?? '');
-    return React.createElement(TextField, { ...props, value: v, onChange: setV });
+    return React.createElement(FieldControl, { kind: props.rows ? 'textarea' : 'text', ...props, value: v, onChange: setV });
   }
   await act(async () => {
     root.render(React.createElement(LocaleProvider, { store: null }, React.createElement(Host)));
@@ -102,7 +102,7 @@ describe('TextField with rows', () => {
     // rendered, so every attribute has to be re-checked rather than assumed.
     const el = await mount({ label: '输入量', value: '', rows: 4, error: '读不出来', hint: '每行一个' });
     expect(el.getAttribute('aria-invalid')).toBe('true');
-    expect(el.getAttribute('aria-describedby')).toBe('f-输入量-hint');
-    expect(container.querySelector('#f-输入量-hint')?.textContent).toBe('读不出来');
+    expect(el.getAttribute('aria-describedby')).toBe(`${el.id}-meta`);
+    expect(document.getElementById(`${el.id}-meta`)?.textContent).toBe('读不出来');
   });
 });

@@ -41,7 +41,7 @@ const QuickJump = lazy(() => import('./components/QuickJump.jsx'));
 
 function CardSkeleton({ label }) {
   return (
-    <div className="card is-loading" role="status" aria-live="polite">
+    <div className="lc-workbench-panel is-loading" role="status" aria-live="polite">
       <span className="sr-only">{label}</span>
       <div className="skeleton-row" />
       <div className="skeleton-row" />

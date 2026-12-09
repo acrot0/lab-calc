@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
-import Card from '../components/Card.jsx';
+import { WorkbenchPanel } from '../primitives';
 import { recordSummary } from '../summaries.mjs';
 import { KIND_TO_TAB } from '../history.mjs';
 import { sortForDisplay, expiryStatus, daysLeft, INVENTORY_KEY, loadInventory } from '../inventory.mjs';
@@ -266,7 +266,7 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo }) {
   }
 
   return (
-    <Card className="dash-card">
+    <WorkbenchPanel className="dash-card">
       <style>{COCKPIT_CSS}</style>
       <div className="dash-cockpit">
         {/* Block 1: Recent calculations */}
@@ -457,6 +457,6 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo }) {
           </div>
         </section>
       </div>
-    </Card>
+    </WorkbenchPanel>
   );
 }

@@ -1,4 +1,4 @@
-import { Diagram, VIEW } from '../Diagram.jsx';
+import { Diagram, VIEW } from '../../primitives/ApparatusDiagram.jsx';
 import { flowLayout, FLOW, TEXT_LEFT, truncate } from '../../procedure-flow.mjs';
 import { useI18n } from '../../LocaleContext.jsx';
 

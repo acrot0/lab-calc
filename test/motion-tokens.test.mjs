@@ -303,7 +303,7 @@ describe('reduced motion coverage', () => {
        * landed somewhere unexpected. It is also not a new animation: the user
        * asked for the tab, so there is nothing to interrupt.
        */
-      '.card',
+      '.lc-workbench', '.lc-workbench-panel', '.quick-jump',
     ];
     // The exemption names an element, so it matches the *compound* that carries
     // the animation — not just the leading one.

@@ -155,13 +155,13 @@
     align-items: start;
   }
 
-  .lc-workbench[data-has-output="true"] {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  }
-
-  @media (max-width: 1023.98px) {
+  @container workbench (min-width: 600px) {
     .lc-workbench[data-has-output="true"] {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    }
+    .lc-workbench[data-has-output="true"] > .lc-workbench-output {
+      position: sticky;
+      top: calc(var(--topbar-h) + var(--s4));
     }
   }
 
@@ -182,6 +182,10 @@
     flex-direction: column;
     gap: var(--s4);
   }
+
+  .lc-workbench-panel > .lc-field { max-inline-size: none; }
+  .lc-workbench-panel.is-loading { gap: var(--s3); min-height: 220px; }
+  .lc-workbench-panel.is-elements { display: block; }
 
   .lc-workbench-header {
     display: flex;
@@ -983,68 +987,6 @@
 
   .lc-tabs-panel {
     padding-top: var(--s3);
-  }
-
-  /* ---- Legacy Tab & Form Primitives Compat (Token-Unified Swiss Style) ---- */
-  .card {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s5);
-    padding: var(--s5);
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-lg);
-    min-width: 0;
-  }
-
-  .card.is-elements {
-    display: block;
-  }
-
-  .card.is-single {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .card-main > .field {
-    max-width: none;
-  }
-
-  @container card (min-width: 600px) {
-    .card:not(.is-elements) > .card-main .actions {
-      max-width: 560px;
-    }
-
-    .card:has(> .card-results):not(.is-elements) {
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      align-items: start;
-    }
-  }
-
-  .card-main,
-  .card-results {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s4);
-    min-width: 0;
-  }
-
-  .card-results {
-    position: sticky;
-    top: calc(var(--topbar-h) + var(--s4));
-  }
-
-  @media (max-width: 960px) {
-    .card:has(> .card-results) {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .card-results {
-      position: static;
-    }
-  }
-
-  .card.is-loading {
-    gap: var(--s3);
-    min-height: 220px;
   }
 
   .skeleton-row {

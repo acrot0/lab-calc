@@ -68,7 +68,7 @@ describe('form card width', () => {
      * A track width cannot depend on what fills it, so it is stable across the
      * whole cycle. That is the property being guarded here.
      */
-    const splitRules = bodies('.split:not(:has(> .card.is-elements)):not(:has(> .card.is-wide-result))');
+    const splitRules = bodies('.split:not(.is-wide)');
     expect(splitRules.length, 'no width rule on the split track').toBeGreaterThan(0);
     const capped = splitRules.some((b) => /grid-template-columns:[^;]*612px/.test(b));
     expect(capped, 'the split track is not sized to the form width').toBe(true);
@@ -93,7 +93,7 @@ describe('form card width', () => {
 
   it('should not cap the form column itself', () => {
     // The 560px column cap is what left 289px of the card empty.
-    const mainRules = bodies('.card:not(:has(> .card-results)):not(.is-elements) > .card-main');
+    const mainRules = bodies('.lc-workbench-form');
     const stillCapped = mainRules.some((b) => /max-width:\s*\d+px/.test(b));
     expect(stillCapped, 'the form column is still capped, so the card has dead space').toBe(false);
   });
@@ -101,16 +101,16 @@ describe('form card width', () => {
   it('should let a direct field child of the form fill its column', () => {
     // 化学式 was 327px while the .row beneath it was 560px — two widths in one
     // card. A field that is a direct child of the form must not be capped.
-    const fieldRules = bodies('.card-main > .field');
+    const fieldRules = bodies('.lc-workbench-panel > .lc-field');
     expect(fieldRules.length, 'no rule for a direct field child').toBeGreaterThan(0);
-    const uncapped = fieldRules.some((b) => /max-width:\s*none/.test(b));
+    const uncapped = fieldRules.some((b) => /max-inline-size:\s*none/.test(b));
     expect(uncapped, 'a direct field child is still width-capped').toBe(true);
   });
 
   it('should keep the periodic table out of the width rule', () => {
     // Its .card-main holds an 18-column grid that needs the whole card; an
     // earlier cap squeezed it to 201px against the 764px it wanted.
-    const splitRules = bodies('.split:not(:has(> .card.is-elements)):not(:has(> .card.is-wide-result))');
+    const splitRules = bodies('.split:not(.is-wide)');
     expect(splitRules.length).toBeGreaterThan(0);
     expect(splitRules.some((b) => /grid-template-columns/.test(b))).toBe(true);
   });
@@ -128,7 +128,7 @@ describe('the history panel height', () => {
    * does not move when the viewport does. That is the signature of a constant:
    * `.history-list { max-height: 620px }`.
    *
-   * The panel already had the right rule — `.split > .card { max-height:
+   * The panel already had the right rule — `.split > .work-history { max-height:
    * calc(100dvh - var(--s10)) }`, which is viewport-relative and correct. The
    * list's own 620px cap then stopped the panel from ever reaching it: measured
    * panel 805.2px against its own 894px ceiling, with 185.2px of that being the
@@ -175,7 +175,7 @@ describe('the history panel height', () => {
 
   it('should keep the panel itself viewport-relative', () => {
     // The rule that was already right, and that the list's fixed cap defeated.
-    const cardRules = bodies('.split > .card');
+    const cardRules = bodies('.split > .work-history');
     expect(cardRules.length, 'no rule for the sticky panel').toBeGreaterThan(0);
     const viewportRelative = cardRules.some((b) => /(?:max-)?height:\s*calc\(\s*100d?vh/.test(b));
     expect(viewportRelative, 'the panel no longer tracks the viewport').toBe(true);
@@ -200,7 +200,7 @@ describe('the history panel height', () => {
      * what the chrome leaves, and the empty state keeps the panel at full
      * height instead of collapsing to its own text.
      */
-    const cardRules = bodies('.split > .card');
+    const cardRules = bodies('.split > .work-history');
     const hasHeight = cardRules.some((b) => /(?:^|[;{\s])height:\s*calc\(\s*100d?vh/.test(b));
     expect(hasHeight, '面板只有上限没有高度，内容一少就塌').toBe(true);
   });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { colligative, osmoticPressure, molarMassFromFreezingPoint, SOLVENTS, DILUTE_LIMIT } from '../../core/physical-electro';
-import { WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../LocaleContext.jsx';
@@ -112,7 +112,7 @@ export default function ColligativeTab({ onRecord, onSave, restored }) {
   } : null;
 
   return (
-    <div className="lc-workbench" data-has-output={Boolean(card || err) ? 'true' : 'false'}>
+    <Workbench hasOutput={Boolean(card || err)}>
       <WorkbenchForm title={t('tabs.colligative')} headerAction={<ApparatusArt tab="colligative" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>}>
         <div className="lc-form-grid">
           <FieldControl kind="select" id="coll-mode" label={t('colligative.mode')} value={f.mode} onChange={set('mode')} fullWidth={f.mode === 'osmotic'} options={MODES.map((m) => ({ value: m, label: t(`colligative.mode_${m}`) }))} />
@@ -134,6 +134,6 @@ export default function ColligativeTab({ onRecord, onSave, restored }) {
         {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
         {card ? <ResultCard {...card} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard> : !err && <div className="lc-empty"><ApparatusArt tab="colligative" size={56} /></div>}
       </WorkbenchOutput>
-    </div>
+    </Workbench>
   );
 }
