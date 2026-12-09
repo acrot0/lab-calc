@@ -1844,6 +1844,10 @@ export const zh = {
     hide: '隐藏操作步骤',
   },
   bench: {
+    shortcut: '全局快捷键 Alt+Shift+L',
+    shortcutUnavailable: '快捷键已被占用或当前系统不支持。',
+    openFailed: '无法打开该备份。',
+    messages: '实验台通知',
     open: '实验台模式',
     exit: '退出',
     wakeOn: '屏幕常亮中',

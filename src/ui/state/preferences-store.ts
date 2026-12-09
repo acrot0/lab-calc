@@ -53,6 +53,8 @@ export interface PreferencesState {
   readonly iconStyle: IconStyleId;
   readonly nav: NavPreferences;
   readonly autoSave: boolean;
+  readonly desktopShortcut: boolean;
+  readonly onboardingDone: boolean;
   readonly calcPos: CalcPosition | null;
   readonly installDismissed: boolean;
   readonly disclaimerAccepted: boolean;
@@ -88,6 +90,8 @@ export const DEFAULT_PREFERENCES: PreferencesState = {
     collapsedGroups: [],
   },
   autoSave: false,
+  desktopShortcut: false,
+  onboardingDone: false,
   calcPos: null,
   installDismissed: false,
   disclaimerAccepted: false,
@@ -154,6 +158,8 @@ function sanitizePreferences(raw: unknown, defaults = DEFAULT_PREFERENCES, allId
     iconStyle,
     nav,
     autoSave: typeof obj.autoSave === 'boolean' ? obj.autoSave : DEFAULT_PREFERENCES.autoSave,
+    desktopShortcut: obj.desktopShortcut === true,
+    onboardingDone: obj.onboardingDone === true,
     calcPos,
     installDismissed: typeof obj.installDismissed === 'boolean' ? obj.installDismissed : false,
     disclaimerAccepted: obj.disclaimerAccepted === true,

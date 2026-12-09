@@ -72,6 +72,7 @@ export default function TimersTab({ restored } = {}) {
    */
   useEffect(() => {
     if (!due || acknowledged.has(due.id)) return;
+    benchHaptic('timer');
     try {
       const Ctx = globalThis.AudioContext ?? globalThis.webkitAudioContext;
       if (!Ctx) return;
@@ -200,3 +201,4 @@ export default function TimersTab({ restored } = {}) {
     </WorkbenchPanel>
   );
 }
+import { benchHaptic } from '../../runtime/haptics';

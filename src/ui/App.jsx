@@ -33,6 +33,8 @@ import {
 import { groupOf } from './nav-groups.mjs';
 import { useRecords } from './use-records.mjs';
 import { downloadSealedBundle, mergeEntries } from './export.mjs';
+import { BenchToaster, offerBenchUndo } from './components/BenchToaster.jsx';
+import { benchHaptic } from '../runtime/haptics';
 
 const NoticeModal = lazy(() => import('./components/NoticeModal.jsx'));
 const NavEditor = lazy(() => import('./components/NavEditor.jsx'));
@@ -216,6 +218,7 @@ export default function App({ store: storeProp, ledger = null }) {
   const saveRecord = useCallback((entry) => {
     const [row] = addEntry([], entry);
     changeHistory('HISTORY_ADD', row, (list) => boundHistory([row, ...list.filter((item) => item.id !== row.id)]));
+    benchHaptic('save');
     setPulseKey((k) => k + 1);
   }, [changeHistory]);
 
@@ -469,6 +472,7 @@ export default function App({ store: storeProp, ledger = null }) {
                 onImport={importEntries} onMeta={setMeta} onNote={setNote} onScale={scaleRecord}
                 tour={visible.length === 0} tourTabs={TABS} onGoTo={goTo}
                 onExportExtras={exportExtras} onExportBackup={exportBackup}
+                onOfferUndo={(message, action) => offerBenchUndo(message, t('history.undo'), action)}
                 onCreateGroup={makeGroup} onRenameGroup={rename} onDeleteGroup={dropGroup}
                 onGroupNote={noteGroup} onSetRecordGroup={setRecordGroup}
               />
@@ -477,6 +481,7 @@ export default function App({ store: storeProp, ledger = null }) {
         </div>
 
         <InstallPrompt />
+        <BenchToaster />
 
         <footer className="footer">
           <Icons.notice size={ICON_SIZE.inline} aria-hidden="true" />

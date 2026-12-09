@@ -11,7 +11,7 @@ import {
 } from '../export.mjs';
 import { shortDigest } from '../audit-seal.mjs';
 import { verifyRawBundle as verifyCryptographicBundle } from '../../export/bundle';
-import { SAVE_FAILED, SAVE_VIA_SHARE } from '../../runtime/save-file';
+import { isTauriRuntime, openNativeBackup, SAVE_FAILED, SAVE_VIA_SHARE } from '../../runtime/save-file';
 import EntryMeta from './EntryMeta.jsx';
 import ColumnPicker from './ColumnPicker.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
@@ -154,7 +154,7 @@ export default function HistoryPanel({
   entries, allEntries, deleted = [], groups = [],
   onRemove, onRestore, onReplay, onClear, onImport, onMeta, onScale,
   onNote, onCloseMobile,
-  tour = false, tourTabs = [], onGoTo, onExportExtras, onImportExtras, onExportBackup,
+  tour = false, tourTabs = [], onGoTo, onExportExtras, onImportExtras, onExportBackup, onOfferUndo,
   onCreateGroup, onRenameGroup, onDeleteGroup, onGroupNote, onSetRecordGroup,
 }) {
   const { t, locale } = useI18n();
@@ -245,6 +245,7 @@ export default function HistoryPanel({
    * stays; that is the durable undo, this is the immediate one.
    */
   const undo = useUndo();
+  const offerUndo = onOfferUndo ?? undo.offer;
   /*
    * Deleted records never reach the list, search or not.
    *
@@ -575,7 +576,12 @@ export default function HistoryPanel({
               )}
             </div>
           )}
-          <button className="link-btn" onClick={() => fileRef.current?.click()}>
+          <button className="link-btn" onClick={() => {
+            if (!isTauriRuntime()) { fileRef.current?.click(); return; }
+            void openNativeBackup().then(doImport).catch(() => {
+              setNotice({ kind: 'err', text: t('bench.openFailed') });
+            });
+          }}>
             <Icons.upload size={ICON_SIZE.inline} style={{ verticalAlign: '-1px', marginRight: 3 }} aria-hidden="true" />
             {t('history.import')}
           </button>
@@ -628,7 +634,7 @@ export default function HistoryPanel({
                  */
                 const ids = live.map((e) => e.id);
                 onClear();
-                undo.offer(
+                offerUndo(
                   t('history.undoCleared', { n: ids.length }),
                   // Bulk, because clearing was bulk. Restoring only the first
                   // would read as a partial undo, which is indistinguishable
@@ -1094,7 +1100,7 @@ export default function HistoryPanel({
                         // One record at a time, so the message names it rather than
                         // counting. "Undo" with no object is the version of this
                         // that gets clicked wrongly a second time.
-                        undo.offer(t('history.undoRemoved'), () => onRestore(e.id));
+                        offerUndo(t('history.undoRemoved'), () => onRestore(e.id));
                       }}
                     >
                       {confirming === e.id

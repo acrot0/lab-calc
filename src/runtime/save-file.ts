@@ -20,6 +20,7 @@ export type SaveOutcome =
   | typeof SAVE_VIA_DOWNLOAD
   | typeof SAVE_VIA_TAURI
   | typeof SAVE_VIA_SHARE
+  | 'cancelled'
   | typeof SAVE_FAILED;
 
 export type SaveContent = Blob | Uint8Array | ArrayBufferView | ArrayBuffer | string;
@@ -52,9 +53,20 @@ function isCapacitorNative(capacitor?: CapacitorLike): boolean {
   return Boolean(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
 }
 
-function isTauriRuntime(): boolean {
+export function isTauriRuntime(): boolean {
   const g = globalThis as unknown as TauriSaverGlobal;
   return Boolean(g.__TAURI_INTERNALS__ || g.__TAURI__);
+}
+
+export async function openNativeBackup(): Promise<{ name: string; text(): Promise<string> } | null> {
+  const [{ open }, { readTextFile, stat }] = await Promise.all([
+    import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs'),
+  ]);
+  const file = await open({ multiple: false, filters: [{ name: 'Lab Calc', extensions: ['labcalc', 'json'] }] });
+  if (!file) return null;
+  const details = await stat(file);
+  if (!details.isFile || details.size > 16 * 1024 * 1024) throw new Error('Invalid Lab Calc backup size');
+  return { name: file.split(/[\\/]/).at(-1) ?? '', text: () => readTextFile(file) };
 }
 
 const FILENAME_EXT_RE = /^[^\\/\r\n\0]{1,255}\.[A-Za-z0-9]{1,10}$/;
@@ -288,8 +300,17 @@ export async function saveFile(
       }
     }
     try {
-      if (typeof document === 'undefined') return SAVE_FAILED;
-      downloadInBrowser(toBlob(req.content, mime), req.filename);
+      const [{ save }, { writeFile }] = await Promise.all([
+        import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs'),
+      ]);
+      const extension = req.filename.split('.').at(-1);
+      const file = await save({
+        defaultPath: req.filename,
+        filters: extension && /^[a-z0-9]{1,10}$/i.test(extension)
+          ? [{ name: 'Lab Calc', extensions: [extension] }] : undefined,
+      });
+      if (!file) return 'cancelled';
+      await writeFile(file, await toUint8Array(req.content));
       return SAVE_VIA_TAURI;
     } catch {
       return SAVE_FAILED;

@@ -1016,3 +1016,26 @@
     }
   }
 }
+@layer surfaces {
+  .bench-toast {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+  }
+  .bench-toast-action, .bench-toast-close {
+    color: var(--accent);
+    background: transparent;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-sonner-toast] { animation: none !important; transition: none !important; }
+  }
+}

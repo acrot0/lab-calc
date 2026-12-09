@@ -1834,6 +1834,10 @@ export const en = {
     hide: 'Hide the bench steps',
   },
   bench: {
+    shortcut: 'Global shortcut Alt+Shift+L',
+    shortcutUnavailable: 'This shortcut is already in use or unavailable.',
+    openFailed: 'Could not open that backup.',
+    messages: 'Bench notifications',
     open: 'Bench Mode',
     exit: 'Exit',
     wakeOn: 'Screen awake',

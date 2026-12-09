@@ -158,6 +158,7 @@ export function FieldControl({
     if (!Number.isFinite(next)) return;
     setDraft(null);
     onChange(String(next));
+    if (next !== current) benchHaptic('step');
   };
 
   const renderControl = (): React.ReactNode => {
@@ -475,3 +476,4 @@ export function FieldControl({
     </div>
   );
 }
+import { benchHaptic } from '../../runtime/haptics';

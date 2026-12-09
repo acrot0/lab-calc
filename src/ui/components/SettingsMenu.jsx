@@ -12,6 +12,7 @@ import CustomisePanel from './CustomisePanel.jsx';
 import FieldsPanel from './FieldsPanel.jsx';
 import { ALL_PIPETTE_IDS, normalizeActivePipettes } from '../../core/bench';
 import { usePreferencesStore, usePreferenceSelector } from '../state/preferences-store';
+import { isTauriRuntime } from '../../runtime/save-file';
 
 const CANONICAL_DENSITIES = ['comfortable', 'compact', 'spacious'];
 
@@ -64,11 +65,21 @@ export default function SettingsMenu({ open, onOpenChange }) {
   // Closed by default: see the note on the theme block below.
   const [themeOpen, setThemeOpen] = useState(false);
   const autoSave = usePreferenceSelector((s) => s.autoSave);
+  const desktopShortcut = usePreferenceSelector((s) => s.desktopShortcut);
+  const [shortcutError, setShortcutError] = useState(false);
+  const [shortcutRetry, retryShortcut] = useState(0);
   const preferencesStore = usePreferencesStore();
   const density = usePreferenceSelector((s) => s.density);
   const [activePipettes, savePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const { preference, overrides, setOverride } = useTheme();
   const { locale } = useI18n();
+  useEffect(() => {
+    if (!isTauriRuntime()) return undefined;
+    let active = true;
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('set_bench_shortcut', { enabled: desktopShortcut }))
+      .catch(() => { if (active) setShortcutError(true); });
+    return () => { active = false; };
+  }, [desktopShortcut, shortcutRetry]);
   // Ensure legacy `--density` token overrides never clash with canonical `--density-space`/`--density-type`.
   useEffect(() => {
     if (overrides && '--density' in overrides) {
@@ -211,6 +222,19 @@ export default function SettingsMenu({ open, onOpenChange }) {
             <span className="settings-label">{t('app.setLang')}</span>
             <LocaleSelect />
           </div>
+          {isTauriRuntime() && (
+            <div className="settings-row">
+              <button type="button" className="control" aria-pressed={desktopShortcut && !shortcutError}
+                onClick={() => {
+                  if (shortcutError) retryShortcut((n) => n + 1);
+                  else preferencesStore.update({ desktopShortcut: !desktopShortcut });
+                  setShortcutError(false);
+                }}>
+                {t('bench.shortcut')}
+              </button>
+              {shortcutError && <span role="status">{t('bench.shortcutUnavailable')}</span>}
+            </div>
+          )}
           <div className="settings-row">
             <span className="settings-label">{t('app.setIcons')}</span>
             <IconStyleToggle />
