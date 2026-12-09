@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { PDFDocument } from 'pdf-lib';
+import { decodePDFRawStream, PDFDocument } from 'pdf-lib';
 import { encodePng } from '../scripts/make-icons.mjs';
 import { makeSopPdf } from '../src/runtime/pdf-report';
 import { recipeShareLink, readRecipeShare } from '../src/runtime/share-recipe';
@@ -59,7 +59,11 @@ it('builds a quiet-zone vector QR and an A4 preparation PDF with an integrity su
     expect(Buffer.from(data).subarray(0, 5).toString()).toBe('%PDF-');
     const pdf = await PDFDocument.load(data);
     expect(pdf.getPageCount()).toBe(1);
-    expect(pdf.getPages()[0].getSize()).toEqual({ width: 595.28, height: 841.89 });
+    const page = pdf.getPages()[0];
+    expect(page.getSize()).toEqual({ width: 595.28, height: 841.89 });
+    const streams = page.node.Contents().asArray();
+    const drawing = streams.map((stream) => Buffer.from(decodePDFRawStream(pdf.context.lookup(stream)).decode()).toString()).join('\n');
+    expect(drawing).toMatch(/0 0 0 rg\n[\s\S]*?\nf\nQ/);
     expect(pdf.getTitle()).toBe('实验配液与核验');
     expect(pdf.getSubject()).toMatch(/^ALCOA\+ SHA-256 [0-9a-fA-F]{16}$/);
     expect(context.fillText.mock.calls.some(([line]) => String(line).includes('0.02'))).toBe(true);

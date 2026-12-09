@@ -8,10 +8,10 @@ const origin = 'https://lab-calc.test';
 const browser = await chromium.launch({ executablePath: process.env.LAB_CALC_CHROME });
 
 try {
-  for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [844, 390]]) {
+  for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [844, 390], [1440, 1000]]) {
     const context = await browser.newContext({
-      viewport: { width, height }, isMobile: true, hasTouch: true,
-      reducedMotion: 'reduce', serviceWorkers: 'block',
+      viewport: { width, height }, isMobile: width < 1024, hasTouch: width < 1024,
+      reducedMotion: width === 844 ? 'no-preference' : 'reduce', serviceWorkers: 'block',
     });
     try {
       await context.route('**/*', (route) => {
@@ -23,6 +23,16 @@ try {
       });
       await context.addInitScript(() => {
         localStorage.setItem('lab-calc.preferences.v3', JSON.stringify({ locale: 'en', disclaimerAccepted: true }));
+        const animate = Element.prototype.animate;
+        window.railMotion = [];
+        Element.prototype.animate = function (keyframes, options) {
+          const player = animate.call(this, keyframes, options);
+          if (this.matches('.rail .lc-active-indicator')) {
+            const { duration, easing } = player.effect.getTiming();
+            window.railMotion.push({ duration, easing, properties: keyframes.map(Object.keys) });
+          }
+          return player;
+        };
       });
       const page = await context.newPage();
       const errors = [];
@@ -48,7 +58,10 @@ try {
       assert.equal(layout.client, width, label);
       assert.ok(layout.scroll <= width, `${label}: document overflow`);
       assert.equal(layout.navigation.length, 1, `${label}: one primary navigation`);
-      assert.ok(layout.inputs.length && layout.inputs.every((size) => size >= 16), `${label}: input size ${layout.inputs}`);
+      assert.ok(layout.inputs.length, `${label}: calculator inputs rendered`);
+      if (width < 1024) {
+        assert.ok(layout.inputs.every((size) => size >= 16), `${label}: input size ${layout.inputs}`);
+      }
       if (width < 768) {
         assert.equal(layout.navigation[0], 'mobile-nav', label);
         assert.ok(layout.topbar.height <= 52, `${label}: multi-line top bar (${layout.topbar.height}px)`);
@@ -95,9 +108,20 @@ try {
         assert.equal(await page.locator('.mobile-nav').evaluate((node) => getComputedStyle(node).visibility), 'visible', `${label}: bottom nav restored`);
       } else {
         assert.ok(layout.navigation[0].split(' ').includes('rail'), label);
-        assert.equal(await page.locator('.split').evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1, `${label}: tablet workbench uses one column`);
+        const columns = await page.locator('.split').evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length);
+        assert.equal(columns, width < 1024 ? 1 : 2, `${label}: history track follows the viewport contract`);
       }
       await page.locator('.work button.primary').first().click();
+      if (width === 360 || width >= 1024) {
+        const bench = page.locator('.work > .lc-workbench[data-has-output="true"]').first();
+        await bench.waitFor();
+        const computed = await bench.evaluate((node) => ({
+          columns: getComputedStyle(node).gridTemplateColumns.split(' ').length,
+          resultPosition: getComputedStyle(node.querySelector('.lc-workbench-output')).position,
+        }));
+        assert.equal(computed.columns, width >= 1024 ? 2 : 1, `${label}: workbench container query is reachable`);
+        assert.equal(computed.resultPosition, width >= 1024 ? 'sticky' : 'static', `${label}: result follows the container query`);
+      }
       if (width < 768) {
         await page.locator('.lc-result-primary').first().waitFor();
         await page.evaluate(() => {
@@ -110,6 +134,17 @@ try {
         const box = await readout.boundingBox();
         const header = await page.locator('.topbar').boundingBox();
         assert.ok(box.y >= header.y + header.height && box.x >= 0 && box.x + box.width <= width, `${label}: compact readout clear of top bar`);
+      } else {
+        await page.locator('.rail button[title="Dilute"]').click();
+        await page.locator('.rail button[title="Dilute"][aria-current="page"]').waitFor();
+        const motion = await page.evaluate(() => window.railMotion.at(-1));
+        if (width === 844) {
+          assert.equal(motion?.duration, 200, `${label}: CSS time converts to WAAPI milliseconds`);
+          assert.match(motion.easing, /^linear\(/);
+          assert.deepEqual(motion.properties, [['transform'], ['transform']]);
+        } else {
+          assert.equal(motion, undefined, `${label}: reduced motion skips the spatial animation`);
+        }
       }
       assert.deepEqual(errors, [], label);
       console.log(`${label} passed`);

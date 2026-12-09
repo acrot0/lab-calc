@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-09
+
+### Added
+
+- Carry measured reagent properties into calculators and save stock movements in the same audit event as the calculation. Bottle labels include QR codes and export to SVG, PNG or PDF.
+- Plan total reaction volumes and overage, keep a pipetting checklist, and calculate culture plate volumes from chamber counts.
+- Search records, stock, recipes and tools offline. Share allowlisted recipe inputs through a link or QR code with a local confirmation step.
+- Export individual A4 preparation records with Chinese rendering, an audit digest, recorded uncertainties, and user-selected GHS pictograms.
+- Offer first-run tool presets for four disciplines and optional example inventory.
+- Restore desktop window state, use scoped native file dialogs and an opt-in global shortcut, and feel feedback on Android. Record and stock operations offer a five-second Undo.
+
+### Fixed
+
+- Keep mobile navigation in one row, make room for the software keyboard, and display history in a dedicated phone drawer.
+- Restored the dedicated 24 px Windows ICO frame and the 32 px first frame expected by Tauri.
+
+### Changed
+
+- Align instrument fields and apply native spring easing to navigation indicators, controls and dialogs, with reduced-motion support.
+
 ## [3.0.0] - 2026-12-09
 
 ### Changed

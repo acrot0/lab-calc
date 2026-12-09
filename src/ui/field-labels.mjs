@@ -25,6 +25,19 @@
 
 /** Shared across several tabs, so named once. */
 const COMMON = {
+  cellsPerWell: { zh: '每孔活细胞数', en: 'Live cells per well' },
+  livePerMl: { zh: '活细胞密度 (cells/mL)', en: 'Live cell density (cells/mL)' },
+  plate: { zh: '培养板规格与结果', en: 'Culture plate and results' },
+  plateSetup: { zh: '铺板参数', en: 'Plate seeding inputs' },
+  volumePerWellMl: { zh: '每孔终体积 (mL)', en: 'Final volume per well (mL)' },
+  wells: { zh: '实际铺板孔数', en: 'Wells to seed' },
+  countRows: { zh: '各格活死细胞计数', en: 'Live and dead cells by square' },
+  reactionVolumeUl: { zh: '每管终体积 (µL)', en: 'Final volume per reaction (µL)' },
+  stockRole: { zh: '母液用途', en: 'Stock solution role' },
+  stockMl: { zh: '母液取用量 (mL)', en: 'Stock solution volume (mL)' },
+  standardUncertaintyG: { zh: '质量标准不确定度 (g)', en: 'Standard mass uncertainty (g)' },
+  standardUncertaintyMl: { zh: '体积标准不确定度 (mL)', en: 'Standard volume uncertainty (mL)' },
+  checkedRows: { zh: '已核对的加样步骤', en: 'Verified pipetting steps' },
   formula: { zh: '化学式', en: 'Formula' },
   acidType: { zh: '酸的种类', en: 'Acid type' },
   reactants: { zh: '反应物', en: 'Reactants' },

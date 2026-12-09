@@ -31,10 +31,12 @@ export function ActiveIndicator({ revision, selector }: { revision: string; sele
       const offsetX = x + previous.left - active.left;
       const offsetY = y + previous.top - active.top;
       const style = getComputedStyle(indicator);
+      const slideTime = style.getPropertyValue('--dur-slide').trim();
+      const duration = Number.parseFloat(slideTime) * (slideTime.endsWith('ms') ? 1 : 1000);
       animation.current = indicator.animate([
         { transform: `translate(${offsetX}px, ${offsetY}px) scale(${previous.width / active.width}, ${previous.height / active.height})` },
         { transform: `translate(${x}px, ${y}px) scale(1)` },
-      ], { duration: parseFloat(style.getPropertyValue('--dur-slide')), easing: style.getPropertyValue('--ease-slide').trim() });
+      ], { duration, easing: style.getPropertyValue('--ease-slide').trim() });
     };
     position();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(position) : null;

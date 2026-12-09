@@ -235,7 +235,7 @@
 
   @media (width >= 768px) {
     @supports (grid-template-rows: subgrid) {
-      .lc-form-grid:not(:has(> :not(.lc-field:has(> .lc-field-head + .lc-field-control)))) > .lc-field {
+      .lc-form-grid > .lc-field:has(> .lc-field-head) {
         display: grid;
         grid-row: span 3;
         grid-template-rows: subgrid;

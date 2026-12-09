@@ -59,13 +59,11 @@ export function isTauriRuntime(): boolean {
 }
 
 export async function openNativeBackup(): Promise<{ name: string; text(): Promise<string> } | null> {
-  const [{ open }, { readTextFile, stat }] = await Promise.all([
+  const [{ open }, { readTextFile }] = await Promise.all([
     import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs'),
   ]);
   const file = await open({ multiple: false, filters: [{ name: 'Lab Calc', extensions: ['labcalc', 'json'] }] });
   if (!file) return null;
-  const details = await stat(file);
-  if (!details.isFile || details.size > 16 * 1024 * 1024) throw new Error('Invalid Lab Calc backup size');
   return { name: file.split(/[\\/]/).at(-1) ?? '', text: () => readTextFile(file) };
 }
 

@@ -912,7 +912,7 @@ function checkDesktopContainers(errors) {
   if (ico.length < 102 || ico.readUInt32LE(0) !== 0x10000 || ico.readUInt16LE(4) !== 6) {
     errors.push(`${icoPath}: expected a six-resolution Windows icon`);
   } else {
-    for (const [i, size] of [16, 32, 48, 64, 128, 256].entries()) {
+    for (const [i, size] of [32, 16, 24, 48, 64, 256].entries()) {
       const at = 6 + i * 16;
       const length = ico.readUInt32LE(at + 8);
       const offset = ico.readUInt32LE(at + 12);

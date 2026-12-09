@@ -117,9 +117,10 @@ describe('QuickJump', () => {
     await mountEn({ open: true, onClose: () => {}, tabs, entries, onGoTo: () => {}, onReplay: () => {} });
     const input = document.querySelector('.quick-jump-input input');
     await type(input, 'buffer');
-    const labels = [...document.querySelectorAll('.quick-jump-item .quick-jump-label')]
+    const labels = [...document.querySelectorAll('[data-qj-kind="tab"] .quick-jump-label')]
       .map((el) => el.textContent);
     expect(labels).toEqual(['Buffer']);
+    expect([...document.querySelectorAll('.quick-jump-item .quick-jump-label')].some((node) => /PBS|TAE/.test(node.textContent))).toBe(true);
   });
 
   it('should move the selection with the arrows and open with Enter', async () => {

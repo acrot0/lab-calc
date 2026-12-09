@@ -12,7 +12,6 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "fs:allow-read-text-file",
-    "fs:allow-write-file",
-    "fs:allow-stat"
+    "fs:allow-write-file"
   ]
 }

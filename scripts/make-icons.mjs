@@ -148,7 +148,7 @@ const DESKTOP_PNGS = [
   ...[30, 44, 71, 89, 107, 142, 150, 284, 310].map((size) => [`Square${size}x${size}Logo`, size]),
 ];
 const BUCKETS = [['mdpi', 48, 108], ['hdpi', 72, 162], ['xhdpi', 96, 216], ['xxhdpi', 144, 324], ['xxxhdpi', 192, 432]];
-const ICO_SIZES = [16, 32, 48, 64, 128, 256];
+const ICO_SIZES = [32, 16, 24, 48, 64, 256];
 const ICNS_SIZES = [
   ['icp4', 16], ['icp5', 32], ['icp6', 64], ['ic07', 128], ['ic08', 256], ['ic09', 512], ['ic10', 1024],
   ['ic11', 32], ['ic12', 64], ['ic13', 256], ['ic14', 512],

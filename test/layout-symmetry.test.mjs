@@ -70,8 +70,8 @@ describe('form card width', () => {
      */
     const splitRules = bodies('.split:not(.is-wide)');
     expect(splitRules.length, 'no width rule on the split track').toBeGreaterThan(0);
-    const capped = splitRules.some((b) => /grid-template-columns:[^;]*612px/.test(b));
-    expect(capped, 'the split track is not sized to the form width').toBe(true);
+    const instrumentFirst = splitRules.some((body) => /grid-template-columns:\s*minmax\(0, 1fr\) minmax\(var\(--history-w\), 28%\)/.test(body));
+    expect(instrumentFirst, 'the workbench should get the larger, flexible track').toBe(true);
   });
 
   it('should not size the card from whether it has results', () => {

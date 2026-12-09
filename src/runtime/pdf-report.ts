@@ -43,7 +43,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
 }
 
 export async function makeSopPdf(entry: Entry, locale: 'en' | 'zh', sections: ReportSections, selectedHazards: readonly string[] = []): Promise<Uint8Array> {
-  const { PDFDocument } = await import('pdf-lib');
+  const { PDFDocument, rgb } = await import('pdf-lib');
   if (typeof document === 'undefined') throw new Error('A browser canvas is required for the preparation report');
   await document.fonts?.ready;
   const copy = JSON.parse(JSON.stringify(entry)) as Entry;
@@ -136,7 +136,7 @@ export async function makeSopPdf(entry: Entry, locale: 'en' | 'zh', sections: Re
   }
   const share = recipeShareLink(copy);
   const qr = await recipeQr(share ?? `LC1|ALCOA+${digest}`);
-  last.drawSvgPath(qr.path, { x: WIDTH - LEFT - 80, y: 117, scale: 80 / qr.size });
+  last.drawSvgPath(qr.path, { x: WIDTH - LEFT - 80, y: 117, scale: 80 / qr.size, color: rgb(0, 0, 0) });
   return pdf.save();
 
 }

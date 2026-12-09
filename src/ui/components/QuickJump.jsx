@@ -345,6 +345,7 @@ export default function QuickJump({
                 id={`${listId}-${i}`}
                 aria-selected={resultIndex === i}
                 data-qj-index={i}
+                data-qj-kind="tab"
                 className={`quick-jump-item${resultIndex === i ? ' is-selected' : ''}`}
                 onMouseEnter={() => setSelected(i + offset)}
                 onClick={() => choose(rows[i])}

@@ -410,6 +410,7 @@ button.ghost:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .history-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);

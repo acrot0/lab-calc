@@ -653,23 +653,21 @@
 
   .split {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--history-w);
     gap: var(--s4);
     min-width: 0;
     align-items: start;
   }
 
   .split:not(.is-wide) {
-    grid-template-columns: minmax(0, 612px) minmax(320px, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(var(--history-w), 28%);
   }
 
   .split > .work-history {
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - var(--s10));
-    max-height: calc(100dvh - var(--s10));
+    height: calc(100dvh - var(--safe-top) - var(--topbar-h) - var(--s8));
     position: sticky;
-    top: var(--s5);
+    top: calc(var(--safe-top) + var(--topbar-h) + var(--s4));
   }
 
   .history-list {

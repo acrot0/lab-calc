@@ -330,7 +330,18 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
           </ResultCard>
         )}
         {shown?.mode === 'purity' && <ResultCard title={t('bio.mode_purity')} value={shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3)} raw={shown.ratio260280 ?? undefined} unit="A260/A280" note={t(`bio.verdict_${shown.verdict}`)} rows={[{ label: t('bio.ratio260230'), value: shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3), raw: shown.ratio260230 ?? undefined }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
-        {shown?.mode === 'dilution' && <ResultCard title={t('bio.mode_dilution')} value={fmt(shown.sampleUl, 4)} raw={shown.sampleUl} unit="µL" note={t('bio.dilutionNote', { diluent: fmt(shown.diluentUl, 4), total: fmt(shown.totalUl, 4) })} rows={[{ label: t('bio.diluent'), value: fmt(shown.diluentUl, 4), unit: 'µL', raw: shown.diluentUl }, { label: t('bio.fold'), value: `1 : ${fmt(shown.fold, 4)}`, raw: shown.fold }]} onSave={run} locale={locale}><StockDeduction allowed={canDeduct && Boolean(selectedBottle?.stockConc)} bottle={selectedBottle} amount={shown.sampleUl / 1000} unit="mL" run={run} /><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'dilution' && (
+          <ResultCard title={t('bio.mode_dilution')} value={fmtSci(shown.sampleUl, 4)} raw={shown.sampleUl} unit="µL"
+            note={t('bio.dilutionNote', { diluent: fmtSci(shown.diluentUl, 4), total: fmtSci(shown.totalUl, 4) })}
+            rows={[
+              { label: t('bio.diluent'), value: fmtSci(shown.diluentUl, 4), unit: 'µL', raw: shown.diluentUl },
+              { label: t('bio.fold'), value: `1 : ${fmtSci(shown.fold, 4)}`, raw: shown.fold },
+            ]}
+            onSave={run} locale={locale}>
+            <StockDeduction allowed={canDeduct && Boolean(selectedBottle?.stockConc)} bottle={selectedBottle} amount={shown.sampleUl / 1000} unit="mL" run={run} />
+            <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
+          </ResultCard>
+        )}
         {shown?.mode === 'oligo' && <ResultCard title={t('bio.mode_oligo')} value={fmt(shown.nmolPerUl, 4)} raw={shown.nmolPerUl} unit="nmol/µL" note={t('bio.oligoNote', { m: fmt(shown.molarMass, 2) })} rows={[{ label: t('bio.concUgMl'), value: fmtSci(shown.ugPerMl, 4), unit: 'µg/mL', raw: shown.ugPerMl }, { label: t('bio.gc'), value: `${fmt(shown.gc * 100, 1)} %`, raw: shown.gc * 100 }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'seeding' && <ResultCard title={t('bio.mode_seeding')} value={fmt(shown.volumeUl, 4)} raw={shown.volumeUl} unit="µL" note={t('bio.seedingNote', { cells: fmtSci(shown.cellsNeeded, 4), vol: fmt(n(f.cultureVol), 3) })} rows={[{ label: t('bio.dilutionFold'), value: `1 : ${fmt(shown.dilution, 4)}`, raw: shown.dilution }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'doubling' && <ResultCard title={t('bio.mode_doubling')} value={shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3)} raw={Number.isFinite(shown.doublingTimeH) ? shown.doublingTimeH : undefined} unit="h" note={t('bio.doublingNote', { n: fmt(shown.doublings, 3) })} rows={[{ label: t('bio.doublings'), value: fmt(shown.doublings, 3), raw: shown.doublings }, { label: t('bio.ratePerH'), value: `${fmt(shown.ratePerH, 4)} /h`, raw: shown.ratePerH }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
