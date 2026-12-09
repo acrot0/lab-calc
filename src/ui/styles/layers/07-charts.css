@@ -97,12 +97,17 @@
     pointer-events: none;
   }
 
-  .lc-plot-readout {
+  .lc-plot-readout-anchor {
     position: absolute;
     top: var(--s2);
-    left: var(--plot-anchor, 50%);
-    transform: translateX(-50%);
+    inset-inline: 0;
     z-index: var(--z-base);
+    pointer-events: none;
+  }
+
+  .lc-plot-readout {
+    width: max-content;
+    transform: translateX(-50%);
     padding: var(--s1) var(--s2);
     background: var(--surface-2);
     border: 1px solid var(--rule-strong);
@@ -114,6 +119,15 @@
     pointer-events: none;
     max-inline-size: 44%;
     overflow-wrap: anywhere;
+  }
+
+  .lc-plot-probe { pointer-events: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .lc-plot-probe { animation: lc-probe-lock var(--dur-tactile) var(--ease-tactile); }
+  }
+  @keyframes lc-probe-lock {
+    from { transform: scale(.75); opacity: .6; }
+    to { transform: none; opacity: 1; }
   }
 
   .lc-plot-legend {

@@ -5,7 +5,7 @@
    ========================================================================== */
 
 @layer surfaces {
-  .rail-inner, .quick-jump-list { position: relative; isolation: isolate; }
+  .rail-inner, .quick-jump-list, .lc-segmented { position: relative; isolation: isolate; }
   .mobile-nav { isolation: isolate; }
 
   .lc-active-indicator {
@@ -18,13 +18,15 @@
     background: var(--accent-soft);
     box-shadow: var(--shadow-card);
     transform: translate(var(--indicator-x, 0px), var(--indicator-y, 0px));
+    transform-origin: top left;
     opacity: 0;
     pointer-events: none;
-    transition: transform var(--dur-fx-m) var(--ease-out), width var(--dur-fx-m) var(--ease-out), height var(--dur-fx-m) var(--ease-out);
   }
 
   .lc-active-indicator[data-ready] { opacity: 1; }
-  .lc-active-indicator[data-ready] ~ :is(.is-selected, [aria-current="page"], .is-current) { background: transparent; }
+  .lc-active-indicator[data-ready] ~ :is(.is-selected, [aria-current="page"], [aria-pressed="true"], .is-current) { background: transparent; }
+  .lc-segmented .lc-active-indicator { background: var(--surface); border: 1px solid var(--rule); }
+  .lc-segmented .lc-active-indicator[data-ready] ~ [aria-pressed="true"] { border-color: transparent; }
   .quick-jump-label mark { background: var(--accent-soft); color: var(--ink); font-weight: 700; }
   .quick-jump-instant[data-current="true"] { outline: 1px solid var(--accent); outline-offset: 2px; }
 
@@ -34,7 +36,7 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .quick-jump { animation: lc-command-open var(--dur-fx-m) var(--ease-out); }
+    .quick-jump { animation: lc-command-open var(--dur-sheet-in) var(--ease-sheet); }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -572,7 +574,6 @@
     border-radius: var(--r-md);
     overflow-y: auto;
     overflow-x: hidden;
-    transition: width var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
   }
 
   .rail.is-open {

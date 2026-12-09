@@ -529,8 +529,9 @@ export default function HistoryPanel({
     >
       <div className="history-head">
         <h2>
-          <Icons.history size={ICON_SIZE.inline} style={{ verticalAlign: '-2px', marginRight: 6 }} aria-hidden="true" />
+          <Icons.history size={ICON_SIZE.inline} aria-hidden="true" />
           {t('history.title')}
+          <span className="history-counter" key={entries.length}>{entries.length}</span>
         </h2>
         <div className="head-actions">
           {onCloseMobile && <button ref={closeMobileRef} type="button" className="icon-btn" aria-label={t('convert.calcClose')} onClick={onCloseMobile}><Icons.close size={ICON_SIZE.control} aria-hidden="true" /></button>}

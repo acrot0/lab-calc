@@ -28,7 +28,7 @@
       border-bottom: none;
 
       padding-bottom: var(--safe-bottom);
-      animation: sheet-in var(--dur-move-m) var(--ease-out);
+      animation: sheet-in var(--dur-sheet-in) var(--ease-sheet);
     }
   .calc-head::before {
       content: '';
@@ -45,8 +45,8 @@
 }
 
 @keyframes sheet-in {
-  from { transform: translateY(100%); }
-  to { transform: none; }
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
 }
 
 .calc-head {

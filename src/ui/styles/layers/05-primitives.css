@@ -63,12 +63,19 @@
   }
 
   @keyframes lc-readout-settle {
-    from { background-color: var(--accent-soft); }
-    to { background-color: transparent; }
+    from { opacity: .75; transform: translateY(2px); }
+    to { opacity: 1; transform: none; }
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .lc-result-value { animation: lc-readout-settle var(--dur-fx-l) var(--ease-out); }
+    .lc-result-value { animation: lc-readout-settle var(--dur-readout) var(--ease-out); }
+    :is(.lc-btn, .lc-seg-btn, .lc-chip, .mobile-nav-item, .calc-key, .lc-field-stepper button) {
+      transition: transform var(--dur-tactile) var(--ease-tactile);
+    }
+    :is(.lc-btn, .lc-seg-btn, .lc-chip, .mobile-nav-item, .calc-key, .lc-field-stepper button):active:not(:disabled) {
+      transform: scale(.96);
+      transition-duration: 75ms;
+    }
   }
   /* ---- Buttons ---- */
   .lc-btn {
@@ -170,7 +177,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--s4);
+    gap: var(--s5);
   }
 
   .lc-workbench-panel {
@@ -180,7 +187,7 @@
     padding: var(--s5);
     display: flex;
     flex-direction: column;
-    gap: var(--s4);
+    gap: var(--s5);
   }
 
   .lc-workbench-panel > .lc-field { max-inline-size: none; }
@@ -219,24 +226,37 @@
   .lc-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s3);
+    gap: var(--s4) var(--s3);
   }
 
   .lc-form-grid--1 {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  @media (max-width: 639.98px) {
+  @media (width >= 768px) {
+    @supports (grid-template-rows: subgrid) {
+      .lc-form-grid:not(:has(> :not(.lc-field:has(> .lc-field-head + .lc-field-control)))) > .lc-field {
+        display: grid;
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+        row-gap: 6px;
+        align-content: start;
+      }
+    }
+  }
+
+  @media (width < 768px) {
     .lc-form-grid {
       grid-template-columns: minmax(0, 1fr);
     }
+    .lc-workbench-panel { padding: var(--s4); }
   }
 
   /* ---- FieldControl (7 States: default, hover, focus, active, disabled, error, warning) ---- */
   .lc-field {
     display: flex;
     flex-direction: column;
-    gap: var(--s1);
+    gap: 6px;
     min-width: 0;
   }
 
@@ -249,6 +269,7 @@
     align-items: baseline;
     justify-content: space-between;
     gap: var(--s2);
+    min-height: 1lh;
   }
 
   .lc-field-label {
@@ -369,8 +390,8 @@
   .lc-segmented {
     display: inline-flex;
     width: 100%;
-    padding: 3px;
-    gap: 3px;
+    padding: var(--s1);
+    gap: var(--s1);
     background: var(--surface-2);
     border: 1px solid var(--rule);
     border-radius: var(--r-sm);
@@ -384,6 +405,7 @@
     font-size: var(--t-sm);
     font-weight: 500;
     color: var(--ink-soft);
+    border: 1px solid transparent;
     transition:
       background-color var(--dur-fast) var(--ease),
       color var(--dur-fast) var(--ease);
@@ -537,8 +559,13 @@
     box-shadow: var(--shadow-card);
   }
 
+  @media (width < 768px) {
+    .lc-result { padding: var(--s4); }
+  }
+
   .lc-result-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--s2);
@@ -552,6 +579,7 @@
 
   .lc-result-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--s1);
   }
@@ -813,7 +841,7 @@
     z-index: var(--z-modal-scrim);
     background: var(--scrim);
     opacity: 0;
-    transition: opacity var(--dur-fx-m) var(--ease);
+    transition: opacity var(--dur-sheet-in) var(--ease-sheet);
   }
 
   .lc-dialog-backdrop[data-open] {
@@ -833,6 +861,7 @@
     width: min(560px, calc(100vw - 2rem));
     max-height: calc(100dvh - 3rem);
     overflow-y: auto;
+    overscroll-behavior: contain;
     transform: translate(-50%, -50%) scale(1);
     background: var(--surface);
     border: 1px solid var(--rule-strong);
@@ -842,7 +871,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--s4);
-    transition: opacity var(--dur-fx-m) var(--ease-out), transform var(--dur-fx-m) var(--ease-out);
+    transition: opacity var(--dur-sheet-in) var(--ease-sheet), transform var(--dur-sheet-in) var(--ease-sheet);
   }
 
   .lc-dialog-popup[data-starting-style],
@@ -850,6 +879,8 @@
     opacity: 0;
     transform: translate(-50%, -48%) scale(0.97);
   }
+
+  :is(.lc-dialog-backdrop, .lc-dialog-popup)[data-ending-style] { transition-duration: var(--dur-sheet-out); }
 
   .lc-dialog-head {
     display: flex;

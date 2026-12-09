@@ -4,6 +4,7 @@ import { readNumberField, safeEvaluate } from '../field-input.mjs';
 import { claimField, registerField } from '../field-bridge.mjs';
 import { Icons } from '../icons.jsx';
 import { formatTypographicMinus } from './WorkedSteps';
+import { ActiveIndicator } from './ActiveIndicator';
 
 export type FieldKind =
   | 'number'
@@ -279,6 +280,7 @@ export function FieldControl({
     if (kind === 'segmented') {
       return (
         <div className="lc-segmented" role="group" aria-labelledby={`${fieldId}-label`}>
+          <ActiveIndicator revision={String(value)} selector='[aria-pressed="true"]' />
           {options.map((opt) => {
             const active = String(value) === opt.value;
             return (

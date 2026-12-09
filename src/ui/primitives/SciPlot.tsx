@@ -608,9 +608,11 @@ export function SciPlot({
           {/* Interactive Crosshair */}
           {hover && (
             <g>
-              <line x1={hover.sx} y1={PAD.top} x2={hover.sx} y2={PAD.top + plotH} className="lc-plot-crosshair" />
-              <line x1={PAD.left} y1={hover.sy} x2={PAD.left + plotW} y2={hover.sy} className="lc-plot-crosshair" />
-              <circle cx={hover.sx} cy={hover.sy} r={4.5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={1.5} />
+              <line x1={0} y1={PAD.top} x2={0} y2={PAD.top + plotH} style={{ transform: `translateX(${hover.sx}px)` }} className="lc-plot-crosshair" />
+              <line x1={PAD.left} y1={0} x2={PAD.left + plotW} y2={0} style={{ transform: `translateY(${hover.sy}px)` }} className="lc-plot-crosshair" />
+              <g style={{ transform: `translate(${hover.sx}px, ${hover.sy}px)` }}>
+                <circle className="lc-plot-probe" r={4.5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={1.5} />
+              </g>
             </g>
           )}
 
@@ -631,13 +633,14 @@ export function SciPlot({
 
         {hover && (
           <div
-            className="lc-plot-readout"
-            style={{ '--plot-anchor': `${Math.min(78, Math.max(22, 100 * hover.sx / width))}%` } as React.CSSProperties}
-            aria-live="polite"
+            className="lc-plot-readout-anchor"
+            style={{ transform: `translateX(${Math.min(78, Math.max(22, 100 * hover.sx / width))}%)` }}
           >
-            {hover.seriesLabel} · x={fmtTick(hover.x)}
-            {xUnit ? ` ${xUnit}` : ''}, y={fmtTick(hover.y)}
-            {yUnit ? ` ${yUnit}` : ''}
+            <div className="lc-plot-readout" aria-live="polite">
+              {hover.seriesLabel} · x={fmtTick(hover.x)}
+              {xUnit ? ` ${xUnit}` : ''}, y={fmtTick(hover.y)}
+              {yUnit ? ` ${yUnit}` : ''}
+            </div>
           </div>
         )}
       </div>

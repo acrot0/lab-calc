@@ -166,9 +166,6 @@ select.control {
   max-height: calc(100dvh - var(--s10));
   box-shadow: var(--shadow-1);
   overflow: hidden;
-  transition: width var(--dur) var(--ease),
-              background var(--dur) var(--ease),
-              box-shadow var(--dur) var(--ease);
 }
 
 .rail-inner {
@@ -303,7 +300,7 @@ select.control {
 
 .nav-sheet {
   box-shadow: var(--shadow-3);
-  animation: sheet-in var(--dur-move-m) var(--ease-out);
+  animation: sheet-in var(--dur-sheet-in) var(--ease-sheet);
 
   padding-bottom: var(--nav-h);
 }
@@ -580,12 +577,12 @@ select.control {
 }
 
 @keyframes card-in-forward {
-  from { opacity: 0; transform: translateX(10px) translateY(3px); }
+  from { opacity: 0; transform: translateX(4px); }
   to   { opacity: 1; transform: none; }
 }
 
 @keyframes card-in-backward {
-  from { opacity: 0; transform: translateX(-10px) translateY(3px); }
+  from { opacity: 0; transform: translateX(-4px); }
   to   { opacity: 1; transform: none; }
 }
 

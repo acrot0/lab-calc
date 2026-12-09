@@ -60,6 +60,14 @@
     --ease-fx-crisp: cubic-bezier(0.2, 0, 0, 1);
     --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-spring-spatial: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-tactile: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-sheet: var(--ease-tactile);
+    --ease-slide: var(--ease-tactile);
+    --dur-tactile: 180ms;
+    --dur-sheet-in: 260ms;
+    --dur-sheet-out: 160ms;
+    --dur-slide: 200ms;
+    --dur-readout: 320ms;
     --dur-fx-s: 120ms;
     --dur-fx-m: 180ms;
     --dur-fx-l: 240ms;
@@ -172,6 +180,14 @@
   }
 
   /* ---- Canonical Density Presets ---- */
+  @supports (transition-timing-function: linear(0, 1)) {
+    :root {
+      --ease-tactile: linear(0, 0.77 25%, 1.05 52%, 0.99 78%, 1);
+      --ease-sheet: linear(0, 0.59 24%, 0.96 52%, 1.02 72%, 1);
+      --ease-slide: linear(0, 0.54 25%, 0.95 54%, 1.02 76%, 1);
+    }
+  }
+
   [data-density="compact"] {
     --density-space: 0.82;
     --density-type: 0.94;

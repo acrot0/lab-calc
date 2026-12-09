@@ -183,7 +183,9 @@ export function ResultCard({
         <h3 className="lc-result-title">{title}</h3>
         <div className="lc-result-actions">
           <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={handleCopy}>
-            {copyState === 'copied' && <Icons.check size={15} aria-hidden="true" />}
+            <span className="lc-copy-icon" key={copyState}>
+              {copyState === 'copied' ? <Icons.check size={15} aria-hidden="true" /> : <Icons.copy size={15} aria-hidden="true" />}
+            </span>
             {copyState === 'idle' ? labels.copy : labels[copyState]}
           </button>
           {onSave && (

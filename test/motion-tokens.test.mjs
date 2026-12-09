@@ -64,6 +64,15 @@ function tokenMs(name, seen = new Set()) {
 }
 
 describe('motion duration scales', () => {
+  it('provides a guarded spring, a quicker exit, and a stable readout pulse', () => {
+    for (const token of ['tactile', 'sheet', 'slide']) {
+      expect(css).toMatch(new RegExp(`--ease-${token}:\\s*linear\\(`));
+    }
+    expect(css).toContain('@supports (transition-timing-function: linear(0, 1))');
+    expect(tokenMs('dur-sheet-out')).toBeLessThan(tokenMs('dur-sheet-in'));
+    expect(tokenMs('dur-readout')).toBe(320);
+  });
+
   it('should declare a spatial scale for movement', () => {
     // Three steps, so a caller can say "small move" or "large move" rather
     // than reaching for one value and stretching it.
