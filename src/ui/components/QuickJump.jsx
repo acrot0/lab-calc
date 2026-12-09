@@ -2,7 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { useNavOrder } from '../NavOrderContext.jsx';
+import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { searchQuickJump, moveSelection, instantEval, uiFallback } from '../quick-jump.mjs';
+
+function highlightMatch(text, query) {
+  const needle = query.trim();
+  const index = needle ? text.toLowerCase().indexOf(needle.toLowerCase()) : -1;
+  if (index < 0) return text;
+  const end = index + needle.length;
+  return <>{text.slice(0, index)}<mark>{text.slice(index, end)}</mark>{text.slice(end)}</>;
+}
 
 /**
  * The quick-jump palette: one box that searches every tab and every saved
@@ -64,6 +73,8 @@ export default function QuickJump({
     ...results.tabs.map((r) => ({ kind: 'tab', ...r })),
     ...results.history.map((r) => ({ kind: 'history', ...r })),
   ], [results]);
+  const offset = instant?.prefillInputs ? 1 : 0;
+  const resultIndex = selected - offset;
 
   /*
    * Every change of the query resets the cursor to the first row: a cursor
@@ -96,8 +107,8 @@ export default function QuickJump({
       ?.querySelectorAll('[data-qj-index]')
       // jsdom does not implement `scrollIntoView`; guard rather than stub, so
       // the component itself is honest in any environment.
-      ?.[selected]?.scrollIntoView?.({ block: 'nearest' });
-  }, [selected]);
+      ?.[resultIndex]?.scrollIntoView?.({ block: 'nearest' });
+  }, [resultIndex]);
 
   if (!open) return null;
 
@@ -108,9 +119,10 @@ export default function QuickJump({
     onClose();
   }
 
-  function openWeighPrefill() {
-    if (!instant || instant.kind !== 'weigh') return;
-    if (onPrefill) onPrefill('weigh', instant.prefillInputs);
+  function openInstantPrefill() {
+    if (!instant?.prefillInputs) return;
+    if (onPrefill) onPrefill(instant.kind, instant.prefillInputs);
+    else if (instant.kind === 'buffer') onGoTo?.('buffer');
     else if (onReplay) onReplay({ kind: 'stockFromSolid', inputs: instant.prefillInputs });
     else onGoTo?.('weigh');
     onClose();
@@ -119,9 +131,9 @@ export default function QuickJump({
   async function copyInstant() {
     if (!instant?.answerText) return;
     try {
-      await navigator?.clipboard?.writeText?.(instant.answerText);
+      await navigator.clipboard.writeText(instant.answerText);
     } catch {
-      // Clipboard may be unavailable in restricted contexts; still surface feedback safely.
+      return;
     }
     setCopied(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -131,14 +143,14 @@ export default function QuickJump({
   function onKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelected((i) => moveSelection(i, 1, rows.length));
+      setSelected((i) => moveSelection(i, 1, rows.length + offset));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelected((i) => moveSelection(i, -1, rows.length));
+      setSelected((i) => moveSelection(i, -1, rows.length + offset));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (rows[selected]) choose(rows[selected]);
-      else if (instant?.kind === 'weigh') openWeighPrefill();
+      if (resultIndex < 0) openInstantPrefill();
+      else if (rows[resultIndex]) choose(rows[resultIndex]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
@@ -167,6 +179,7 @@ export default function QuickJump({
             role="combobox"
             aria-expanded="true"
             aria-controls={listId}
+            aria-activedescendant={rows[resultIndex] ? `${listId}-${resultIndex}` : undefined}
             aria-autocomplete="list"
             placeholder={t('quickJump.placeholder')}
             value={query}
@@ -179,6 +192,7 @@ export default function QuickJump({
         {instant && (
           <div
             className="quick-jump-instant"
+            data-current={resultIndex < 0 || undefined}
             role="region"
             aria-label={tx('quickJump.instantTitle')}
             style={{
@@ -252,11 +266,11 @@ export default function QuickJump({
                 {copied && <Icons.check size={ICON_SIZE.inline} aria-hidden="true" />}
                 {copied ? tx('quickJump.copied') : tx('quickJump.copy')}
               </button>
-              {instant.kind === 'weigh' && (
+              {instant.prefillInputs && (
                 <button
                   type="button"
                   className="quick-jump-instant-btn is-primary"
-                  onClick={openWeighPrefill}
+                  onClick={openInstantPrefill}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -273,7 +287,7 @@ export default function QuickJump({
                   }}
                 >
                   <Icons.weigh size={ICON_SIZE.inline} aria-hidden="true" />
-                  {tx('quickJump.openWeigh')}
+                  {instant.kind === 'buffer' ? t('tabs.buffer') : tx('quickJump.openWeigh')}
                 </button>
               )}
             </div>
@@ -287,6 +301,7 @@ export default function QuickJump({
           role="listbox"
           aria-label={t('quickJump.results', { n: rows.length })}
         >
+          <ActiveIndicator revision={`${query}:${resultIndex}`} selector='[aria-selected="true"]' />
           {/*
            * Groups inside a listbox are `role=group` with their own label —
            * a bare presentation div between the options is invalid APG and
@@ -304,14 +319,15 @@ export default function QuickJump({
                 type="button"
                 key={r.id}
                 role="option"
-                aria-selected={selected === i}
+                id={`${listId}-${i}`}
+                aria-selected={resultIndex === i}
                 data-qj-index={i}
-                className={`quick-jump-item${selected === i ? ' is-selected' : ''}`}
-                onMouseEnter={() => setSelected(i)}
+                className={`quick-jump-item${resultIndex === i ? ' is-selected' : ''}`}
+                onMouseEnter={() => setSelected(i + offset)}
                 onClick={() => choose(rows[i])}
               >
                 {TabIcon && <TabIcon size={ICON_SIZE.inline} aria-hidden="true" />}
-                <span className="quick-jump-label">{t(`tabs.${r.id}`)}</span>
+                <span className="quick-jump-label">{highlightMatch(t(`tabs.${r.id}`), query)}</span>
                 {r.id === current && (
                   <span className="quick-jump-now">{t('quickJump.current')}</span>
                 )}
@@ -331,14 +347,15 @@ export default function QuickJump({
                 type="button"
                 key={r.id}
                 role="option"
-                aria-selected={selected === i}
+                id={`${listId}-${i}`}
+                aria-selected={resultIndex === i}
                 data-qj-index={i}
-                className={`quick-jump-item${selected === i ? ' is-selected' : ''}`}
-                onMouseEnter={() => setSelected(i)}
+                className={`quick-jump-item${resultIndex === i ? ' is-selected' : ''}`}
+                onMouseEnter={() => setSelected(i + offset)}
                 onClick={() => choose(rows[i])}
               >
                 <Icons.history size={ICON_SIZE.inline} aria-hidden="true" />
-                <span className="quick-jump-label">{r.summary}</span>
+                <span className="quick-jump-label">{highlightMatch(r.summary, query)}</span>
               </button>
             );
           })}

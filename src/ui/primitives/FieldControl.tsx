@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { looksLikeExpression } from '../../core/expression';
 import { readNumberField, safeEvaluate } from '../field-input.mjs';
 import { claimField, registerField } from '../field-bridge.mjs';
+import { Icons } from '../icons.jsx';
 import { formatTypographicMinus } from './WorkedSteps';
 
 export type FieldKind =
@@ -145,6 +146,19 @@ export function FieldControl({
     }
   };
 
+  const increment = Number(step);
+  const hasStepper = Number.isFinite(increment) && increment > 0;
+  const changeByStep = (direction: number): void => {
+    const lower = min === undefined ? -Infinity : Number(min);
+    const upper = max === undefined ? Infinity : Number(max);
+    const current = readNumberField(draft ?? String(value ?? '')) ?? Math.max(lower, Math.min(upper, 0));
+    const delta = hasStepper ? increment : 10 ** (Math.floor(Math.log10(Math.abs(current) || 1)) - 1);
+    const next = Math.max(lower, Math.min(upper, Number((current + direction * delta).toPrecision(15))));
+    if (!Number.isFinite(next)) return;
+    setDraft(null);
+    onChange(String(next));
+  };
+
   const renderControl = (): React.ReactNode => {
     if (kind === 'number') {
       const shown = draft ?? (value === null || value === undefined ? '' : String(value));
@@ -166,7 +180,22 @@ export function FieldControl({
             aria-describedby={describedBy}
             onChange={handleNumberChange}
             onBlur={() => setDraft(null)}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+              event.preventDefault();
+              changeByStep(event.key === 'ArrowUp' ? 1 : -1);
+            }}
           />
+          {hasStepper && (
+            <div className="lc-field-stepper">
+              <button type="button" aria-label={`${label} −`} disabled={disabled} onClick={() => changeByStep(-1)}>
+                <Icons.subtract size={15} aria-hidden="true" />
+              </button>
+              <button type="button" aria-label={`${label} +`} disabled={disabled} onClick={() => changeByStep(1)}>
+                <Icons.add size={15} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           {units && units.length > 0 && onUnitChange && (
             <select
               className="lc-field-unit-select"

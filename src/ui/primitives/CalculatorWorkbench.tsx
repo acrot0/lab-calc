@@ -23,6 +23,7 @@ export interface WorkbenchFormProps {
   subtitle?: React.ReactNode;
   headerAction?: React.ReactNode;
   actions?: React.ReactNode;
+  presets?: readonly { label: string; apply: () => void }[];
   children: React.ReactNode;
   className?: string;
 }
@@ -32,6 +33,7 @@ export function WorkbenchForm({
   subtitle,
   headerAction,
   actions,
+  presets,
   children,
   className = '',
 }: WorkbenchFormProps): React.ReactElement {
@@ -45,6 +47,13 @@ export function WorkbenchForm({
           </div>
           {headerAction}
         </header>
+        {presets && (
+          <div className="lc-workbench-presets">
+            {presets.map(({ label, apply }) => (
+              <button key={label} type="button" className="lc-chip" onClick={apply}>{label}</button>
+            ))}
+          </div>
+        )}
         {children}
         {actions && <div className="lc-workbench-actions">{actions}</div>}
       </section>

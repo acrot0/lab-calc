@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { useNavOrder } from '../NavOrderContext.jsx';
@@ -100,6 +101,7 @@ export default function NavRail({ tabs, current, onSelect, onEditNav }) {
       </button>
 
       <div className="rail-inner">
+        <ActiveIndicator revision={`${current}:${open}:${order.join(',')}`} selector='[aria-current="page"]' />
         {isDefaultOrder ? (
           <>
             {byId.has('dashboard') && renderItem(byId.get('dashboard'))}

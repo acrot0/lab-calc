@@ -147,7 +147,7 @@ export const ICON_SIZE = {
  */
 function styled(Icon, key) {
   return function StyledIcon({
-    size = ICON_SIZE.control, weight: weightProp, ...rest
+    size = ICON_SIZE.control, weight: weightProp = undefined, ...rest
   }) {
     const preferred = useIconWeight();
     const viewBox = normalize(key);

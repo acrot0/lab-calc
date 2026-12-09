@@ -33,8 +33,8 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
   const [resetZoomSignal, setResetZoomSignal] = useState(0);
 
   const [customRecipes, setCustomRecipes] = useState(() => loadCustomRecipes());
-  const [selectedRecipeId, setSelectedRecipeId] = useState(STANDARD_RECIPES[0].id);
-  const [targetVolMl, setTargetVolMl] = useState('500');
+  const [selectedRecipeId, setSelectedRecipeId] = useState(restored?.recipeId ?? STANDARD_RECIPES[0].id);
+  const [targetVolMl, setTargetVolMl] = useState(String(restored?.targetVolumeMl ?? 500));
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customForm, setCustomForm] = useState({ name: '', ph: '7.4', notes: '' });
   const [customIngredients, setCustomIngredients] = useState([{ name: '', formula: '', amountPerL: '', unit: 'g' }]);

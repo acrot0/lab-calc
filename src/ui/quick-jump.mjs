@@ -19,8 +19,8 @@
  */
 import { recordSummary } from './summaries.mjs';
 import { noteTags } from './history.mjs';
-import { molarMass } from '../core/formula';
-import { stockFromSolid } from '../core/aqueous';
+import { formatFormulaNotation, molarMass } from '../core/formula';
+import { scaleRecipe, STANDARD_RECIPES, stockFromSolid } from '../core/aqueous';
 import { convert, sharedDimension } from '../core/units';
 import { fmt, fmtSci } from './format.mjs';
 
@@ -217,6 +217,19 @@ export function instantEval(query) {
     const q = query.replace(/\u03bc/g, 'µ').trim();
     if (!q) return null;
 
+    const pbs = /^pbs\s+ph\s+7\.4(?:0+)?\s+(\d+(?:\.\d+)?)\s*(ml|l)$/i.exec(q);
+    if (pbs) {
+      const recipe = STANDARD_RECIPES.find(({ id }) => id === 'pbs_1x');
+      const volumeMl = Number(pbs[1]) * (pbs[2].toLowerCase() === 'l' ? 1000 : 1);
+      const scaled = scaleRecipe(recipe, volumeMl);
+      return {
+        kind: 'buffer',
+        answerText: `PBS · pH 7.4 · ${fmtSci(volumeMl, 5)} mL`,
+        detailText: scaled.ingredients.map(({ name, scaledAmount, unit }) => `${name} ${fmtSci(scaledAmount, 4)} ${unit}`).join(' · '),
+        prefillInputs: { tabMode: 'recipes', recipeId: recipe.id, targetVolumeMl: volumeMl },
+      };
+    }
+
     // 1. Unit conversion (e.g. "250 uL to mL", "0.5 g -> mg", "10 mM to uM")
     const convMatch = ARROW_CONV_RE.exec(q) || WORD_CONV_RE.exec(q);
     if (convMatch) {
@@ -239,8 +252,9 @@ export function instantEval(query) {
     }
 
     // 2. Molar mass (e.g. "MW NaCl", "M H2SO4", "M(H2O)")
-    const mwMatch = /^(?:mw|mr|m)\s*(?::\s*|\s+)([A-Za-z0-9()·.\-]+)$/i.exec(q)
-      || /^m\(([^)]+)\)$/i.exec(q);
+    const mwMatch = /^(?:mw|mr|m)\s*(?::\s*|\s+)([A-Za-z0-9()[\]{}·.\-]+)$/i.exec(q)
+      || /^m\((.+)\)$/i.exec(q)
+      || /^([A-Z][A-Za-z0-9()[\]{}·•.\-]*)$/.exec(q);
     if (mwMatch) {
       const formula = mwMatch[1].trim();
       const M = molarMass(formula);
@@ -253,7 +267,7 @@ export function instantEval(query) {
         v: null,
         molarMass: M,
         answerText: `${fmt(M, 3)} g/mol`,
-        detailText: `M(${formula})`,
+        detailText: `M(${formatFormulaNotation(formula)})`,
         prefillInputs: { formula },
       };
     }

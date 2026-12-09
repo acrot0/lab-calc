@@ -256,9 +256,16 @@ export function toPublicationSvg(
     if (ref.axis === 'x') {
       const px = sx(ref.value);
       parts.push(`<line x1="${px.toFixed(2)}" y1="${pad.top}" x2="${px.toFixed(2)}" y2="${pad.top + plotH}" stroke="${c}" stroke-width="0.9" stroke-dasharray="3 3"/>`);
+      if (ref.label) {
+        const placeLeft = px > pad.left + plotW * 0.72;
+        parts.push(`<text x="${(px + (placeLeft ? -4 : 4)).toFixed(2)}" y="${pad.top + 10}" text-anchor="${placeLeft ? 'end' : 'start'}" class="tick">${escapeXml(ref.label)}</text>`);
+      }
     } else {
       const py = sy(ref.value);
       parts.push(`<line x1="${pad.left}" y1="${py.toFixed(2)}" x2="${pad.left + plotW}" y2="${py.toFixed(2)}" stroke="${c}" stroke-width="0.9" stroke-dasharray="3 3"/>`);
+      if (ref.label) {
+        parts.push(`<text x="${pad.left + 5}" y="${Math.max(pad.top + 9, py - 4).toFixed(2)}" class="tick">${escapeXml(ref.label)}</text>`);
+      }
     }
   }
 
@@ -310,7 +317,7 @@ export function SciPlot({
 
   const baseBounds = useMemo(() => computeBaseBounds(spec), [spec]);
   const [zoomBounds, setZoomBounds] = useState<Bounds | null>(null);
-  const [hover, setHover] = useState<{ x: number; y: number; sx: number; sy: number; seriesLabel: string } | null>(null);
+  const [sampleIndex, setSampleIndex] = useState(-1);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -322,6 +329,10 @@ export function SciPlot({
   const activeBounds = zoomBounds ?? baseBounds;
   const plotW = width - PAD.left - PAD.right;
   const plotH = height - PAD.top - PAD.bottom;
+  const samples = useMemo(() => series.flatMap((s) => s.data
+    .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
+    .map((point) => ({ ...point, seriesLabel: s.label })))
+    .sort((a, b) => a.x - b.x), [series]);
 
   const totalPoints = useMemo(
     () => series.reduce((sum, s) => sum + s.data.length, 0),
@@ -333,6 +344,8 @@ export function SciPlot({
     PAD.left + ((x - activeBounds.xMin) / (activeBounds.xMax - activeBounds.xMin)) * plotW;
   const sy = (y: number): number =>
     PAD.top + plotH - ((y - activeBounds.yMin) / (activeBounds.yMax - activeBounds.yMin)) * plotH;
+  const sample = samples[sampleIndex];
+  const hover = sample && { ...sample, sx: sx(sample.x), sy: sy(sample.y) };
 
   const xTicks = useMemo(
     () => computeNiceTicks(activeBounds.xMin, activeBounds.xMax, 6),
@@ -401,27 +414,30 @@ export function SciPlot({
     const px = ((e.clientX - rect.left) / rect.width) * width;
     const py = ((e.clientY - rect.top) / rect.height) * height;
     if (px < PAD.left || px > PAD.left + plotW || py < PAD.top || py > PAD.top + plotH) {
-      setHover(null);
+      setSampleIndex(-1);
       return;
     }
 
-    let best: { x: number; y: number; sx: number; sy: number; dist: number; seriesLabel: string } | null = null;
-    for (const s of series) {
-      for (const pt of s.data) {
-        if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
-        const ptx = sx(pt.x);
-        const pty = sy(pt.y);
-        const dist = Math.hypot(ptx - px, pty - py);
-        if (!best || dist < best.dist) {
-          best = { x: pt.x, y: pt.y, sx: ptx, sy: pty, dist, seriesLabel: s.label };
-        }
+    let lo = 0;
+    let hi = samples.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (sx(samples[mid]!.x) < px - 48) lo = mid + 1;
+      else hi = mid;
+    }
+    let best = -1;
+    let distance = 48 ** 2;
+    for (let i = lo; i < samples.length; i++) {
+      const candidate = samples[i]!;
+      const dx = sx(candidate.x) - px;
+      if (dx > 48) break;
+      const score = dx ** 2 + (sy(candidate.y) - py) ** 2;
+      if (score < distance) {
+        best = i;
+        distance = score;
       }
     }
-    if (best && best.dist <= 48) {
-      setHover(best);
-    } else {
-      setHover(null);
-    }
+    setSampleIndex(best);
   };
 
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>): void => {
@@ -455,8 +471,19 @@ export function SciPlot({
           className="lc-plot-svg"
           role="img"
           aria-label={title ? `${title}: ${yLabel} vs ${xLabel}` : `${yLabel} vs ${xLabel}`}
+          tabIndex={interactive && samples.length > 0 ? 0 : undefined}
           onPointerMove={handlePointerMove}
-          onPointerLeave={() => setHover(null)}
+          onPointerLeave={() => setSampleIndex(-1)}
+          onBlur={() => setSampleIndex(-1)}
+          onKeyDown={(event) => {
+            if (!interactive || samples.length === 0) return;
+            const deltas = { ArrowRight: 1, ArrowLeft: -1 };
+            if (!(event.key in deltas) && event.key !== 'Home' && event.key !== 'End') return;
+            event.preventDefault();
+            if (event.key === 'Home') setSampleIndex(0);
+            else if (event.key === 'End') setSampleIndex(samples.length - 1);
+            else setSampleIndex((index) => Math.min(samples.length - 1, Math.max(0, index + deltas[event.key as keyof typeof deltas])));
+          }}
           onWheel={handleWheel}
         >
           {/* Grid & Ticks */}
@@ -583,7 +610,11 @@ export function SciPlot({
         </svg>
 
         {hover && (
-          <div className="lc-plot-readout" aria-live="polite">
+          <div
+            className="lc-plot-readout"
+            style={{ '--plot-anchor': `${Math.min(78, Math.max(22, 100 * hover.sx / width))}%` } as React.CSSProperties}
+            aria-live="polite"
+          >
             {hover.seriesLabel} · x={fmtTick(hover.x)}
             {xUnit ? ` ${xUnit}` : ''}, y={fmtTick(hover.y)}
             {yUnit ? ` ${yUnit}` : ''}

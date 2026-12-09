@@ -63,6 +63,9 @@
     --dur-fx-s: 120ms;
     --dur-fx-m: 180ms;
     --dur-fx-l: 240ms;
+    --dur-press: 100ms;
+    --elev-highlight: color-mix(in srgb, var(--ink) 13%, transparent);
+    --shadow-card: inset 0 1px 0 var(--elev-highlight);
     --dur-enter: 200ms;
     --dur-exit: 150ms;
     --dur-move-s: 300ms;

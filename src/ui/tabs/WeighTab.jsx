@@ -149,6 +149,14 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
     <div className="lc-workbench" data-has-output={Boolean(out || err || showHydrate) ? 'true' : 'false'}>
       <WorkbenchForm
         title={t('tabs.weigh')} headerAction={<ApparatusArt tab="weigh" size={36} />}
+        presets={['NaCl', 'CuSO4·5H2O'].map((formula) => ({
+          label: `${formula} · 0.1 M · 100 mL`,
+          apply: () => {
+            setSelectedBottleId('');
+            setSubmittedErr(null);
+            setF((state) => ({ ...state, formula, molarity: '0.1', volume: '100' }));
+          },
+        }))}
         actions={
           <>
             <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M}>{t('common.calc')}</button>

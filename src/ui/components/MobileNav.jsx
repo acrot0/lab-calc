@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../LocaleContext.jsx';
 import { useNavOrder } from '../NavOrderContext.jsx';
@@ -148,6 +149,7 @@ export default function MobileNav({ tabs, current, onSelect, onEditNav }) {
       )}
 
       <nav className="mobile-nav" aria-label={t('app.navLabel')}>
+        <ActiveIndicator revision={`${current}:${open}:${order.join(',')}`} selector='[aria-current="page"], .is-current' />
         {primary.map(({ id, icon: Icon }) => (
           <button
             key={id}

@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { publishResults } from '../field-bridge.mjs';
 import { fmtSci } from '../format.mjs';
-import { maskedValue, prefersReducedMotion, REVEAL_MS } from '../number-reveal.mjs';
+import { Icons } from '../icons.jsx';
 import { formatTypographicMinus, renderScientificText } from './WorkedSteps';
 
 export interface ResultRowItem {
@@ -40,46 +40,10 @@ interface RevealValueProps {
   text: string;
 }
 
-/**
- * Leaf-only masked reveal component.
- * Isolates requestAnimationFrame state updates inside this single <span>
- * so the parent ResultCard, plots, and sibling controls never re-render during reveal.
- */
 export const RevealValue = React.memo(function RevealValue({ text }: RevealValueProps) {
-  const [progress, setProgress] = useState<number>(() => (prefersReducedMotion() ? 1 : 0));
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || prefersReducedMotion()) {
-      setProgress(1);
-      return undefined;
-    }
-    let cancelled = false;
-    let rafId: number | null = null;
-    let start: number | null = null;
-    setProgress(0);
-
-    const tick = (now: number): void => {
-      if (cancelled || typeof window === 'undefined') return;
-      if (start === null) start = now;
-      const t = Math.min(1, (now - start) / REVEAL_MS);
-      setProgress(t);
-      if (t < 1) {
-        rafId = requestAnimationFrame(tick);
-      }
-    };
-    rafId = requestAnimationFrame(tick);
-
-    return () => {
-      cancelled = true;
-      if (rafId !== null) cancelAnimationFrame(rafId);
-    };
-  }, [text]);
-
   return (
     <>
-      <span className="lc-result-value" aria-hidden="true">
-        {maskedValue(text, progress)}
-      </span>
+      <span key={text} className="lc-result-value" aria-hidden="true">{text}</span>
       <span className="result-main">
         <span className="sr-only">{text}</span>
       </span>
@@ -106,12 +70,21 @@ export function ResultCard({
   className = '',
 }: ResultCardProps): React.ReactElement | null {
   const sourceId = useId();
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [primaryVisible, setPrimaryVisible] = useState(true);
+  const primaryRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
   }, []);
+  const hasValue = value !== null && value !== undefined;
+  useEffect(() => {
+    if (!hasValue || typeof IntersectionObserver === 'undefined' || !primaryRef.current) return undefined;
+    const observer = new IntersectionObserver(([entry]) => setPrimaryVisible(entry?.isIntersecting ?? true));
+    observer.observe(primaryRef.current);
+    return () => observer.disconnect();
+  }, [hasValue]);
 
   // Direct structured publishing to calculator field-bridge (ZERO DOM regex scraping!).
   useEffect(() => {
@@ -157,8 +130,8 @@ export function ResultCard({
   );
 
   const labels = locale === 'zh'
-    ? { copy: '复制', copied: '已复制', save: '保存记录', unc: '不确定度' }
-    : { copy: 'Copy', copied: 'Copied', save: 'Save', unc: 'Uncertainty' };
+    ? { copy: '复制', copied: '已复制', failed: '复制失败', save: '保存记录', unc: '不确定度' }
+    : { copy: 'Copy', copied: 'Copied', failed: 'Copy failed', save: 'Save', unc: 'Uncertainty' };
 
   const handleCopy = async (): Promise<void> => {
     const summaryLines = [
@@ -169,13 +142,13 @@ export function ResultCard({
       }),
     ];
     try {
-      await navigator.clipboard?.writeText(summaryLines.join('\n'));
-      setCopied(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopied(false), 1600);
+      await navigator.clipboard.writeText(summaryLines.join('\n'));
+      setCopyState('copied');
     } catch {
-      // Clipboard unavailable.
+      setCopyState('failed');
     }
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopyState('idle'), 1600);
   };
 
   return (
@@ -188,7 +161,8 @@ export function ResultCard({
         <h3 className="lc-result-title">{title}</h3>
         <div className="lc-result-actions">
           <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={handleCopy}>
-            {copied ? labels.copied : labels.copy}
+            {copyState === 'copied' && <Icons.check size={15} aria-hidden="true" />}
+            {copyState === 'idle' ? labels.copy : labels[copyState]}
           </button>
           {onSave && (
             <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={onSave}>
@@ -208,7 +182,7 @@ export function ResultCard({
         </div>
       </header>
 
-      <div className="lc-result-primary">
+      <div className="lc-result-primary" ref={primaryRef}>
         <RevealValue text={formattedPrimary} />
         {unit && <span className="lc-result-unit">{renderScientificText(unit)}</span>}
         {uncertainty && (
@@ -220,6 +194,12 @@ export function ResultCard({
           </span>
         )}
       </div>
+      {!primaryVisible && (
+        <div className="lc-compact-readout" aria-hidden="true">
+          <span>{title}</span>
+          <strong>{formattedPrimary}{unit ? ` ${unit}` : ''}</strong>
+        </div>
+      )}
 
       {warning && (
         <div className="lc-banner lc-banner--warn" role="status">

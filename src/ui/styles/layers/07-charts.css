@@ -100,17 +100,20 @@
   .lc-plot-readout {
     position: absolute;
     top: var(--s2);
-    right: var(--s2);
+    left: var(--plot-anchor, 50%);
+    transform: translateX(-50%);
     z-index: 5;
     padding: var(--s1) var(--s2);
     background: var(--surface-2);
     border: 1px solid var(--rule-strong);
     border-radius: var(--r-xs);
-    font-family: var(--font-code);
+    font-family: var(--font);
     font-size: var(--t-xs);
     color: var(--ink);
     font-variant-numeric: tabular-nums;
     pointer-events: none;
+    max-inline-size: 44%;
+    overflow-wrap: anywhere;
   }
 
   .lc-plot-legend {
