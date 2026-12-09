@@ -6,6 +6,7 @@ import { saveFile } from '../../runtime/save-file';
 import { formatTypographicMinus, renderScientificText } from './WorkedSteps';
 import { RecipeShareButton } from '../components/RecipeShare.jsx';
 import type { RecipeDraft } from '../../runtime/share-recipe';
+import { Provenance, type ProvenanceId } from './Provenance';
 
 declare const __APP_VERSION__: string | undefined;
 
@@ -41,6 +42,7 @@ export interface ResultCardProps {
   locale?: 'zh' | 'en';
   children?: React.ReactNode;
   className?: string;
+  provenance?: ProvenanceId;
 }
 
 interface RevealValueProps {
@@ -77,6 +79,7 @@ export function ResultCard({
   locale = 'zh',
   children,
   className = '',
+  provenance,
 }: ResultCardProps): React.ReactElement | null {
   const sourceId = useId();
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -264,6 +267,7 @@ export function ResultCard({
       {note && <p className="lc-result-note">{renderScientificText(note)}</p>}
 
       {children}
+      {provenance && <Provenance id={provenance} locale={locale} />}
     </section>
   );
 }

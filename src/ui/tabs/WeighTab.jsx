@@ -15,6 +15,7 @@ import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 
 import { useLedgerData } from '../state/ledger-data.jsx';
+import { NormalityDisclosure } from '../components/PrecisionConversions.jsx';
 const HYDRATE_PRESETS = [
   { formula: 'MgCl2', waters: 6, label: 'MgCl2·6H2O' }, { formula: 'CaCl2', waters: 2, label: 'CaCl2·2H2O' },
   { formula: 'CuSO4', waters: 5, label: 'CuSO4·5H2O' }, { formula: 'Na2HPO4', waters: 12, label: 'Na2HPO4·12H2O' },
@@ -180,12 +181,14 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
           <FieldControl kind="text" label={t('common.formula')} value={f.formula} onChange={handleFormulaChange} placeholder={t('common.formulaPlaceholder')} hint={M ? `${t('common.molarMass')} ${M.toFixed(3)} g/mol` : t('common.formulaPlaceholder')} error={parsed.error} fullWidth />
           <FieldControl kind="number" label={t('weigh.targetMolarity')} value={f.molarity} onChange={set('molarity')} min="0" />
           <FieldControl kind="number" label={t('weigh.finalVolume')} value={f.volume} onChange={set('volume')} min="0" />
+          <div className="lc-field--full"><NormalityDisclosure onApply={set('molarity')} /></div>
         </div>
       </WorkbenchForm>
       <WorkbenchOutput>
         {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
         {out ? (
           <ResultCard
+            provenance="atomic"
             title={t('tabs.weigh')} value={measured?.value ?? fmtSci(out.massG, 3)} raw={out.massG} unit={t('weigh.unit')}
             recipe={{ kind: 'stockFromSolid', inputs: live.res.inputs }}
             uncertainty={measured?.uncText || undefined}

@@ -36,7 +36,7 @@ function makeInitial(r) {
     cells0: strOr(r?.cells0, '100000'), cells1: strOr(r?.cells1, '800000'), hours: strOr(r?.hours, '48'),
     radius: strOr(r?.radius, '10'), rpm: strOr(r?.rpm, '12000'),
     kcat: strOr(r?.kcat, '100'), km: strOr(r?.km, '0.05'), pointsText: r?.pointsText ?? '0.5,2.5\n1,5\n2,6.7\n5,7.1\n10,8.3',
-    vectorBp: strOr(r?.vectorBp, '4000'), insertBp: strOr(r?.insertBp, '1000'), vectorNg: strOr(r?.vectorNg, '50'), vectorConcNgUl: strOr(r?.vectorConcNgUl, ''), insertConcNgUl: strOr(r?.insertConcNgUl, ''),
+    vectorBp: strOr(r?.vectorBp, '4000'), insertBp: strOr(r?.insertBp, '1000'), vectorNg: strOr(r?.vectorNg, '50'), vectorConcNgUl: strOr(r?.vectorConcNgUl, ''), insertConcNgUl: strOr(r?.insertConcNgUl, ''), ratioPreset: r?.ratioPreset === 5 ? '5' : '3',
     liveCount: strOr(r?.liveCount, '120'), deadCount: strOr(r?.deadCount, '8'), squares: strOr(r?.squares, '4'), dilutionFactor: strOr(r?.dilutionFactor, '2'), totalVolumeMl: strOr(r?.totalVolumeMl, ''),
     forward: r?.forward ?? 'GTAAAACGACGGCCAGT', reverse: r?.reverse ?? '', oligoConcNm: strOr(r?.oligoConcNm, '250'), naMm: strOr(r?.naMm, '50'),
     protSeq: isProt && r?.sequence != null ? String(r.sequence) : (r?.protSeq ?? DEFAULT_PROTEIN_SEQ),
@@ -92,6 +92,7 @@ function computeBioEntry(f, activePipettes, strict) {
     if (!strict && !hasValues(f.vectorBp, f.insertBp, f.vectorNg)) return null;
     inputs = { mode, vectorBp: n(f.vectorBp), insertBp: n(f.insertBp), vectorNg: n(f.vectorNg), vectorConcNgUl: String(f.vectorConcNgUl).trim() ? n(f.vectorConcNgUl) : null, insertConcNgUl: String(f.insertConcNgUl).trim() ? n(f.insertConcNgUl) : null };
     r = ligationRatio(inputs);
+    inputs.ratioPreset = f.ratioPreset === '5' ? 5 : 3;
   } else if (mode === 'hemo') {
     const counts = f.countRows;
     if (!strict && (!hasValues(f.dilutionFactor) || (counts.length
@@ -187,7 +188,7 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
     if (shown.mode === 'doubling') return [{ term: 'n', value: t('common.worked_bioDoublings', { n: fmt(shown.doublings, 3) }) }, { term: '', value: t('common.worked_bioDoublingStep', { c1: fmtSci(n(f.cells0), 3), c2: fmtSci(n(f.cells1), 3), h: fmt(n(f.hours), 3), td: shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3) }) }];
     if (shown.mode === 'centrifuge') return [{ term: 'RCF', value: t('common.worked_bioRcf') }, { term: '', value: t('common.worked_bioRcfStep', { r: fmt(n(f.radius), 3), rpm: fmt(n(f.rpm), 0), rcf: fmtSci(shown.rcf, 4) }) }];
     if (shown.mode === 'ligation') {
-      const refRow = shown.rows.find((row) => row.ratio === 3) ?? shown.rows[0];
+      const refRow = shown.rows.find((row) => row.ratio === Number(f.ratioPreset)) ?? shown.rows[0];
       return [
         {
           term: 'pmol',
@@ -368,6 +369,8 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
               onSave={run}
               locale={locale}
             >
+              <FieldControl kind="chips" label={t('bio.ligationColRatio')} value={f.ratioPreset} onChange={set('ratioPreset')}
+                options={[3, 5].map((ratio) => ({ value: String(ratio), label: `1:${ratio}` }))} />
               <table className="series-table">
                 <thead><tr><th>{t('bio.ligationColRatio')}</th><th>{t('bio.ligationColInsertNg')}</th><th>{t('bio.ligationColInsertPmol')}</th>{hasV && <th>{t('bio.ligationColVectorUl')}</th>}{hasI && <th>{t('bio.ligationColInsertUl')}</th>}</tr></thead>
                 <tbody>

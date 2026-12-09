@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/icon-192.png" width="76" alt="Lab Calc Logo" />
   <h1>Lab Calc</h1>
-  <p><b>会记账的离线实验室工作台</b> —— 25 个化学/生物模块 · 仪器推断不确定度 · 期刊级矢量出图 · 四端离线</p>
+  <p><b>会记账的离线实验室工作台</b> · 自定义配方与缩放 · 本地科学自检 · Web、桌面和 Android</p>
   <p>
     <a href="https://acrot0.github.io/lab-calc/"><b>在线使用</b></a> ·
     <a href="#安装与多端交付"><b>下载</b></a> ·
@@ -29,7 +29,15 @@
 
 </details>
 
-## 为什么选择 Lab Calc？
+## 从配方到实验记录
+
+1. 打开在线版，进入缓冲液工作台的自定义配方库。可从模板起步，调整目标体积后带入库存母液，或直接输入实测浓度。
+2. 保存配方与实验记录。可导出 A4 配液单和二维码瓶签，也可分享配方参数，让收件方在本地预览后载入。
+3. 在换算工作台使用离心或当量浓度换算。在结果卡查看公式依据，在设置中运行本地科学自检并复制报告。
+
+Web PWA、Tauri 桌面版和 Android 版共用一套科学核和本地账本。首次加载后可离线使用，免账号，实验数据可通过 `.labcalc` 文件备份迁移。桌面与 Android 安装包见 [GitHub Releases](https://github.com/acrot0/lab-calc/releases)。
+
+## 计算、保存与导出
 
 | 维度 | 普通网页计算器 | 重型 ELN | **Lab Calc** |
 |---|---|---|---|

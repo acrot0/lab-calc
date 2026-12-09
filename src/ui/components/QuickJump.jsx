@@ -81,7 +81,7 @@ export default function QuickJump({
       tabs: merge(direct.tabs, fuzzy.filter((r) => r.kind === 'tab').map((r) => ({ id: r.recordId })), 7),
       history: merge(direct.history, fuzzy.filter((r) => r.kind === 'history')
         .map((r) => ({ id: r.recordId, entry: r.item, summary: r.title })), 6),
-      extras: fuzzy.filter((r) => r.kind === 'inventory' || r.kind === 'recipe').slice(0, 8),
+      extras: fuzzy.filter((r) => r.kind === 'inventory' || r.kind === 'recipe' || r.kind === 'tool').slice(0, 8),
     };
   }, [orderedTabs, entries, query, search, t]);
 
@@ -133,7 +133,8 @@ export default function QuickJump({
     if (!row) return;
     if (row.kind === 'tab') onGoTo(row.id);
     else if (row.kind === 'history') onReplay(row.entry);
-    else if (row.kind === 'recipe') onPrefill?.('buffer', { tabMode: 'recipes', recipeId: row.recordId });
+    else if (row.kind === 'recipe') onPrefill?.('buffer', { tabMode: row.item.type === 'mixture' ? 'mixtures' : 'recipes', recipeId: row.recordId });
+    else if (row.kind === 'tool') onPrefill?.('convert', { mode: row.recordId });
     else if (row.item.stockConc) {
       onPrefill?.('dilute', { inventoryId: row.recordId, stockConc: Number(row.item.stockConc), targetConc: '', targetVolumeMl: '', title: row.title });
     } else if (row.item.formula) {

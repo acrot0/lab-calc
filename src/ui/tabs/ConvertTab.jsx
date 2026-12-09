@@ -9,6 +9,7 @@ import { ACTIONS } from '../components/calculator-actions.mjs';
 import CalculatorKeypad from '../components/CalculatorKeypad.jsx';
 import { ResultCard, WorkbenchPanel } from '../primitives';
 import UnitConverter, { DIMENSIONS_SHOWN } from '../components/UnitConverter.jsx';
+import { CentrifugeConversion, NormalityConversion } from '../components/PrecisionConversions.jsx';
 import { useLiveCalc } from '../use-live-calc.mjs';
 
 /**
@@ -23,9 +24,9 @@ import { useLiveCalc } from '../use-live-calc.mjs';
  * the drawer than here would be worse than not having it in the drawer. What
  * this tab adds is the illustration and the wide layout.
  */
-export default function ConvertTab() {
+export default function ConvertTab({ restored } = {}) {
   const { t } = useI18n();
-  const [mode, setMode] = useState('convert');
+  const [mode, setMode] = useState(restored?.mode ?? 'convert');
 
   return (
     <WorkbenchPanel>
@@ -46,9 +47,14 @@ export default function ConvertTab() {
         >
           {t('convert.mode_calc')}
         </button>
+        {[['centrifuge', 'moat.centrifuge'], ['normality', 'moat.normality']].map(([id, label]) => <button key={id} type="button"
+          className={`seg-btn${mode === id ? ' is-on' : ''}`} aria-pressed={mode === id} onClick={() => setMode(id)}>{t(label)}</button>)}
       </div>
 
-      {mode === 'convert' ? <UnitConverter /> : <Calculator />}
+      {mode === 'convert' && <UnitConverter />}
+      {mode === 'calc' && <Calculator />}
+      {mode === 'centrifuge' && <CentrifugeConversion />}
+      {mode === 'normality' && <NormalityConversion />}
     </WorkbenchPanel>
   );
 }

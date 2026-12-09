@@ -33,6 +33,7 @@ function nextCanonicalDensity(current) {
  * which is also what makes it stubbable in a test.
  */
 const UpdatePanel = lazy(() => import('./UpdatePanel.jsx'));
+const ScientificCheck = lazy(() => import('./ScientificCheck.jsx'));
 
 /**
  * The four preference controls, behind one button.
@@ -60,6 +61,7 @@ const UpdatePanel = lazy(() => import('./UpdatePanel.jsx'));
  * thing to get wrong — so it renders flat here.
  */
 export default function SettingsMenu({ open, onOpenChange }) {
+  const [showSelfCheck, setShowSelfCheck] = useState(false);
   const { t } = useI18n();
   const [selfOpen, setSelfOpen] = useState(false);
   // Closed by default: see the note on the theme block below.
@@ -264,6 +266,10 @@ export default function SettingsMenu({ open, onOpenChange }) {
             </button>
           </div>
           <p className="settings-note">{t('app.densityNote')}</p>
+          <details className="moat-provenance" onToggle={(event) => setShowSelfCheck(event.currentTarget.open)}>
+            <summary>{t('moat.certificate')}</summary>
+            {showSelfCheck && <Suspense fallback={null}><ScientificCheck /></Suspense>}
+          </details>
           <div className="settings-row">
             <span className="settings-label">{t('app.setAutoSave')}</span>
             <button

@@ -8,6 +8,7 @@ import { sortForDisplay, expiryStatus, daysLeft, normalizeInventory } from '../i
 import { formatRemaining, normalizeTimers } from '../timers.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { uiFallback } from '../quick-jump.mjs';
+import { savedBenchRecipes } from '../../core/recipes';
 
 const QUICK_TABS = ['weigh', 'dilute', 'buffer', 'curve'];
 const DAY_MS = 86400000;
@@ -188,13 +189,16 @@ function TimerRing({ leftMs, totalMs }) {
  * The home screen: a 2x2 bench cockpit covering recent calculations,
  * reagent expiry alerts, active bench timers, and weekly pulse.
  */
-export default function DashboardTab({ entries = [], onReplay, onGoTo }) {
+export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill, recentTabs = [] }) {
   const { t, locale } = useI18n();
   const tx = (key, params) => uiFallback(t, locale, key, params);
   const [now, setNow] = useState(() => Date.now());
 
   const [inventory] = useLedgerData('inventory', normalizeInventory);
   const [timers] = useLedgerData('timers', normalizeTimers);
+  const [recipes] = useLedgerData('customRecipes');
+  const favorites = savedBenchRecipes(recipes).filter((item) => item.favorite).slice(0, 6);
+  const shortcuts = [...new Set([...recentTabs.filter((id) => id !== 'dashboard'), ...QUICK_TABS])].slice(0, 4);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -259,6 +263,26 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo }) {
   return (
     <WorkbenchPanel className="dash-card">
       <style>{COCKPIT_CSS}</style>
+      <div className="moat-launch">
+        <section>
+          <h2>{tx('dash.quickJump')}</h2>
+          <div className="dash-chips">
+            {shortcuts.map((id) => {
+              const Glyph = Icons[id];
+              return <button key={id} type="button" className="lc-btn lc-btn--ghost" onClick={() => onGoTo?.(id)}>
+                {Glyph && <Glyph size={ICON_SIZE.inline} aria-hidden="true" />}{t(`tabs.${id}`)}
+              </button>;
+            })}
+          </div>
+        </section>
+        <section>
+          <h2>{t('moat.favorites')}</h2>
+          {favorites.length ? <div className="dash-chips">{favorites.map(({ id, name }) => (
+            <button key={id} type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill?.('buffer', { tabMode: 'mixtures', recipeId: id })}>{name}</button>
+          ))}</div> : <p className="dash-empty">{t('moat.noFavorites')}</p>}
+          <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill?.('buffer', { tabMode: 'mixtures' })}>{t('moat.mixtures')}</button>
+        </section>
+      </div>
       <div className="dash-cockpit">
         {/* Block 1: Recent calculations */}
         <section className="dash-cell" aria-label={t('dash.recent')}>
@@ -427,25 +451,6 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo }) {
             <p className="dash-empty">{tx('dash.pulseEmpty')}</p>
           )}
 
-          <div>
-            <p className="dash-subhead">{tx('dash.quickJump')}</p>
-            <div className="dash-chips">
-              {QUICK_TABS.map((id) => {
-                const TabIcon = Icons[id];
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    className="dash-pill"
-                    onClick={() => onGoTo?.(id)}
-                  >
-                    {TabIcon && <TabIcon size={ICON_SIZE.inline} aria-hidden="true" />}
-                    <span>{t(`tabs.${id}`)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </section>
       </div>
     </WorkbenchPanel>

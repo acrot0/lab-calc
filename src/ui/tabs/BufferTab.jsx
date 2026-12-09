@@ -1,10 +1,11 @@
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bufferRecipe, bufferCapacity, bufferCapacityCurve, BUFFER_PRESETS, PKA_REFERENCE_C, bufferPreset, correctedBuffer, STANDARD_RECIPES, scaleRecipe, normalizeCustomRecipes, makeCustomRecipe } from '../../core/aqueous';
-import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, WorkbenchPanel, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
+import RecipeLibrary from '../components/RecipeLibrary.jsx';
 import { StockDeduction, StockPicker } from '../components/StockControls.jsx';
 import { normalizeInventory } from '../inventory.mjs';
 import { fmt, fmtSci, n } from '../format.mjs';
@@ -36,7 +37,8 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
   const [zoomed, setZoomed] = useState(false);
   const [resetZoomSignal, setResetZoomSignal] = useState(0);
 
-  const [customRecipes, saveRecipes] = useLedgerData('customRecipes', normalizeCustomRecipes);
+  const [recipeRows, saveRecipes] = useLedgerData('customRecipes');
+  const customRecipes = useMemo(() => normalizeCustomRecipes(recipeRows.filter((row) => row?.type !== 'mixture')), [recipeRows]);
   const [selectedRecipeId, setSelectedRecipeId] = useState(restored?.recipeId ?? STANDARD_RECIPES[0].id);
   const [targetVolMl, setTargetVolMl] = useState(String(restored?.targetVolumeMl ?? 500));
   const [showCustomForm, setShowCustomForm] = useState(false);
@@ -156,6 +158,11 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
   }) : null, [scaledRecipe, t]);
 
   const hasOutput = Boolean((tabMode === 'calc' && (out || real || err)) || (tabMode === 'recipes' && (scaledRecipe || recipeErr)));
+  const modeControl = <FieldControl kind="segmented" label={t('buffer.tabModeLabel')} value={tabMode} onChange={setTabMode} fullWidth options={[
+    { value: 'calc', label: t('buffer.tabModeCalc') }, { value: 'recipes', label: t('buffer.tabModeRecipes') }, { value: 'mixtures', label: t('moat.mixtures') },
+  ]} />;
+
+  if (tabMode === 'mixtures') return <WorkbenchPanel>{modeControl}<RecipeLibrary restored={restored} onRecord={saveRecord} /></WorkbenchPanel>;
 
   return (
     <Workbench hasOutput={hasOutput}>
@@ -172,12 +179,12 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
           <>
             <button type="button" className="lc-btn lc-btn--ghost" aria-expanded={showCustomForm} onClick={() => { setShowCustomForm((v) => !v); setCustomErr(null); }}>{showCustomForm ? <Icons.close size={ICON_SIZE.inline} /> : <Icons.add size={ICON_SIZE.inline} />} {t('buffer.addCustomRecipe')}</button>
             {scaledRecipe && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setLabelInitial(recipeLabelInitial)}><Icons.meta size={ICON_SIZE.inline} aria-hidden="true" /> {t('label.button')}</button>}
-            {isCustomSelected && <button type="button" className="lc-btn lc-btn--danger" onClick={async () => { if (await saveRecipes((rows) => rows.filter((row) => row.id !== selectedRecipe.id))) setSelectedRecipeId(STANDARD_RECIPES[0].id); else setCustomErr(t('history.saveFailedTitle')); }}>{t('buffer.deleteRecipe')}</button>}
+            {isCustomSelected && <button type="button" className="lc-btn lc-btn--danger" onClick={async () => { if (await saveRecipes((rows) => rows.filter((row) => row?.id !== selectedRecipe.id))) setSelectedRecipeId(STANDARD_RECIPES[0].id); else setCustomErr(t('history.saveFailedTitle')); }}>{t('buffer.deleteRecipe')}</button>}
           </>
         )}
       >
         <div className="lc-form-grid">
-          <FieldControl kind="segmented" label={t('buffer.tabModeLabel')} value={tabMode} onChange={setTabMode} fullWidth options={[{ value: 'calc', label: t('buffer.tabModeCalc') }, { value: 'recipes', label: t('buffer.tabModeRecipes') }]} />
+          {modeControl}
           {tabMode === 'calc' && (
             <>
               <StockPicker id="buffer-stock-picker" items={shelf} bottle={selectedBottle} onChange={(id) => { setBottleId(id); setStockRole(''); }} />
@@ -231,6 +238,7 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
             {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
             {out && (
               <ResultCard
+                provenance="buffer"
                 title={t('buffer.ratioUnit')} value={fmt(out.ratio, 3)} raw={out.ratio} unit={t('buffer.ratioUnit')} onSave={run} locale={locale}
                 recipe={{ kind: 'bufferRecipe', inputs: liveResult.inputs }}
                 note={t('buffer.equation', { pka: fmt(out.pKa, 2), log: fmt(Math.log10(out.ratio), 3) })}

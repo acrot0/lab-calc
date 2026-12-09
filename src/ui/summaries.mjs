@@ -484,6 +484,7 @@ const BY_KIND = {
   dilution,
   dilutionSeries: series,
   bufferRecipe: buffer,
+  benchRecipe: (inputs) => `${inputs.name ?? ''} · ${fmt(inputs.targetVolumeMl, 4)} mL`,
   phCalc: ph,
   percentSolution: percent,
   titrationCurve: curveByMode,

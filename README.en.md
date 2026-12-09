@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/icon-192.png" width="76" alt="Lab Calc Logo" />
   <h1>Lab Calc</h1>
-  <p><b>The offline-first laboratory workbench that never forgets a calculation.</b> — 25 chem/bio modules · instrument-derived uncertainty · journal-grade SVGs · 4 offline targets</p>
+  <p><b>An offline laboratory workbench with a local calculation ledger.</b> · Recipe scaling · Scientific self-checks · Web, desktop, and Android</p>
   <p>
     <a href="https://acrot0.github.io/lab-calc/"><b>Use Online</b></a> ·
     <a href="#installation"><b>Download</b></a> ·
@@ -29,7 +29,15 @@
 
 </details>
 
-## Why Lab Calc?
+## From recipe to lab record
+
+1. Open the web app and choose the recipe library in the Buffer workbench. Start from a template or build a mixture, then enter its final volume and measured stock concentrations.
+2. Keep the recipe and its calculation in the local ledger. Export an A4 preparation sheet or QR bottle label, or send a recipe link that opens a local preview.
+3. Use the converter for RPM, RCF, and normality. Expand a result's references or run the scientific self-check in Settings to copy a report with the version, timestamp, and SHA-256 digest.
+
+The Web PWA, Tauri desktop app, and Android app share the calculation engine and work offline after installation or initial load. Store and move records with a `.labcalc` backup. Desktop and Android downloads are listed in [GitHub Releases](https://github.com/acrot0/lab-calc/releases).
+
+## Calculate, save, and export
 
 | Capability | Web Calculators | Heavy ELNs | **Lab Calc** |
 |---|---|---|---|

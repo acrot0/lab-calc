@@ -118,6 +118,7 @@ export default function ElectroTab({ onRecord, onSave, restored }) {
         {shown ? (
           <>
             <ResultCard
+              provenance="constants"
               title={t('tabs.electro')} value={fmt(shown.e, 4)} raw={shown.e} unit="V"
               note={f.mode === 'cell' ? t('electro.cellNote', { cathode: shown.cathode, anode: shown.anode, ec: fmt(shown.cathodePotential, 4), ea: fmt(shown.anodePotential, 4) }) : t('electro.nernstNote', { e0: fmt(shown.e0, 4), n: shown.n, slope: fmt(shown.slope, 5) })}
               warning={shown.spontaneous ? t('electro.spontaneous') : t('electro.notSpontaneous')}

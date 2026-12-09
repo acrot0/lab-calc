@@ -108,11 +108,26 @@ export async function makeSopPdf(entry: Entry, locale: 'en' | 'zh', sections: Re
   resetPage();
   if (copy.summary) await write(copy.summary, true);
   await write(copy.at ?? '—');
-  await table(sections.inputs, { ...copy.inputs, ...copy.meta });
-  await table(sections.outputs, copy.outputs ?? {});
+  const scalableRecipe = copy.kind === 'benchRecipe';
+  if (scalableRecipe) {
+    await table(sections.inputs, { name: copy.inputs.name, targetVolumeMl: copy.inputs.targetVolumeMl, ...copy.meta });
+    await write(sections.outputs, true);
+    const amounts = Array.isArray(copy.outputs?.components) ? copy.outputs.components : [];
+    for (const row of amounts) {
+      if (typeof row?.name === 'string' && Number.isFinite(row.amount) && ['g', 'mL'].includes(row.unit)) {
+        await write(`${row.name}  ${row.amount} ${row.unit}`);
+      }
+    }
+    if (typeof copy.outputs?.solventMl === 'number') {
+      await write(`${locale === 'zh' ? '预计溶剂余量' : 'Estimated solvent remainder'}  ${copy.outputs.solventMl} mL`);
+    }
+  } else {
+    await table(sections.inputs, { ...copy.inputs, ...copy.meta });
+    await table(sections.outputs, copy.outputs ?? {});
+  }
   await write(sections.checks, true);
-  const steps = procedureFor(copy, locale)?.steps ?? [];
-  for (const step of steps) await write(`□  ${step}`);
+  const steps = scalableRecipe && Array.isArray(copy.outputs?.steps) ? copy.outputs.steps : procedureFor(copy, locale)?.steps ?? [];
+  for (const step of steps) if (typeof step === 'string') await write(`□  ${step}`);
   const mixRows = copy.outputs?.rows;
   if (copy.kind === 'lab' && copy.inputs.mode === 'mix' && Array.isArray(mixRows)) {
     const checked = Array.isArray(copy.outputs?.checkedRows) ? copy.outputs.checkedRows : [];

@@ -105,8 +105,17 @@ export function doublingTime(cells0: number, cells1: number, hours: number) {
 
 export function centrifuge(value: number, radiusCm: number, from: 'rpm' | 'rcf' = 'rpm') {
   requirePositive(radiusCm, 'radius'); requirePositive(value, 'value');
-  if (from === 'rpm') return { rpm: value, rcf: 1.118e-5 * radiusCm * value * value };
-  if (from === 'rcf') return { rpm: Math.sqrt(value / (1.118e-5 * radiusCm)), rcf: value };
+  const coefficient = 1.118e-5 * radiusCm;
+  if (from === 'rpm') {
+    const rcf = coefficient * value * value;
+    requirePositive(rcf, 'rcf');
+    return { rpm: value, rcf };
+  }
+  if (from === 'rcf') {
+    const rpm = Math.sqrt(value / coefficient);
+    requirePositive(rpm, 'rpm');
+    return { rpm, rcf: value };
+  }
   fail('bio.unknownCentrifugeMode', { from });
 }
 

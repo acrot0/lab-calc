@@ -5,6 +5,40 @@
    ========================================================================== */
 
 @layer surfaces {
+  .moat-library { display: grid; min-width: 0; gap: var(--s4); }
+  .moat-recipe-row {
+    min-width: 0;
+    margin: 0;
+    padding: var(--s3);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-sm);
+  }
+  .moat-recipe-row legend { padding-inline: var(--s2); color: var(--ink-soft); }
+  .moat-provenance {
+    min-width: 0;
+    padding: var(--s2) var(--s3);
+    border-top: 1px solid var(--rule);
+    color: var(--ink-soft);
+    overflow-wrap: anywhere;
+  }
+  .moat-provenance summary { cursor: pointer; color: var(--ink); }
+  .moat-provenance p { margin-block: var(--s2); }
+  .moat-provenance code { font-variant-numeric: tabular-nums; }
+  .moat-report { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .moat-launch {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    align-items: start;
+    gap: var(--s5);
+    padding-block-end: var(--s5);
+    border-block-end: 1px solid var(--rule);
+  }
+  .moat-launch > section { min-width: 0; display: grid; gap: var(--s2); }
+  .moat-launch h2 { font-size: var(--t-base); }
+  .moat-launch button { white-space: normal; overflow-wrap: anywhere; }
+  .moat-launch > section > button { justify-self: start; }
+  .split > .work > .dash-card { min-height: 0; }
+
   .rail-inner, .quick-jump-list, .lc-segmented { position: relative; isolation: isolate; }
   .mobile-nav { isolation: isolate; }
 

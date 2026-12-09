@@ -188,7 +188,7 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
           </ResultCard>
         )}
         {out?.mode === 'weigh' && (
-          <ResultCard title={t('uncertainty.mode_weigh')} value={`${fmtSci(out.quoted.value, 4)} ± ${fmtSci(out.quoted.unc, 3)}`} raw={out.conc.value} unit="mol/L" note={t('uncertainty.weighNote')} rows={[{ label: t('uncertainty.massTerm'), value: `±${fmt(out.mass.unc, 5)}`, unit: 'g', raw: out.mass.unc }, { label: t('uncertainty.volumeTerm'), value: `±${fmt(n(f.volumeUnc), 4)}`, unit: 'mL', raw: n(f.volumeUnc) }, { label: t('uncertainty.mmTerm'), value: `±${fmt(out.mm.unc, 4)}`, unit: 'g/mol', raw: out.mm.unc }]} onSave={run} locale={locale}>
+          <ResultCard provenance="uncertainty" title={t('uncertainty.mode_weigh')} value={`${fmtSci(out.quoted.value, 4)} ± ${fmtSci(out.quoted.unc, 3)}`} raw={out.conc.value} unit="mol/L" note={t('uncertainty.weighNote')} rows={[{ label: t('uncertainty.massTerm'), value: `±${fmt(out.mass.unc, 5)}`, unit: 'g', raw: out.mass.unc }, { label: t('uncertainty.volumeTerm'), value: `±${fmt(n(f.volumeUnc), 4)}`, unit: 'mL', raw: n(f.volumeUnc) }, { label: t('uncertainty.mmTerm'), value: `±${fmt(out.mm.unc, 4)}`, unit: 'g/mol', raw: out.mm.unc }]} onSave={run} locale={locale}>
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
             <UncertaintyBudget sources={budgetSources} combinedRelative={out.relative} monteCarlo={mcCoverage} defaultOpen locale={locale} />
           </ResultCard>

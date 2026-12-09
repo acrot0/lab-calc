@@ -7,6 +7,17 @@ const dist = path.resolve(process.env.LAB_CALC_WEB_ROOT || 'dist');
 const origin = 'https://lab-calc.test';
 const browser = await chromium.launch({ executablePath: process.env.LAB_CALC_CHROME });
 
+async function assertFits(page, pane, label, checkFont) {
+  await pane.waitFor();
+  const width = page.viewportSize().width;
+  const bounds = await pane.boundingBox();
+  assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= width + 1, `${label}: panel fits viewport`);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${label}: no document overflow`);
+  if (checkFont) {
+    assert.ok(await pane.locator('input:visible, select:visible, textarea:visible').evaluateAll((fields) => fields.every((field) => parseFloat(getComputedStyle(field).fontSize) >= 16)), `${label}: input is below 16px`);
+  }
+}
+
 try {
   for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [844, 390], [1440, 1000]]) {
     const context = await browser.newContext({
@@ -146,6 +157,60 @@ try {
           assert.equal(motion, undefined, `${label}: reduced motion skips the spatial animation`);
         }
       }
+      await page.goto(`${origin}/?tab=dashboard`);
+      await assertFits(page, page.locator('.moat-launch'), `${label} Dashboard`, width < 1024);
+      const dashboard = await page.locator('.dash-card').boundingBox();
+      const cockpit = await page.locator('.dash-cockpit').boundingBox();
+      assert.ok(dashboard.y + dashboard.height - cockpit.y - cockpit.height < 50, `${label}: Dashboard follows content height`);
+      const capture = process.env.LAB_CALC_CAPTURE_DIR;
+      if (capture && width === 1440) await page.screenshot({ path: path.join(capture, 'dashboard-1440.png'), animations: 'disabled' });
+      await page.getByRole('button', { name: 'Recipe library', exact: true }).click();
+      const library = page.getByRole('region', { name: 'Recipe library', exact: true });
+      await library.getByLabel('Template', { exact: true }).selectOption('pbs_10x');
+      const volume = library.getByLabel('Final volume', { exact: true });
+      await volume.fill('50');
+      await library.getByRole('button', { name: '5×', exact: true }).click();
+      assert.equal(await volume.inputValue(), '250', `${label}: apply a recipe multiplier`);
+      await library.getByRole('button', { name: '1×', exact: true }).click();
+      assert.equal(await volume.inputValue(), '50', `${label}: restore the entered recipe volume`);
+      await volume.fill('2500');
+      await library.getByRole('button', { name: 'Save to library', exact: true }).click();
+      await library.getByText('Recipe saved', { exact: true }).waitFor();
+      await assertFits(page, library, `${label} recipe library`, width < 1024);
+      if (width === 1440) {
+        await library.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.locator('.work-history .history-item').filter({ hasText: 'PBS' }).first().waitFor();
+        await library.getByRole('button', { name: 'Bottle label', exact: true }).click();
+        await page.locator('.bottle-label-modal svg[role="img"]').waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('.bottle-label-modal').waitFor({ state: 'hidden' });
+        await library.getByRole('button', { name: 'A4 preparation PDF', exact: true }).click();
+        const sop = page.getByRole('dialog', { name: 'Preparation and SOP record', exact: true });
+        await sop.waitFor();
+        const download = page.waitForEvent('download');
+        await sop.getByRole('button', { name: 'A4 preparation PDF', exact: true }).click();
+        const pdf = await download;
+        assert.equal(await pdf.failure(), null);
+        if (capture) await pdf.saveAs(path.join(capture, 'recipe-preparation.pdf'));
+      }
+
+      await page.goto(`${origin}/?tab=convert`);
+      await page.getByRole('button', { name: 'RPM ↔ RCF', exact: true }).click();
+      const rotor = page.locator('.moat-library[aria-label="RPM ↔ RCF"]');
+      await assertFits(page, rotor, `${label} centrifuge`, width < 1024);
+      await rotor.getByText('Model and references', { exact: true }).click();
+      await rotor.getByText('RCF = 1.118 × 10⁻⁵ r(cm) RPM²', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Normality ↔ Molarity', exact: true }).click();
+      await assertFits(page, page.locator('.moat-library[aria-label="Normality ↔ Molarity"]'), `${label} normality`, width < 1024);
+
+      await page.locator('.topbar button[aria-haspopup="dialog"]').last().click();
+      const settings = page.locator('.settings-menu');
+      await settings.getByText('Local scientific self-check', { exact: true }).click();
+      await settings.getByRole('button', { name: 'Run local scientific self-check', exact: true }).click();
+      await settings.getByText(/SHA-256 [a-f0-9]{64}/).waitFor();
+      const certificate = await settings.locator('.moat-report').innerText();
+      assert.equal(certificate.split('\n').filter((line) => line.startsWith('PASS ·')).length, 8, `${label} scientific self-check`);
+      await assertFits(page, settings, `${label} settings`, width < 1024);
       assert.deepEqual(errors, [], label);
       console.log(`${label} passed`);
     } finally {

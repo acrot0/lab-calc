@@ -310,6 +310,7 @@ export const KIND_TO_TAB = {
   stockFromSolid: 'weigh',
   dilution: 'dilute',
   bufferRecipe: 'buffer',
+  benchRecipe: 'buffer',
   dilutionSeries: 'series',
   phCalc: 'ph',
   percentSolution: 'percent',

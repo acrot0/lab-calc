@@ -1,9 +1,10 @@
 import { molarMass } from '../core/formula';
 import { STANDARD_RECIPES } from '../core/aqueous';
+import { isRecipeComponent, scaleBenchRecipe } from '../core/recipes';
 
 const APP_URL = 'https://acrot0.github.io/lab-calc/';
 const PREFIX = '#share=v1.';
-const MAX_PAYLOAD = 1800;
+const MAX_PAYLOAD = 2300;
 type FieldRule = (value: unknown) => boolean;
 type RecipeSpec = { tab: string; accepts: Record<string, FieldRule>; optional?: readonly string[] };
 const number = (min: number, max: number, whole = false): FieldRule => (value) =>
@@ -41,6 +42,10 @@ const SPECS: Record<string, RecipeSpec> = {
     ingredients: (value) => Array.isArray(value) && value.length >= 1 && value.length <= 10
       && value.every((row) => validate(row, { name: text(48), formula, amountPerL: concentration, unit: choice('g', 'mL') })),
   } },
+  benchRecipe: { tab: 'buffer', accepts: {
+    name: text(60), targetVolumeMl: volume,
+    components: (value) => Array.isArray(value) && value.length >= 1 && value.length <= 12 && value.every(isRecipeComponent),
+  } },
 };
 
 export interface RecipeDraft {
@@ -62,7 +67,14 @@ function getSpec(kind: unknown): RecipeSpec | null {
 }
 
 function validateRecipe(kind: string, inputs: Record<string, unknown>): boolean {
-  return kind !== 'dilution' || Number(inputs.targetConc) <= Number(inputs.stockConc);
+  if (kind === 'dilution') return Number(inputs.targetConc) <= Number(inputs.stockConc);
+  if (kind === 'benchRecipe') {
+    try {
+      if (typeof inputs.name !== 'string' || !Array.isArray(inputs.components) || typeof inputs.targetVolumeMl !== 'number') return false;
+      return !scaleBenchRecipe({ name: inputs.name, components: inputs.components }, inputs.targetVolumeMl).exceedsVolume;
+    } catch { return false; }
+  }
+  return true;
 }
 
 export function recipeShareLink(draft: RecipeDraft): string | null {
@@ -100,7 +112,8 @@ export function readRecipeShare(hash: string): { tab: string; kind: string; inpu
           ingredients: raw.inputs.ingredients, notes: '',
         },
       }
-      : kind === 'benchMix' ? { ...raw.inputs, mode: 'mix' } : raw.inputs;
+      : kind === 'benchMix' ? { ...raw.inputs, mode: 'mix' }
+      : kind === 'benchRecipe' ? { ...raw.inputs, tabMode: 'mixtures' } : raw.inputs;
     return { tab: spec.tab, kind, inputs };
   } catch {
     return null;

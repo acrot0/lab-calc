@@ -15,6 +15,7 @@ import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 
 import { useLedgerData } from '../state/ledger-data.jsx';
+import { NormalityDisclosure } from '../components/PrecisionConversions.jsx';
 
 function diluteBudget({ stockConc, targetConc, targetVolumeMl, pipetteMl, flaskMl, flaskGrade, tempC }) {
   const pipette = glasswareUncertainty({ kind: 'pipette', nominalMl: pipetteMl, grade: flaskGrade, temperatureC: tempC });
@@ -164,6 +165,7 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, canDeduct, rest
           )}
           <FieldControl kind="number" label={t('dilute.stockConc')} value={f.stock} onChange={handleStockChange} min="0" />
           <FieldControl kind="number" label={t('dilute.targetConc')} value={f.target} onChange={set('target')} min="0" />
+          <div className="lc-field--full"><NormalityDisclosure onApply={set('target')} /></div>
           <FieldControl kind="number" label={t('dilute.targetVolume')} value={f.volume} onChange={set('volume')} min="0" fullWidth />
         </div>
       </WorkbenchForm>
@@ -171,6 +173,7 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, canDeduct, rest
         {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
         {out ? (
           <ResultCard
+            provenance="dilution"
             title={t('dilute.stockVolume')} value={fmt(out.stockVolumeMl, 3)} raw={out.stockVolumeMl} unit={t('dilute.unit')}
             recipe={{ kind: 'dilution', inputs: live.res.inputs }}
             uncertainty={measured?.uncText || undefined}

@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-09
+
+- Build and scale multi-ingredient recipes, reuse measured stocks, and save, share or print the result from the offline recipe library.
+- Convert RPM and RCF in both directions, convert normality and molarity, and highlight 1:3 and 1:5 in the existing ratio calculator.
+- Explain the models behind selected readings and generate a local, checksummed report from eight scientific reference calculations.
+- Put recently used tools and favorite recipes on the Dashboard while keeping active timers, history and reagent expiry in view.
+
 ## [3.1.0] - 2026-12-09
 
 ### Added

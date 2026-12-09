@@ -338,7 +338,15 @@ export function equivalentWeight({ formula, n }: { formula: string; n: number })
 export function normality({ molarity, n }: { molarity: number; n: number }): number {
   requireNonNegative(molarity, 'molarity');
   if (!Number.isInteger(n) || n <= 0) fail('mustBePositive', { name: 'equivalents', value: n });
-  return molarity * n;
+  const result = molarity * n;
+  requireFinite(result, 'normality');
+  return result;
+}
+
+export function molarityFromNormality({ normality: concentration, n }: { normality: number; n: number }): number {
+  requireNonNegative(concentration, 'normality');
+  if (!Number.isInteger(n) || n <= 0) fail('mustBePositive', { name: 'equivalents', value: n });
+  return concentration / n;
 }
 
 /** Molality = moles of solute per kilogram of solvent. */

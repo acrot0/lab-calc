@@ -183,11 +183,11 @@ export default function BottleLabelModal({ open, onClose, initial }) {
     let live = true;
     const title = [...name.trim()].slice(0, 12).join('');
     const detail = [...concentration].slice(0, 18).join('');
-    const code = `LC1|${initial?.bottleId ?? ''}|${title}|${detail}`;
+    const code = initial?.recipeLink ?? `LC1|${initial?.bottleId ?? ''}|${title}|${detail}`;
     void recipeQr(code).then((value) => { if (live) setQr(value); })
       .catch(() => { if (live) setQr(null); });
     return () => { live = false; };
-  }, [open, initial?.bottleId, name, concentration]);
+  }, [open, initial?.bottleId, initial?.recipeLink, name, concentration]);
 
   useEffect(() => {
     if (!open) return undefined;

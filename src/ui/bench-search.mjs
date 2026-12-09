@@ -22,6 +22,10 @@ export function makeBenchSearch({ tabs, entries, groups, inventory, recipes }, t
     docs.set(id, { id, kind, recordId, title, context, item });
   };
   for (const { id } of tabs) put('tab', id, t(`tabs.${id}`), `${id} ${String(TAB_ALIASES[id] ?? '')}`, null);
+  if (tabs.some((tab) => tab.id === 'convert')) {
+    put('tool', 'centrifuge', t('moat.centrifuge'), 'centrifuge rotor rpm rcf 离心 相对离心力 转子 转速', null);
+    put('tool', 'normality', t('moat.normality'), 'normality molarity equivalent eq 当量浓度 摩尔浓度 中和', null);
+  }
   for (const entry of entries) {
     try {
       const summary = recordSummary(entry, t);
@@ -30,8 +34,10 @@ export function makeBenchSearch({ tabs, entries, groups, inventory, recipes }, t
   }
   for (const item of inventory) put('inventory', item.id, item.name, [item.formula, item.lot, item.location, item.stockConc].join(' '), item);
   for (const item of recipes) {
+    if (!item || typeof item !== 'object') continue;
     const title = item.nameKey ? t(item.nameKey) : item.name;
-    put('recipe', item.id, title, (item.ingredients ?? []).map(({ name, formula }) => `${name} ${formula}`).join(' '), item);
+    const ingredients = item.type === 'mixture' ? item.components : item.ingredients;
+    put('recipe', item.id, title, (Array.isArray(ingredients) ? ingredients : []).map((entry) => `${entry?.name ?? ''} ${entry?.formula ?? ''}`).join(' '), item);
   }
   const index = new MiniSearch({ fields: ['title', 'context'], tokenize });
   index.addAll([...docs.values()]);

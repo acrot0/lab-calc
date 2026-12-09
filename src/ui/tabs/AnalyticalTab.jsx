@@ -247,7 +247,7 @@ export default function AnalyticalTab({ onRecord, onSave, restored }) {
       <WorkbenchOutput>
         {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
         {out?.mode === 'equilibrium' && !out.res.converged && <div className="lc-banner lc-banner--err msg-err" role="alert">{t('analytical.equilibriumNotConverged', { residual: fmtSci(out.res.residual, 3) })}</div>}
-        {card && <ResultCard {...card} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {card && <ResultCard {...card} provenance={out?.mode === 'hplcTransfer' ? 'hplc' : undefined} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {out?.mode === 'hplcTransfer' && out.res.scaledGradient?.length >= 2 && (
           <>
             <div className="lc-workbench-panel">

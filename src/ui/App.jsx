@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, useSyncExternalStore, lazy, Suspense } from 'react';
 import { Icons, ICON_SIZE } from './icons.jsx';
 import {
   resolveStore, addEntry, boundHistory, removeEntry, restoreEntry, clearHistory,
@@ -35,11 +35,16 @@ import { downloadSealedBundle, mergeEntries } from './export.mjs';
 import { BenchToaster, benchError, offerBenchUndo } from './components/BenchToaster.jsx';
 import { benchHaptic } from '../runtime/haptics';
 import { recordWithStock, reverseStock } from './state/stock-ledger.mjs';
-import { RecipeReceiver } from './components/RecipeShare.jsx';
 import BenchOnboarding from './components/BenchOnboarding.jsx';
 import { addItem } from './inventory.mjs';
 
 const NoticeModal = lazy(() => import('./components/NoticeModal.jsx'));
+const RecipeReceiver = lazy(() => import('./components/RecipeShare.jsx').then(({ RecipeReceiver }) => ({ default: RecipeReceiver })));
+const hasRecipeHash = () => globalThis.location?.hash.startsWith('#share=') ?? false;
+function watchRecipeHash(callback) {
+  globalThis.addEventListener?.('hashchange', callback);
+  return () => globalThis.removeEventListener?.('hashchange', callback);
+}
 const HistoryPanel = lazy(() => import('./components/HistoryPanel.jsx'));
 const NavEditor = lazy(() => import('./components/NavEditor.jsx'));
 const CalculatorDrawer = lazy(() => import('./components/CalculatorDrawer.jsx'));
@@ -102,6 +107,7 @@ export default function App({ store: storeProp, ledger = null }) {
   const store = useMemo(() => storeProp ?? resolveStore(), [storeProp]);
 
   const [tab, setTab] = useState(initialTab);
+  const hasIncomingRecipe = useSyncExternalStore(watchRecipeHash, hasRecipeHash, () => false);
   const [tabDir, setTabDir] = useState(0);
   const [recentTabs, setRecentTabs] = useState([]);
   const { entries, groups, ready, saveFailed, pending, edit } = useRecords(store, ledger);
@@ -499,7 +505,7 @@ export default function App({ store: storeProp, ledger = null }) {
               )}
               <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
                 {active.id === 'dashboard'
-                  ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} resetSignal={resetSignal} />
+                  ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} onPrefill={prefill} recentTabs={recentTabs} resetSignal={resetSignal} />
                   : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} canDeduct={ready && ledger?.status === 'idb_primary'} restored={restored} resetSignal={resetSignal} theme={resolved} />}
               </Suspense>
             </div>
@@ -524,7 +530,9 @@ export default function App({ store: storeProp, ledger = null }) {
 
         <InstallPrompt />
         <BenchToaster />
-        <RecipeReceiver allowed={ackd && !noticeOpen} onPrefill={prefill} />
+        {hasIncomingRecipe && ackd && !noticeOpen && <Suspense fallback={null}>
+          <RecipeReceiver allowed onPrefill={prefill} />
+        </Suspense>}
 
         <footer className="footer">
           <Icons.notice size={ICON_SIZE.inline} aria-hidden="true" />

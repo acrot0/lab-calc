@@ -42,10 +42,11 @@ it('restores history and auxiliary snapshots in the same signed event and round-
   try {
     await ledger.init();
     const draft = { id: 'current', steps: [], scaleFactor: 1 };
+    const recipe = { id: 'recipe-1', type: 'mixture', name: 'Salt', favorite: true, components: [{ name: 'NaCl', basis: 'mass', value: 1 }] };
     const entry = { id: 'weigh-entry', kind: 'stockFromSolid', at: '2026-12-09T00:00:00Z', summary: 'Salt', inputs: {}, outputs: {} };
     await ledger.updateRecords('BUNDLE_IMPORT', { ids: [entry.id] },
       (current) => ({ entries: [...current.entries, entry], groups: current.groups }),
-      () => ({ workflows: [draft] }));
+      () => ({ workflows: [draft], customRecipes: [recipe] }));
     const snapshots = await ledger.getAllSnapshots();
     expect(snapshots.history).toEqual([entry]);
     const signed = await toSealedBundle(snapshots.history, {
@@ -54,6 +55,7 @@ it('restores history and auxiliary snapshots in the same signed event and round-
     });
     expect(await verifyRawBundle(signed)).toMatchObject({ valid: true, signatureVerified: true });
     expect(parseBundle(signed).workflows).toEqual([draft]);
+    expect(parseBundle(signed).customRecipes).toEqual([recipe]);
   } finally {
     ledger.close();
   }
