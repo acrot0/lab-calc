@@ -3,10 +3,10 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import SettingsMenu from '../src/ui/components/SettingsMenu.jsx';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
-import { ThemeProvider } from '../src/ui/ThemeContext.jsx';
-import { IconStyleProvider } from '../src/ui/IconStyleContext.jsx';
-import { DensityProvider } from '../src/ui/DensityContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
+import { ThemeProvider } from './helpers/preference-fixtures.mjs';
+import { IconStyleProvider } from './helpers/preference-fixtures.mjs';
+import { DensityProvider } from './helpers/preference-fixtures.mjs';
 
 /*
  * The settings popover has to survive a real press.

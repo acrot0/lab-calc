@@ -29,16 +29,28 @@ export const LEGACY_KEYS = {
   activePipettes: 'lab-calc:pipettes',
   inventory: 'lab-calc.inventory.v1',
   timers: 'lab-calc.timers.v1',
+  workflows: 'lab-calc.workflows.v1',
 } as const;
 
 export type LedgerScheme = 'ecdsa-p256-sha256' | 'sha256-chain-insecure-context';
 
-export type SnapshotId =
-  | 'history'
-  | 'groups'
-  | 'fieldTemplate'
-  | 'customRecipes'
-  | 'activePipettes';
+const SNAPSHOT_IDS = ['history', 'groups', 'fieldTemplate', 'customRecipes', 'activePipettes', 'inventory', 'timers', 'workflows'] as const;
+export type SnapshotId = typeof SNAPSHOT_IDS[number];
+export type DomainSnapshotId = Exclude<SnapshotId, 'history' | 'groups'>;
+const DOMAIN_IDS = ['fieldTemplate', 'customRecipes', 'activePipettes', 'inventory', 'timers', 'workflows'] as const;
+type DomainSnapshots = Partial<Record<DomainSnapshotId, unknown[]>>;
+
+function hasDomainId(row: unknown): row is { id: string } {
+  return Boolean(row && typeof row === 'object' && 'id' in row && typeof row.id === 'string');
+}
+
+export function mergeDomainRows(existing: unknown[] = [], incoming: unknown[] = []): unknown[] {
+  const merged = new Map<string, unknown>();
+  for (const row of [...existing, ...incoming]) {
+    if (hasDomainId(row)) merged.set(row.id, row);
+  }
+  return [...merged.values()];
+}
 
 export type LedgerEventType =
   | 'MIGRATION_IMPORT_V1'
@@ -91,6 +103,7 @@ export interface MigrationMetaRecord {
   chainHead: string;
   lastSeq: number;
   recordsPrimary?: true;
+  domainsPrimary?: true;
   reason?: string;
 }
 
@@ -108,6 +121,7 @@ export interface LegacySnapshotBundle {
   activePipettes: unknown[];
   inventory: unknown[];
   timers: unknown[];
+  workflows: unknown[];
 }
 
 export interface ChainVerificationResult {
@@ -545,13 +559,13 @@ function readTail(store: IDBObjectStore): Promise<{ seq: number; hash: string }>
 async function readBook(db: IDBDatabase) {
   const tx = db.transaction(['events', 'snapshots', 'migration_meta']);
   const snaps = tx.objectStore('snapshots');
-  const [tail, meta, history, groups] = await Promise.all([
+  const [tail, meta, rows] = await Promise.all([
     readTail(tx.objectStore('events')),
     reqToPromise(tx.objectStore('migration_meta').get('status')) as Promise<MigrationMetaRecord | undefined>,
-    reqToPromise(snaps.get('history')) as Promise<SnapshotRecord<unknown[]> | undefined>,
-    reqToPromise(snaps.get('groups')) as Promise<SnapshotRecord<unknown[]> | undefined>,
+    reqToPromise(snaps.getAll()) as Promise<SnapshotRecord<unknown[]>[]>,
   ]);
-  return { tail, meta, history, groups };
+  const snapshots = Object.fromEntries(rows.map((row) => [row.id, row])) as Partial<Record<SnapshotId, SnapshotRecord<unknown[]>>>;
+  return { tail, meta, history: snapshots.history, groups: snapshots.groups, snapshots };
 }
 
 async function commitAtHead(
@@ -627,6 +641,7 @@ export function readLegacySnapshotBundle(storage?: StorageLike | null): LegacySn
     activePipettes: readLegacyArray(LEGACY_KEYS.activePipettes, storage),
     inventory: readLegacyArray(LEGACY_KEYS.inventory, storage),
     timers: readLegacyArray(LEGACY_KEYS.timers, storage),
+    workflows: readLegacyArray(LEGACY_KEYS.workflows, storage),
   };
 }
 
@@ -666,6 +681,9 @@ export class AuditLedger {
   // Fallback in-memory ledger state when IDB is unavailable or `?storage=legacy`.
   private fallbackEvents: LedgerEvent[] = [];
   private fallbackSnapshots = new Map<SnapshotId, SnapshotRecord>();
+  private fallbackWrites: Promise<unknown> = Promise.resolve();
+  private changeChannel: BroadcastChannel | null = null;
+  private readonly listeners = new Set<() => void>();
 
   constructor(options: LedgerOptions = {}) {
     this.dbName = options.dbName ?? LEDGER_DB_NAME;
@@ -714,6 +732,8 @@ export class AuditLedger {
   }
 
   close(): void {
+    this.changeChannel?.close();
+    this.changeChannel = null;
     this.closeDbQuietly();
     this.initialization = null;
     this.cachedKey = null;
@@ -739,6 +759,9 @@ export class AuditLedger {
       fieldTemplate: legacy.fieldTemplate,
       customRecipes: legacy.customRecipes,
       activePipettes: legacy.activePipettes,
+      inventory: legacy.inventory,
+      timers: legacy.timers,
+      workflows: legacy.workflows,
     };
 
     for (const [id, data] of Object.entries(snapshotMap) as Array<[SnapshotId, unknown]>) {
@@ -761,7 +784,7 @@ export class AuditLedger {
     const db = this.db!;
     for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
       const prior = await readBook(db);
-      if (prior.meta?.recordsPrimary) return this.usePrimary(prior.meta);
+      if (prior.meta?.recordsPrimary && prior.meta.domainsPrimary) return this.usePrimary(prior.meta);
 
       const legacy = readLegacySnapshotBundle(this.legacyStorage);
       const recover = prior.tail.seq > 0 && !prior.meta;
@@ -781,21 +804,21 @@ export class AuditLedger {
       const rawHistory = readStoredArray(LEGACY_KEYS.history, this.legacyStorage)
         ?? readStoredArray(LEGACY_KEYS.historyAlt, this.legacyStorage);
       const rawGroups = readStoredArray(LEGACY_KEYS.groups, this.legacyStorage);
-      const entries = rawHistory ?? prior.history?.data ?? interrupted?.history ?? [];
-      const groups = rawGroups ?? prior.groups?.data ?? interrupted?.groups ?? [];
-      const snapshots = prior.meta ? { history: entries, groups } : {
+      const entries = (prior.meta?.recordsPrimary ? prior.history?.data : rawHistory) ?? prior.history?.data ?? interrupted?.history ?? rawHistory ?? [];
+      const groups = (prior.meta?.recordsPrimary ? prior.groups?.data : rawGroups) ?? prior.groups?.data ?? interrupted?.groups ?? rawGroups ?? [];
+      const extra = Object.fromEntries(DOMAIN_IDS.filter((id) => !prior.snapshots[id]).map((id) =>
+        [id, interrupted?.[id] ?? legacy[id]])) as DomainSnapshots;
+      const snapshots = {
         history: entries,
         groups,
-        fieldTemplate: interrupted?.fieldTemplate ?? legacy.fieldTemplate,
-        customRecipes: interrupted?.customRecipes ?? legacy.customRecipes,
-        activePipettes: interrupted?.activePipettes ?? legacy.activePipettes,
+        ...extra,
       };
       const event = await this.prepareEvent({
         seq: prior.tail.seq + 1,
         ts: new Date().toISOString(),
         actor: 'system:migration',
-        type: prior.tail.seq ? 'HISTORY_REPLACE' : 'MIGRATION_IMPORT_V1',
-        payload: prior.tail.seq ? {
+        type: prior.meta?.recordsPrimary ? 'DOMAIN_MIGRATION' : prior.tail.seq ? 'HISTORY_REPLACE' : 'MIGRATION_IMPORT_V1',
+        payload: prior.meta?.recordsPrimary ? { schema: 'domain-authority-v3', data: extra } : prior.tail.seq ? {
           schema: 'record-authority-v2',
           previous: { history: prior.history?.data ?? [], groups: prior.groups?.data ?? [] },
           data: snapshots,
@@ -804,7 +827,7 @@ export class AuditLedger {
         keyRecord: await this.ensureSigningKey(db),
       });
       const meta: MigrationMetaRecord = {
-        key: 'status', status: 'idb_primary', recordsPrimary: true,
+        key: 'status', status: 'idb_primary', recordsPrimary: true, domainsPrimary: true,
         migratedAt: prior.meta?.migratedAt ?? event.ts,
         v1Count: prior.meta?.v1Count ?? countLegacyRecords(legacy),
         chainHead: event.hash, lastSeq: event.seq,
@@ -967,6 +990,7 @@ export class AuditLedger {
         if (this.meta) {
           this.meta = { ...this.meta, chainHead: event.hash, lastSeq: seq };
         }
+        this.announceChange();
         return event;
       }
 
@@ -983,12 +1007,17 @@ export class AuditLedger {
     type: LedgerEventType,
     payload: unknown,
     update: (current: RecordBook) => Pick<RecordBook, 'entries' | 'groups'>,
+    updateDomains?: (current: DomainSnapshots) => DomainSnapshots,
   ): Promise<RecordBook> {
     return withWriteLock(async () => {
       let next!: Pick<RecordBook, 'entries' | 'groups'>;
-      const event = await this.writePrimary((current) => {
+      const event = await this.writePrimary((current, domains) => {
         next = update(current);
-        return { type, payload, snapshots: { history: next.entries, groups: next.groups } };
+        const changed = updateDomains?.(domains);
+        return {
+          type, payload: changed ? { records: payload, domains: changed } : payload,
+          snapshots: { history: next.entries, groups: next.groups, ...changed },
+        };
       });
       return { ...next, revision: event.seq };
     });
@@ -1003,13 +1032,14 @@ export class AuditLedger {
     return { entries: book.history?.data ?? [], groups: book.groups?.data ?? [], revision: book.tail.seq };
   }
 
-  private async writePrimary(makeInput: (current: RecordBook) => AppendEventInput): Promise<LedgerEvent> {
+  private async writePrimary(makeInput: (current: RecordBook, domains: DomainSnapshots) => AppendEventInput): Promise<LedgerEvent> {
     const db = this.primaryDatabase();
     const keyRecord = await this.ensureSigningKey(db);
     for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
       const current = await readBook(db);
       if (!current.meta?.recordsPrimary) throw new Error('Record authority has not been initialized');
-      const input = makeInput(this.toRecordBook(current));
+      const domains = Object.fromEntries(DOMAIN_IDS.map((id) => [id, current.snapshots[id]?.data ?? []])) as DomainSnapshots;
+      const input = makeInput(this.toRecordBook(current), domains);
       const event = await this.prepareEvent({
         seq: current.tail.seq + 1, prevHash: current.tail.hash, keyRecord,
         ts: input.ts ?? new Date().toISOString(), actor: input.actor ?? this.defaultActor,
@@ -1018,10 +1048,60 @@ export class AuditLedger {
       const meta = { ...current.meta, chainHead: event.hash, lastSeq: event.seq };
       if (await commitAtHead(db, event, meta, input.snapshots)) {
         this.meta = meta;
+        this.announceChange();
         return event;
       }
     }
     throw new Error('Concurrent ledger write did not settle');
+  }
+
+  subscribeChanges(listener: () => void): () => void {
+    this.listeners.add(listener);
+    if (!this.changeChannel && typeof globalThis.BroadcastChannel === 'function') {
+      try {
+        this.changeChannel = new globalThis.BroadcastChannel(`${this.dbName}:changes`);
+        this.changeChannel.onmessage = () => this.notifyListeners();
+      } catch {
+        // In-process listeners and window focus still work.
+      }
+    }
+    return () => {
+      this.listeners.delete(listener);
+      if (this.listeners.size === 0) {
+        this.changeChannel?.close();
+        this.changeChannel = null;
+      }
+    };
+  }
+
+  private notifyListeners(): void {
+    for (const listener of this.listeners) {
+      try { listener(); } catch { /* A view failure must not roll back a committed edit. */ }
+    }
+  }
+
+  private announceChange(): void {
+    this.notifyListeners();
+    try { this.changeChannel?.postMessage('changed'); } catch { /* Focus also refreshes. */ }
+  }
+
+  async updateDomain(id: DomainSnapshotId, update: (current: unknown[]) => unknown[]): Promise<unknown[]> {
+    await this.init();
+    if (this.mode !== 'idb_primary') {
+      const job = this.fallbackWrites.then(async () => {
+        const data = update(await this.getSnapshot<unknown[]>(id, []));
+        await this.appendEvent({ type: 'DOMAIN_SET', payload: { id, data }, snapshots: { [id]: data } });
+        return data;
+      });
+      this.fallbackWrites = job.catch(() => {});
+      return job;
+    }
+    let data: unknown[] = [];
+    await withWriteLock(() => this.writePrimary((_book, domains) => {
+      data = update(domains[id] ?? []);
+      return { type: 'DOMAIN_SET', payload: { id, data }, snapshots: { [id]: data } };
+    }));
+    return data;
   }
 
   async getSnapshot<T = unknown>(id: SnapshotId, fallback: T): Promise<T> {
@@ -1035,14 +1115,24 @@ export class AuditLedger {
   }
 
   async getAllSnapshots(): Promise<Record<SnapshotId, unknown>> {
-    const [history, groups, fieldTemplate, customRecipes, activePipettes] = await Promise.all([
-      this.getSnapshot<unknown[]>('history', []),
-      this.getSnapshot<unknown[]>('groups', []),
-      this.getSnapshot<unknown[]>('fieldTemplate', []),
-      this.getSnapshot<unknown[]>('customRecipes', []),
-      this.getSnapshot<unknown[]>('activePipettes', []),
-    ]);
-    return { history, groups, fieldTemplate, customRecipes, activePipettes };
+    if (this.mode !== 'idb_primary' || !this.db) {
+      return Object.fromEntries(SNAPSHOT_IDS.map((id) => [id, this.fallbackSnapshots.get(id)?.data ?? []])) as Record<SnapshotId, unknown>;
+    }
+    const { snapshots } = await readBook(this.db);
+    return Object.fromEntries(SNAPSHOT_IDS.map((id) => [id, snapshots[id]?.data ?? []])) as Record<SnapshotId, unknown>;
+  }
+
+  async captureBackup(): Promise<{ snapshots: Record<SnapshotId, unknown>; signingContext: LedgerSigningContext }> {
+    await this.init();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const signingContext = await this.getSigningContext();
+      const snapshots = await this.getAllSnapshots();
+      const tail = this.db && this.mode === 'idb_primary'
+        ? await this.readTailFromDb(this.db)
+        : this.fallbackEvents.at(-1);
+      if ((tail?.hash ?? GENESIS_HASH) === signingContext.chainHead) return { snapshots, signingContext };
+    }
+    throw new Error('The ledger changed during backup capture');
   }
 
   async getEvents(): Promise<LedgerEvent[]> {

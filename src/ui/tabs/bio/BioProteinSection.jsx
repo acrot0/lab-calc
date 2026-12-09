@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar } from '../../primitives';
 import { fmt, fmtSci, n } from '../../format.mjs';
-import { useI18n } from '../../LocaleContext.jsx';
+import { useI18n } from '../../preferences-bindings.jsx';
 
 export const DEFAULT_PROTEIN_SEQ = 'KVFERCELARTLKRLGMDGYRGISLANWMCLAKWESGYNT';
 

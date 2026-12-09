@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import StatsTab from '../src/ui/tabs/StatsTab.jsx';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
 
 /*
  * The stats tab's own button, pressed for real.

@@ -3,7 +3,7 @@ import { DIMENSIONS, convert, sharedDimension } from '../../core/units';
 import { evaluate } from '../../core/expression';
 import { ArtBalance } from '../components/Illustrations.jsx';
 import { fmt } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { ACTIONS } from '../components/calculator-actions.mjs';
 import CalculatorKeypad from '../components/CalculatorKeypad.jsx';

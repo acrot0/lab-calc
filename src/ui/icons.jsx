@@ -1,4 +1,4 @@
-import { useIconWeight } from './icon-style-context.mjs';
+import { useIconWeight } from './preferences-bindings.jsx';
 import { normalize } from './icon-metrics.mjs';
 /*
  * Imported per icon, not from the package barrel.

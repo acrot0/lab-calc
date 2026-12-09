@@ -4,7 +4,7 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
-export function browserStorage(): StorageLike | null {
+function browserStorage(): StorageLike | null {
   try {
     return globalThis.localStorage ?? null;
   } catch {

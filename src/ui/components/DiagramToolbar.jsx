@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { serializeJournalDiagram, JOURNAL_PRESETS, diagramFilename } from '../svg-export.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { saveFile, SAVE_FAILED } from '../../runtime/save-file';
 

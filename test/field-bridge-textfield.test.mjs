@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FieldControl } from '../src/ui/primitives';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
 import {
   canFill, currentFieldLabel, clearField, fillField, fillFieldById, listFields,
 } from '../src/ui/field-bridge.mjs';

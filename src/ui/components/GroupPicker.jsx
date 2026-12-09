@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { MAX_GROUPS, MAX_GROUP_NAME, UNGROUPED, ALL_GROUPS } from '../groups.mjs';
 
 /*

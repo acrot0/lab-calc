@@ -1,12 +1,13 @@
+import { useLedgerData } from '../state/ledger-data.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EXTINCTION, nucleicAcidConc, purityRatios, dilutionToTarget, oligoConc, seedingVolume, doublingTime, centrifuge, kFactor, michaelisMenten, catalyticEfficiency, ligationRatio, hemocytometer, primerPairTm, proteinParams, qpcrRelative, gibsonAssembly } from '../../core/molbio';
-import { loadActivePipettes } from '../../core/bench';
+import { normalizeActivePipettes } from '../../core/bench';
 import { nucleicAcidInstrumentUncertainty } from '../../core/uncertainty';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, InstrumentPlot } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { Icons } from '../icons.jsx';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import { BioPrimerFields, BioPrimerResults } from './bio/BioPrimerSection.jsx';
@@ -124,7 +125,7 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
   const [f, setF] = useState(() => makeInitial(restored));
   const [uncOpen, setUncOpen] = useState(false);
   const [submittedErr, setSubmittedErr] = useState(null);
-  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
+  const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const mountedRef = useRef(false);
 
   const set = useCallback((k) => (v) => {
@@ -137,18 +138,6 @@ export default function BioTab({ onRecord, onSave, restored, resetSignal, theme 
     setF(makeInitial(null));
     setSubmittedErr(null);
   }, [resetSignal]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const syncPipettes = () => setActivePipettes(loadActivePipettes());
-    const onStorage = (e) => { if (!e.key || e.key === 'lab-calc:pipettes') syncPipettes(); };
-    window.addEventListener('lab-calc:pipettes-change', syncPipettes);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('lab-calc:pipettes-change', syncPipettes);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
 
   const live = useMemo(() => {
     try { return { entry: computeBioEntry(f, activePipettes, false), err: null }; }

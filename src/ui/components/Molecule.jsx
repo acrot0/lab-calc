@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawSmiles } from '../smiles.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 
 /**
  * A molecular structure diagram, drawn from a SMILES string.

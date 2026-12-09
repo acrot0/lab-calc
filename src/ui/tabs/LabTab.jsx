@@ -1,6 +1,7 @@
+import { useLedgerData } from '../state/ledger-data.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { moleConvert, cfuPerMl, nucleicAcid, masterMix, inVivoFormulation, sdsPageGel, SDS_PAGE_RANGES, COUNTABLE_MIN, COUNTABLE_MAX } from '../../core/molbio';
-import { loadActivePipettes, equalizeConcentrations } from '../../core/bench';
+import { normalizeActivePipettes, equalizeConcentrations } from '../../core/bench';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import DiagramToolbar from '../components/DiagramToolbar.jsx';
@@ -8,7 +9,7 @@ import BenchMode from '../components/BenchMode.jsx';
 import { chartColors } from '../chart-colors.mjs';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import { saveFile } from '../../runtime/save-file';
@@ -88,7 +89,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => makeInitial(restored));
-  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
+  const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const [benchOpen, setBenchOpen] = useState(false);
   const [submittedErr, setSubmittedErr] = useState(null);
   const mountedRef = useRef(false);
@@ -105,20 +106,6 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
     setF(makeInitial(null));
     setSubmittedErr(null);
   }, [resetSignal]);
-
-  useEffect(() => { setBenchOpen(false); }, [f.mode]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const syncPipettes = (e) => setActivePipettes(Array.isArray(e?.detail) ? e.detail : loadActivePipettes());
-    const onStorage = (e) => { if (!e.key || e.key === 'lab-calc:pipettes') setActivePipettes(loadActivePipettes()); };
-    window.addEventListener('lab-calc:pipettes-change', syncPipettes);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('lab-calc:pipettes-change', syncPipettes);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
 
   const live = useMemo(() => {
     try {

@@ -5,7 +5,8 @@ import BenchMode from '../components/BenchMode.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { fmt, fmtSci } from '../format.mjs';
 import { errorMessage } from '../errors.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
+import { useLedgerData } from '../state/ledger-data.jsx';
 
 const SCALE_PRESETS = [0.25, 0.5, 1, 2, 5, 10];
 
@@ -172,6 +173,34 @@ export default function WorkflowTab({ onRecord, restored }) {
   const [addOpen, setAddOpen] = useState(false);
   const [benchOpen, setBenchOpen] = useState(false);
   const [linkingTarget, setLinkingTarget] = useState(null); // { stepIndex, fieldKey } | null
+  const [drafts, persistDraft, draftReady] = useLedgerData('workflows');
+  const [draftFailed, setDraftFailed] = useState(false);
+  const syncDraft = useRef(null);
+  const draft = useMemo(() => ({ id: 'current', presetId, scaleFactor, steps }), [presetId, scaleFactor, steps]);
+
+  useEffect(() => {
+    if (!draftReady) return;
+    const incoming = drafts.find((item) => item?.id === 'current' && Array.isArray(item.steps));
+    const saved = incoming ? JSON.stringify(incoming) : null;
+    const current = JSON.stringify(draft);
+    const sync = syncDraft.current;
+    if (!sync || (saved !== sync.saved && current === sync.local)) {
+      if (incoming && (sync || !restored) && saved !== current) {
+        syncDraft.current = { local: saved, saved };
+        setPresetId(incoming.presetId ?? null);
+        setScaleFactor(Number.isFinite(incoming.scaleFactor) && incoming.scaleFactor > 0 ? incoming.scaleFactor : 1);
+        setSteps(cloneSteps(incoming.steps));
+      } else {
+        syncDraft.current = { local: current, saved };
+      }
+      return;
+    }
+    sync.saved = saved;
+    if (current === sync.local) return;
+    sync.local = current;
+    void persistDraft((rows) => [draft, ...rows.filter((item) => item?.id !== draft.id)])
+      .then((ok) => setDraftFailed(!ok));
+  }, [draft, draftReady, drafts, persistDraft, restored]);
 
   const addMenuRef = useRef(null);
 
@@ -718,6 +747,7 @@ export default function WorkflowTab({ onRecord, restored }) {
   return (
     <Workbench hasOutput>
       <WorkbenchForm>
+      {draftFailed && <div className="lc-banner lc-banner--err" role="alert">{t('history.saveFailedTitle')}</div>}
       {/* 1. Preset Selector Strip */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s2)', marginBottom: 'var(--s4)' }}>
         <span style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mid)' }}>

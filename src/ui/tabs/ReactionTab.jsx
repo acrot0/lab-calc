@@ -1,13 +1,14 @@
+import { useLedgerData } from '../state/ledger-data.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { balanceEquation, limitingReagent, empiricalFormula, percentComposition, yieldSweep, stoichiometryTable, parseFormula, ATOMIC_WEIGHTS, molarMass } from '../../core/formula';
 import { monoisotopicMass, adductMasses, isotopeDistribution } from '../../core/elements';
 import { arrayMin } from '../../core/branded';
-import { loadActivePipettes } from '../../core/bench';
-import { loadInventory } from '../inventory.mjs';
+import { normalizeActivePipettes } from '../../core/bench';
+import { normalizeInventory } from '../inventory.mjs';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import { Icons, ICON_SIZE } from '../icons.jsx';
@@ -103,8 +104,8 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
   const [molarMassGmol, setMolarMassGmol] = useState(restored?.molarMassGmol != null ? String(restored.molarMassGmol) : '');
   const [hrmsFormula, setHrmsFormula] = useState(restored?.hrmsFormula ?? 'C8H10N4O2');
   const [hrmsResDa, setHrmsResDa] = useState('0.01');
-  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
-  const [shelfItems, setShelfItems] = useState(() => loadInventory());
+  const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
+  const [shelfItems] = useLedgerData('inventory', normalizeInventory);
   const [scale, setScale] = useState(restored?.scale != null ? String(restored.scale) : '1');
   const [limiting, setLimiting] = useState(() => ({
     bottleId: '', name: restored?.limiting?.name ?? 'Benzaldehyde', formula: restored?.limiting?.formula ?? 'C7H6O',
@@ -126,23 +127,6 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
   const [resetZoomSignal, setResetZoomSignal] = useState(0);
 
   const reactants = splitSide(equation, 0), products = splitSide(equation, 1);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const syncPipettes = (e) => setActivePipettes(Array.isArray(e?.detail) ? e.detail : loadActivePipettes());
-    const syncShelf = () => setShelfItems(loadInventory());
-    const onStorage = (e) => { if (!e.key || e.key === 'lab-calc:pipettes') syncPipettes(); syncShelf(); };
-    window.addEventListener('lab-calc:pipettes-change', syncPipettes);
-    window.addEventListener('focus', syncShelf);
-    window.addEventListener('storage', onStorage);
-    window.addEventListener('lab-calc:storage', syncShelf);
-    return () => {
-      window.removeEventListener('lab-calc:pipettes-change', syncPipettes);
-      window.removeEventListener('focus', syncShelf);
-      window.removeEventListener('storage', onStorage);
-      window.removeEventListener('lab-calc:storage', syncShelf);
-    };
-  }, []);
 
   useEffect(() => {
     setAmounts((prev) => { const next = {}; for (const f of reactants) next[f] = prev[f] ?? '10'; return next; });

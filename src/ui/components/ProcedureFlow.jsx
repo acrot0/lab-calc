@@ -3,7 +3,7 @@ import ProcedureDiagram from './diagrams/ProcedureDiagram.jsx';
 import BenchMode from './BenchMode.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { procedureFor } from '../procedure.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 
 /*
  * The bench steps for a calculation, behind a toggle.

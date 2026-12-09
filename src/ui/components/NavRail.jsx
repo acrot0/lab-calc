@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
-import { useNavOrder } from '../NavOrderContext.jsx';
+import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
+
 import { resolveTabs } from '../nav-order.mjs';
 import { NAV_GROUPS, groupOf } from '../nav-groups.mjs';
 

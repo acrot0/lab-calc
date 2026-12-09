@@ -1,35 +1,6 @@
-import { browserStorage } from '../runtime/browser-storage';
 import {
   useState, useEffect, useRef, useCallback,
 } from 'react';
-
-export const AUTO_SAVE_KEY = 'lab-calc.autoSave.v1';
-
-/**
- * Load whether live calculation edits should automatically save to history.
- * Defaults to `false` so live previews do not pollute history on partial input.
- */
-export function loadAutoSave(store) {
-  try {
-    const s = store === undefined ? browserStorage() : store;
-    const raw = s?.getItem(AUTO_SAVE_KEY);
-    return raw === '1' || raw === 'true';
-  } catch {
-    return false;
-  }
-}
-
-/** Persist the auto-save preference to storage. */
-export function saveAutoSave(store, val) {
-  try {
-    const s = store === undefined ? browserStorage() : store;
-    if (!s) return false;
-    s.setItem(AUTO_SAVE_KEY, val ? '1' : '0');
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Debounced live calculation hook.

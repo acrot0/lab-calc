@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { DIMENSIONS, UNITS, convert, unitsOf, unitLabel } from '../../core/units';
 import { fmt, fmtSci, n } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ArtConvert, ArtCylinder } from './Illustrations.jsx';

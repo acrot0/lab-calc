@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dilution } from '../../core/aqueous';
-import { loadActivePipettes, planPipetteTransfer, planAutoSerialDilution } from '../../core/bench';
+import { normalizeActivePipettes, planPipetteTransfer, planAutoSerialDilution } from '../../core/bench';
 import { glasswareUncertainty, productUncertainty } from '../../core/uncertainty';
-import { safePrefGet } from '../../runtime/ledger';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { loadInventory, expiryStatus, daysLeft } from '../inventory.mjs';
+import { normalizeInventory, expiryStatus, daysLeft } from '../inventory.mjs';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 
-const PREF_STORE = { getItem: (k) => safePrefGet(k, null) };
+import { useLedgerData } from '../state/ledger-data.jsx';
 
 function diluteBudget({ stockConc, targetConc, targetVolumeMl, pipetteMl, flaskMl, flaskGrade, tempC }) {
   const pipette = glasswareUncertainty({ kind: 'pipette', nominalMl: pipetteMl, grade: flaskGrade, temperatureC: tempC });
@@ -42,9 +41,9 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
   const [submittedErr, setSubmittedErr] = useState(null);
   const [uncOpen, setUncOpen] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
-  const [shelfItems, setShelfItems] = useState(() => loadInventory(PREF_STORE));
+  const [shelfItems] = useLedgerData('inventory', normalizeInventory);
   const [selectedBottleId, setSelectedBottleId] = useState('');
-  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
+  const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const mountedRef = useRef(false);
   const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
 
@@ -54,23 +53,6 @@ export default function DiluteTab({ onRecord, onSave, restored, resetSignal, the
     setSelectedBottleId('');
     setSubmittedErr(null);
   }, [resetSignal]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const syncShelf = () => setShelfItems(loadInventory(PREF_STORE));
-    const syncPipettes = () => setActivePipettes(loadActivePipettes());
-    const syncAll = () => { syncShelf(); syncPipettes(); };
-    window.addEventListener('focus', syncShelf);
-    window.addEventListener('lab-calc:storage', syncShelf);
-    window.addEventListener('lab-calc:pipettes-change', syncPipettes);
-    window.addEventListener('storage', syncAll);
-    return () => {
-      window.removeEventListener('focus', syncShelf);
-      window.removeEventListener('lab-calc:storage', syncShelf);
-      window.removeEventListener('lab-calc:pipettes-change', syncPipettes);
-      window.removeEventListener('storage', syncAll);
-    };
-  }, []);
 
   const live = useMemo(() => {
     if (!String(f.stock).trim() || !String(f.target).trim() || !String(f.volume).trim()) return { res: null, err: null };

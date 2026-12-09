@@ -1,6 +1,7 @@
+import { useLedgerData } from '../state/ledger-data.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dilutionSeries, plateDilutionMap, plateMapToCsv } from '../../core/aqueous';
-import { planPipetteTransfer, loadActivePipettes } from '../../core/bench';
+import { planPipetteTransfer, normalizeActivePipettes } from '../../core/bench';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import DilutionDiagram from '../components/diagrams/DilutionDiagram.jsx';
@@ -8,7 +9,7 @@ import PlateMap from '../components/PlateMap.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import { Icons } from '../icons.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import { saveFile } from '../../runtime/save-file';
@@ -28,7 +29,7 @@ export default function SeriesTab({ onRecord, onSave, restored, resetSignal, the
   const [submittedErr, setSubmittedErr] = useState(null);
   const [showDiagram, setShowDiagram] = useState(false);
   const [showPlate, setShowPlate] = useState(false);
-  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
+  const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const mountedRef = useRef(false);
   const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
 
@@ -37,18 +38,6 @@ export default function SeriesTab({ onRecord, onSave, restored, resetSignal, the
     setF(makeInitial(null));
     setSubmittedErr(null);
   }, [resetSignal]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const syncPipettes = (e) => setActivePipettes(Array.isArray(e?.detail) ? e.detail : loadActivePipettes());
-    const onStorage = (e) => { if (!e.key || e.key === 'lab-calc:pipettes') setActivePipettes(loadActivePipettes()); };
-    window.addEventListener('lab-calc:pipettes-change', syncPipettes);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('lab-calc:pipettes-change', syncPipettes);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
 
   const live = useMemo(() => {
     if (!String(f.stock).trim() || !String(f.factor).trim() || !String(f.steps).trim() || !String(f.vol).trim()) return { res: null, err: null };

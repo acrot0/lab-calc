@@ -5,7 +5,7 @@ import { fmt, fmtSci } from '../format.mjs';
 import {
   COMPARE_KEYS, compareAxes, compareSeries, radarRuns, pathOf, seriesColor,
 } from '../compare.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 
 /**
  * Radar comparison for two to four elements.

@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
 import ColumnPicker from '../src/ui/components/ColumnPicker.jsx';
 import { detailColumns, xlsxPlan } from '../src/ui/export.mjs';
 import { memoryStore } from '../src/ui/history.mjs';

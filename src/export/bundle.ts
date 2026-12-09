@@ -56,6 +56,7 @@ export interface BundleExtras {
   activePipettes?: unknown[];
   inventory?: unknown[];
   timers?: unknown[];
+  workflows?: unknown[];
 }
 
 export interface BundlePayload {
@@ -69,6 +70,7 @@ export interface BundlePayload {
   activePipettes: unknown[];
   inventory?: unknown[];
   timers?: unknown[];
+  workflows?: unknown[];
 }
 
 export interface BundleIntegrityV1 {
@@ -138,6 +140,7 @@ export interface ParseBundleResult {
   activePipettes: unknown[];
   inventory: unknown[];
   timers: unknown[];
+  workflows?: unknown[];
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -210,6 +213,9 @@ export function buildBundlePayload(
   }
   if (extras && Array.isArray(extras.timers)) {
     payload.timers = extras.timers;
+  }
+  if (extras && Array.isArray(extras.workflows)) {
+    payload.workflows = extras.workflows;
   }
   return payload;
 }
@@ -618,6 +624,10 @@ export function parseBundle(text: string): ParseBundleResult {
     timers: Array.isArray(obj.timers)
       ? obj.timers.filter((x) => x && typeof x === 'object' && Number.isFinite(Number((x as { endAt?: unknown }).endAt)))
       : [],
+    ...(Array.isArray(obj.workflows) ? {
+      workflows: obj.workflows.filter((item) => item && typeof item === 'object' &&
+        typeof (item as { id?: unknown }).id === 'string' && Array.isArray((item as { steps?: unknown }).steps)),
+    } : {}),
   };
 }
 

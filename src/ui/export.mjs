@@ -116,13 +116,10 @@ export function downloadMarkdown(entries, locale = 'zh') {
   return saveFile(toMarkdown(entries, locale), exportFilename('markdown'), 'text/markdown;charset=utf-8');
 }
 
-export function downloadBundle(entries, extras = null) {
-  return downloadSealedBundle(entries, { extras });
-}
-
 export async function downloadSealedBundle(entries, opts = {}) {
   const content = await toSealedBundle(entries, opts);
-  return saveFile(content, exportFilename('json'), 'application/json;charset=utf-8');
+  const filename = exportFilename('json');
+  return saveFile(content, opts.signingContext ? filename.replace(/\.json$/, '.labcalc') : filename, 'application/json;charset=utf-8');
 }
 
 let workbookTail = Promise.resolve();

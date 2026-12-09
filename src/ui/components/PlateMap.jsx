@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import DiagramToolbar from './DiagramToolbar.jsx';
 import { fmt, fmtSci } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 
 const ROW_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];

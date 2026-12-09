@@ -55,20 +55,23 @@ function sanitizePipetteIds(ids: unknown): string[] {
   return valid;
 }
 
+export function normalizeActivePipettes(ids: unknown): string[] {
+  const valid = sanitizePipetteIds(ids);
+  return valid.length ? valid : [...DEFAULT_ACTIVE_PIPETTES];
+}
+
 /** Pure injected-storage active pipette loader (zero global storage access). */
 export function loadActivePipettes(storage?: PipetteStorageLike | null): string[] {
   try {
     const raw = storage?.getItem?.(PIPETTE_STORAGE_KEY);
     if (!raw) return [...DEFAULT_ACTIVE_PIPETTES];
-    const valid = sanitizePipetteIds(JSON.parse(raw));
-    return valid.length > 0 ? valid : [...DEFAULT_ACTIVE_PIPETTES];
+    return normalizeActivePipettes(JSON.parse(raw));
   } catch { return [...DEFAULT_ACTIVE_PIPETTES]; }
 }
 
 /** Pure injected-storage active pipette saver (zero global storage access). */
 export function saveActivePipettes(ids: ReadonlyArray<string>, storage?: PipetteStorageLike | null): string[] {
-  const valid = sanitizePipetteIds(ids);
-  const toSave = valid.length > 0 ? valid : [...DEFAULT_ACTIVE_PIPETTES];
+  const toSave = normalizeActivePipettes(ids);
   try { storage?.setItem?.(PIPETTE_STORAGE_KEY, JSON.stringify(toSave)); } catch { /* ignore */ }
   return toSave;
 }

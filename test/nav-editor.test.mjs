@@ -2,8 +2,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
-import { NavOrderProvider } from '../src/ui/NavOrderContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
+import { NavOrderProvider } from './helpers/preference-fixtures.mjs';
+import { PREFS_STORAGE_KEY } from '../src/ui/state/preferences-store';
 import NavEditor from '../src/ui/components/NavEditor.jsx';
 import { dragTarget, rowShift } from '../src/ui/use-drag-reorder.mjs';
 import { memoryStore } from '../src/ui/nav-order.mjs';
@@ -110,7 +111,7 @@ describe('the navigation editor', () => {
     await key(c, 0, 'ArrowDown');
     expect(shown(c)).toEqual(['b', 'a', 'c', 'd', 'e', 'f', 'g']);
     // Persisted, not just rendered: the order survives a reload.
-    expect(JSON.parse(store.getItem(NAV_STORAGE_KEY)).order)
+    expect(JSON.parse(store.getItem(PREFS_STORAGE_KEY)).nav.order)
       .toEqual(['b', 'a', 'c', 'd', 'e', 'f', 'g']);
   });
 
@@ -156,7 +157,7 @@ describe('the navigation editor', () => {
     expect(c.querySelectorAll('.nav-editor-item.is-in-bar')).toHaveLength(4);
     await act(async () => { plus.click(); });
     await act(async () => { plus.click(); });
-    expect(JSON.parse(store.getItem(NAV_STORAGE_KEY)).size).toBe(5);
+    expect(JSON.parse(store.getItem(PREFS_STORAGE_KEY)).nav.size).toBe(5);
   });
 
   it('should refuse to take the bar below three', async () => {
@@ -171,13 +172,14 @@ describe('the navigation editor', () => {
     expect(c.querySelectorAll('.nav-editor-item.is-in-bar')).toHaveLength(3);
   });
 
-  it('should reset to the default order and clear the stored preference', async () => {
+  it('should reset the canonical preference and preserve the read-only migration source', async () => {
     store.setItem(NAV_STORAGE_KEY, JSON.stringify({ order: [...ALL_IDS].reverse(), size: 3 }));
     const c = await mountEditor();
     await act(async () => { c.querySelector('.nav-editor-actions .link-btn').click(); });
     expect(shown(c)).toEqual(ALL_IDS);
     expect(c.querySelectorAll('.nav-editor-item.is-in-bar')).toHaveLength(5);
-    expect(store.getItem(NAV_STORAGE_KEY)).toBeNull();
+    expect(JSON.parse(store.getItem(PREFS_STORAGE_KEY)).nav.order).toEqual(ALL_IDS);
+    expect(JSON.parse(store.getItem(NAV_STORAGE_KEY)).size).toBe(3);
   });
 
   it('should write the preference once per change, not once per render pass', async () => {

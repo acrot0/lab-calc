@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icons } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { saveFile } from '../../runtime/save-file';
 import { GhsPictogram, GHS_CODES, GHS_REGISTRY } from '../assets/ghs';
 import { renderSvgNodes } from '../assets/svg-nodes';

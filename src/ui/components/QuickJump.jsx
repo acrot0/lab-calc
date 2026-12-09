@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
-import { useNavOrder } from '../NavOrderContext.jsx';
+import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
+
 import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { searchQuickJump, moveSelection, instantEval, uiFallback } from '../quick-jump.mjs';
 

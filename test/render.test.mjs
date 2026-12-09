@@ -58,7 +58,7 @@ async function tabs() {
  * provider handles — it only uses the store to persist a preference.
  */
 async function withProvider(node) {
-  const { LocaleProvider } = await import('../src/ui/LocaleContext.jsx');
+  const { LocaleProvider } = await import('./helpers/preference-fixtures.mjs');
   return createElement(LocaleProvider, { store: null }, node);
 }
 
@@ -148,9 +148,9 @@ describe('tab rendering', () => {
  */
 describe('app shell', () => {
   const shell = async () => {
-    const { LocaleProvider } = await import('../src/ui/LocaleContext.jsx');
-    const { ThemeProvider } = await import('../src/ui/ThemeContext.jsx');
-    const { MaterialProvider } = await import('../src/ui/MaterialContext.jsx');
+    const { LocaleProvider } = await import('./helpers/preference-fixtures.mjs');
+    const { ThemeProvider } = await import('./helpers/preference-fixtures.mjs');
+    const { MaterialProvider } = await import('./helpers/preference-fixtures.mjs');
     const { default: App } = await import('../src/ui/App.jsx');
     return renderToStaticMarkup(
       createElement(LocaleProvider, { store: null },

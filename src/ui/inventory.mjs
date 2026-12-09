@@ -94,25 +94,28 @@ export function loadInventory(store) {
   try { raw = store?.getItem(INVENTORY_KEY); } catch { raw = null; }
   if (!raw) return [];
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((x) => x && typeof x === 'object' && typeof x.name === 'string' && x.name.trim() !== '')
-      .map((x) => ({
-        id: typeof x.id === 'string' ? x.id : newId(),
-        name: clean(x.name),
-        lot: clean(x.lot),
-        location: clean(x.location),
-        openedAt: typeof x.openedAt === 'string' ? x.openedAt : '',
-        expiry: typeof x.expiry === 'string' ? x.expiry : '',
-        note: typeof x.note === 'string' ? x.note.trim().slice(0, MAX_NOTE) : '',
-        createdAt: typeof x.createdAt === 'string' ? x.createdAt : new Date().toISOString(),
-        ...normalizeChemFields(x),
-      }))
-      .slice(0, MAX_ITEMS);
+    return normalizeInventory(JSON.parse(raw));
   } catch {
     return [];
   }
+}
+
+export function normalizeInventory(parsed) {
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter((x) => x && typeof x === 'object' && typeof x.name === 'string' && x.name.trim() !== '')
+    .map((x) => ({
+      id: typeof x.id === 'string' ? x.id : newId(),
+      name: clean(x.name),
+      lot: clean(x.lot),
+      location: clean(x.location),
+      openedAt: typeof x.openedAt === 'string' ? x.openedAt : '',
+      expiry: typeof x.expiry === 'string' ? x.expiry : '',
+      note: typeof x.note === 'string' ? x.note.trim().slice(0, MAX_NOTE) : '',
+      createdAt: typeof x.createdAt === 'string' ? x.createdAt : new Date().toISOString(),
+      ...normalizeChemFields(x),
+    }))
+    .slice(0, MAX_ITEMS);
 }
 
 /** Persist. Returns false when the store refuses, the same contract as saveHistory. */

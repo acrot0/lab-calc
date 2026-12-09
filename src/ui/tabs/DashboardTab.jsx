@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { WorkbenchPanel } from '../primitives';
 import { recordSummary } from '../summaries.mjs';
 import { KIND_TO_TAB } from '../history.mjs';
-import { sortForDisplay, expiryStatus, daysLeft, INVENTORY_KEY, loadInventory } from '../inventory.mjs';
-import { formatRemaining, TIMERS_KEY, loadTimers } from '../timers.mjs';
-import { useStorageValue } from '../use-storage-value.mjs';
+import { sortForDisplay, expiryStatus, daysLeft, normalizeInventory } from '../inventory.mjs';
+import { formatRemaining, normalizeTimers } from '../timers.mjs';
+import { useLedgerData } from '../state/ledger-data.jsx';
 import { uiFallback } from '../quick-jump.mjs';
 
 const QUICK_TABS = ['weigh', 'dilute', 'buffer', 'curve'];
@@ -193,22 +193,13 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo }) {
   const tx = (key, params) => uiFallback(t, locale, key, params);
   const [now, setNow] = useState(() => Date.now());
 
-  const invRaw = useStorageValue(INVENTORY_KEY);
-  const timerRaw = useStorageValue(TIMERS_KEY);
+  const [inventory] = useLedgerData('inventory', normalizeInventory);
+  const [timers] = useLedgerData('timers', normalizeTimers);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-
-  const inventory = useMemo(
-    () => (invRaw === null ? [] : loadInventory({ getItem: () => invRaw })),
-    [invRaw],
-  );
-  const timers = useMemo(
-    () => (timerRaw === null ? [] : loadTimers({ getItem: () => timerRaw })),
-    [timerRaw],
-  );
 
   const recent = useMemo(() => entries.slice(0, 5), [entries]);
   const shelfWarnings = useMemo(

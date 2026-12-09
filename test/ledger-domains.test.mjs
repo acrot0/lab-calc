@@ -1,0 +1,59 @@
+import 'fake-indexeddb/auto';
+import { it, expect, vi } from 'vitest';
+import { createAuditLedger, LEGACY_KEYS } from '../src/runtime/ledger';
+import { toSealedBundle, parseBundle, verifyRawBundle } from '../src/export/bundle';
+import { createMemoryStorage } from '../src/runtime/browser-storage';
+
+it('promotes auxiliary data once and preserves concurrent writes from two windows', async () => {
+  const inventory = [{ id: 'salt', name: 'Salt' }];
+  const legacyStorage = createMemoryStorage({
+    [LEGACY_KEYS.inventory]: JSON.stringify(inventory),
+    [LEGACY_KEYS.timers]: JSON.stringify([{ id: 'timer', endAt: Date.now() + 60000 }]),
+  });
+  const options = { dbName: 'domain-two-windows', legacyStorage };
+  const left = createAuditLedger(options);
+  const right = createAuditLedger(options);
+  const heard = vi.fn();
+  const stopLeft = left.subscribeChanges(() => {});
+  const stopRight = right.subscribeChanges(heard);
+  try {
+    await Promise.all([left.init(), right.init()]);
+    legacyStorage.setItem(LEGACY_KEYS.inventory, '[]');
+    expect(await right.getSnapshot('inventory', [])).toEqual(inventory);
+    await Promise.all([
+      left.updateDomain('inventory', (current) => [...current, { id: 'water', name: 'Water' }]),
+      right.updateDomain('inventory', (current) => [...current, { id: 'buffer', name: 'Buffer' }]),
+    ]);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
+    expect((await left.getSnapshot('inventory', [])).map(({ id }) => id).sort())
+      .toEqual(['buffer', 'salt', 'water']);
+    expect(await right.verifyChain()).toMatchObject({ valid: true });
+  } finally {
+    stopLeft();
+    stopRight();
+    left.close();
+    right.close();
+  }
+});
+
+it('restores history and auxiliary snapshots in the same signed event and round-trips workflow drafts', async () => {
+  const ledger = createAuditLedger({ dbName: 'domain-bundle-import' });
+  try {
+    await ledger.init();
+    const draft = { id: 'current', steps: [], scaleFactor: 1 };
+    const entry = { id: 'weigh-entry', kind: 'stockFromSolid', at: '2026-12-09T00:00:00Z', summary: 'Salt', inputs: {}, outputs: {} };
+    await ledger.updateRecords('BUNDLE_IMPORT', { ids: [entry.id] },
+      (current) => ({ entries: [...current.entries, entry], groups: current.groups }),
+      () => ({ workflows: [draft] }));
+    const snapshots = await ledger.getAllSnapshots();
+    expect(snapshots.history).toEqual([entry]);
+    const signed = await toSealedBundle(snapshots.history, {
+      extras: snapshots,
+      signingContext: await ledger.getSigningContext(),
+    });
+    expect(await verifyRawBundle(signed)).toMatchObject({ valid: true, signatureVerified: true });
+    expect(parseBundle(signed).workflows).toEqual([draft]);
+  } finally {
+    ledger.close();
+  }
+});

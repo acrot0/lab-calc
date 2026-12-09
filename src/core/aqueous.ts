@@ -1679,9 +1679,15 @@ export function loadCustomRecipes(storage?: RecipeStorageLike | null): StandardR
   }
   if (!raw) return [];
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is StandardRecipe => {
+    return normalizeCustomRecipes(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function normalizeCustomRecipes(parsed: unknown): StandardRecipe[] {
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter((item): item is StandardRecipe => {
       if (!item || typeof item !== 'object') return false;
       const r = item as Record<string, unknown>;
       return (
@@ -1693,10 +1699,7 @@ export function loadCustomRecipes(storage?: RecipeStorageLike | null): StandardR
         && r.ingredients.length > 0
         && r.ingredients.every(isValidIngredient)
       );
-    });
-  } catch {
-    return [];
-  }
+  });
 }
 
 function saveCustomRecipes(store: RecipeStorageLike, recipes: readonly StandardRecipe[]): void {
@@ -1708,10 +1711,7 @@ function saveCustomRecipes(store: RecipeStorageLike, recipes: readonly StandardR
 }
 
 /** Validate and persist a custom recipe into the injected (or in-memory) storage. */
-export function addCustomRecipe(
-  recipe: CustomRecipeInput,
-  storage?: RecipeStorageLike | null,
-): StandardRecipe {
+export function makeCustomRecipe(recipe: CustomRecipeInput): StandardRecipe {
   if (!recipe || typeof recipe !== 'object') {
     fail('invalidRecipe', { field: 'recipe' });
   }
@@ -1739,7 +1739,7 @@ export function addCustomRecipe(
     };
   });
 
-  const created: StandardRecipe = {
+  return {
     id: newCustomId(),
     name,
     category:
@@ -1754,7 +1754,10 @@ export function addCustomRecipe(
     notes: typeof recipe.notes === 'string' && recipe.notes.trim() ? recipe.notes.trim() : null,
     ingredients,
   };
+}
 
+export function addCustomRecipe(recipe: CustomRecipeInput, storage?: RecipeStorageLike | null): StandardRecipe {
+  const created = makeCustomRecipe(recipe);
   const store = resolveStore(storage);
   const existing = loadCustomRecipes(store);
   saveCustomRecipes(store, [...existing, created]);

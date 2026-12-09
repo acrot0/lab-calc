@@ -2,19 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { stockFromSolid, hydrateConvert } from '../../core/aqueous';
 import { formatFormulaNotation, molarMass, molarMassBreakdown } from '../../core/formula';
 import { molarMassUncertainty, productUncertainty, glasswareUncertainty, weighingUncertainty } from '../../core/uncertainty';
-import { safePrefGet } from '../../runtime/ledger';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { loadInventory, expiryStatus, daysLeft } from '../inventory.mjs';
+import { normalizeInventory, expiryStatus, daysLeft } from '../inventory.mjs';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 
-const PREF_STORE = { getItem: (k) => safePrefGet(k, null) };
+import { useLedgerData } from '../state/ledger-data.jsx';
 const HYDRATE_PRESETS = [
   { formula: 'MgCl2', waters: 6, label: 'MgCl2·6H2O' }, { formula: 'CaCl2', waters: 2, label: 'CaCl2·2H2O' },
   { formula: 'CuSO4', waters: 5, label: 'CuSO4·5H2O' }, { formula: 'Na2HPO4', waters: 12, label: 'Na2HPO4·12H2O' },
@@ -50,7 +49,7 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
   const [uncOpen, setUncOpen] = useState(false);
   const [showHydrate, setShowHydrate] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
-  const [shelfItems, setShelfItems] = useState(() => loadInventory(PREF_STORE));
+  const [shelfItems] = useLedgerData('inventory', normalizeInventory);
   const [selectedBottleId, setSelectedBottleId] = useState('');
   const mountedRef = useRef(false);
   const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
@@ -62,12 +61,6 @@ export default function WeighTab({ onRecord, onSave, restored, resetSignal, them
     setSubmittedErr(null);
   }, [resetSignal]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const sync = () => setShelfItems(loadInventory(PREF_STORE));
-    ['focus', 'storage', 'lab-calc:storage'].forEach((ev) => window.addEventListener(ev, sync));
-    return () => ['focus', 'storage', 'lab-calc:storage'].forEach((ev) => window.removeEventListener(ev, sync));
-  }, []);
 
   const parsed = useMemo(() => {
     try { return { mass: molarMass(f.formula), error: null }; }

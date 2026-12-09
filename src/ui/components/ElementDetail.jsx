@@ -1,7 +1,7 @@
 import { categoryOf, blockOf } from '../../core/elements';
 import { discoveryOf } from '../../core/elements';
 import { fmt, fmtSci } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { BohrAtom } from '../assets/bohr-atom';
 
 /** Aggregate subshell occupancies `{ n, l, count }` into principal shell counts `[K, L, M, ...]`. */

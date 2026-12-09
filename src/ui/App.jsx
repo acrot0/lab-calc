@@ -11,10 +11,10 @@ import {
 } from './groups.mjs';
 import { SAVE_FAILED } from '../runtime/save-file';
 import { PERSIST_UNKNOWN, requestPersistence, shouldRequest } from './durability.mjs';
-import { hasAcknowledged, acknowledge } from './disclaimer.mjs';
-import { useI18n } from './LocaleContext.jsx';
-import { useTheme } from './ThemeContext.jsx';
-import { useFields } from './FieldsContext.jsx';
+import { usePreferenceSelector, usePreferencesStore } from './state/preferences-store';
+import { useI18n, useTheme, useFields } from './preferences-bindings.jsx';
+
+
 import { defaultsOf } from './field-template.mjs';
 import { tabDirection } from './tab-motion.mjs';
 import { scenarioFor } from './scenarios.mjs';
@@ -22,9 +22,9 @@ import SettingsMenu from './components/SettingsMenu.jsx';
 import HistoryPanel from './components/HistoryPanel.jsx';
 import NavRail from './components/NavRail.jsx';
 import MobileNav from './components/MobileNav.jsx';
-import { NavOrderProvider } from './NavOrderContext.jsx';
 import BrandMark from './components/BrandMark.jsx';
-import { loadInventory, saveInventory, loadTimers, saveTimers, mergeById } from './storage-backup.mjs';
+import { mergeDomainRows } from '../runtime/ledger';
+import { useLedgerData } from './state/ledger-data.jsx';
 import InstallPrompt from './components/InstallPrompt.jsx';
 import { installBackNav } from './back-nav.mjs';
 import {
@@ -32,7 +32,7 @@ import {
 } from './shortcuts.mjs';
 import { groupOf } from './nav-groups.mjs';
 import { useRecords } from './use-records.mjs';
-import { downloadBundle, mergeEntries } from './export.mjs';
+import { downloadSealedBundle, mergeEntries } from './export.mjs';
 
 const NoticeModal = lazy(() => import('./components/NoticeModal.jsx'));
 const NavEditor = lazy(() => import('./components/NavEditor.jsx'));
@@ -78,7 +78,7 @@ const TABS = [
   { id: 'timers', icon: Icons.timers, Component: lazy(() => import('./tabs/TimersTab.jsx')) },
 ];
 
-const TAB_IDS = TABS.map((item) => item.id);
+export const TAB_IDS = TABS.map((item) => item.id);
 
 function initialTab() {
   try {
@@ -92,7 +92,7 @@ function initialTab() {
 export default function App({ store: storeProp, ledger = null }) {
   const { t, locale } = useI18n();
   const { resolved } = useTheme();
-  const { fields } = useFields();
+  const { fields, update: updateFields } = useFields();
   const store = useMemo(() => storeProp ?? resolveStore(), [storeProp]);
 
   const [tab, setTab] = useState(initialTab);
@@ -101,7 +101,8 @@ export default function App({ store: storeProp, ledger = null }) {
   const [restored, setRestored] = useState(null);
   const [resetSignal, setResetSignal] = useState(0);
   const [noticeOpen, setNoticeOpen] = useState(false);
-  const [ackd, setAckd] = useState(true);
+  const ackd = usePreferenceSelector((state) => state.disclaimerAccepted);
+  const preferences = usePreferencesStore();
   const [calcOpen, setCalcOpen] = useState(false);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -177,10 +178,8 @@ export default function App({ store: storeProp, ledger = null }) {
   useEffect(() => { backNavRef.current?.resync(); }, [noticeOpen, quickJumpOpen, calcOpen, ackd]);
 
   useEffect(() => {
-    const acked = hasAcknowledged(store);
-    setAckd(acked);
-    if (!acked) setNoticeOpen(true);
-  }, [store]);
+    if (!ackd) setNoticeOpen(true);
+  }, [ackd]);
 
   useEffect(() => {
     if (!ready || saveFailed || !shouldRequest(persistence)) return undefined;
@@ -281,27 +280,52 @@ export default function App({ store: storeProp, ledger = null }) {
   const setNote = useCallback((id, note) => changeHistory('HISTORY_UPDATE', { id, note },
     (list) => setEntryNote(list, id, note)), [changeHistory]);
 
+  const [inventory, saveInventory] = useLedgerData('inventory');
+  const [timers, saveTimers] = useLedgerData('timers');
+  const [workflows, saveWorkflows] = useLedgerData('workflows');
+  const [customRecipes, saveRecipes] = useLedgerData('customRecipes');
+  const [activePipettes, savePipettes] = useLedgerData('activePipettes');
   const exportExtras = useCallback(() => ({
-    groups,
-    inventory: loadInventory(store),
-    timers: loadTimers(store),
-  }), [groups, store]);
+    groups, inventory, timers, workflows, fieldTemplate: fields, customRecipes, activePipettes,
+  }), [groups, inventory, timers, workflows, fields, customRecipes, activePipettes]);
+  const exportBackup = useCallback(async () => {
+    if (ledger?.status !== 'idb_primary' || !ledger.captureBackup) return { entries, extras: exportExtras() };
+    const { snapshots, signingContext } = await ledger.captureBackup();
+    return {
+      entries: snapshots.history, signingContext,
+      extras: { ...snapshots, fieldTemplate: fields },
+    };
+  }, [ledger, entries, exportExtras, fields]);
 
-  const importExtras = useCallback((result) => {
-    if (!result?.ok) return;
-    if (result.inventory?.length) saveInventory(store, mergeById(loadInventory(store), result.inventory));
-    if (result.timers?.length) saveTimers(store, mergeById(loadTimers(store), result.timers));
-  }, [store]);
-
-  const importEntries = useCallback((incoming, restoredGroups = []) => {
+  const importEntries = useCallback((incoming, restoredGroups = [], extras = {}) => {
     const groups = migrateGroups(restoredGroups);
+    if (extras.fieldTemplate?.length) {
+      const byKey = new Map([...fields, ...extras.fieldTemplate]
+        .filter((field) => typeof field?.key === 'string')
+        .map((field) => [field.key, field]));
+      updateFields([...byKey.values()]);
+    }
+    const mergeDomains = (domains) => ({
+      ...(extras.inventory?.length ? { inventory: mergeDomainRows(domains.inventory, extras.inventory) } : {}),
+      ...(extras.timers?.length ? { timers: mergeDomainRows(domains.timers, extras.timers) } : {}),
+      ...(extras.workflows?.length ? { workflows: mergeDomainRows(domains.workflows, extras.workflows) } : {}),
+      ...(extras.customRecipes?.length ? { customRecipes: mergeDomainRows(domains.customRecipes, extras.customRecipes) } : {}),
+      ...(extras.activePipettes?.length ? { activePipettes: [...new Set([...(domains.activePipettes ?? []), ...extras.activePipettes])] } : {}),
+    });
     edit('BUNDLE_IMPORT', { ids: incoming.map((entry) => entry.id), groupIds: groups.map((group) => group.id) },
       (book) => ({
         ...book,
         entries: boundHistory(mergeEntries(book.entries, incoming)),
         groups: migrateGroups([...book.groups, ...groups]),
-      }));
-  }, [edit]);
+      }), mergeDomains);
+    if (ledger?.status !== 'idb_primary') {
+      if (extras.inventory?.length) void saveInventory((rows) => mergeDomainRows(rows, extras.inventory));
+      if (extras.timers?.length) void saveTimers((rows) => mergeDomainRows(rows, extras.timers));
+      if (extras.workflows?.length) void saveWorkflows((rows) => mergeDomainRows(rows, extras.workflows));
+      if (extras.customRecipes?.length) void saveRecipes((rows) => mergeDomainRows(rows, extras.customRecipes));
+      if (extras.activePipettes?.length) void savePipettes((rows) => [...new Set([...rows, ...extras.activePipettes])]);
+    }
+  }, [edit, ledger, fields, updateFields, saveInventory, saveTimers, saveWorkflows, saveRecipes, savePipettes]);
 
   const replay = useCallback((entry) => {
     const plan = planReplay(entry);
@@ -318,10 +342,9 @@ export default function App({ store: storeProp, ledger = null }) {
   }, [goTo]);
 
   const acceptNotice = useCallback(() => {
-    acknowledge(store);
-    setAckd(true);
+    preferences.update({ disclaimerAccepted: true });
     setNoticeOpen(false);
-  }, [store]);
+  }, [preferences]);
 
   const active = TABS.find((x) => x.id === tab) ?? TABS[0];
   const activeGroup = groupOf(active.id);
@@ -336,7 +359,7 @@ export default function App({ store: storeProp, ledger = null }) {
   }, [scenario]);
 
   return (
-    <NavOrderProvider allIds={TAB_IDS} store={store}>
+    <>
       <div
         className={`root-layout app${hideHistory ? ' is-history-hidden' : ''}`}
         data-history-open={String(!hideHistory)}
@@ -395,7 +418,10 @@ export default function App({ store: storeProp, ledger = null }) {
               <span>{t('history.saveFailedBody')}</span>
             </div>
             <button type="button" className="save-failed-export" onClick={async () => {
-              setExportFailed((await downloadBundle(entries, exportExtras())) === SAVE_FAILED);
+              try {
+                const backup = await exportBackup();
+                setExportFailed((await downloadSealedBundle(backup.entries, backup)) === SAVE_FAILED);
+              } catch { setExportFailed(true); }
             }}>
               {t('history.saveFailedExport')}
             </button>
@@ -421,7 +447,7 @@ export default function App({ store: storeProp, ledger = null }) {
                 onRemove={remove} onRestore={restore} onReplay={replay} onClear={clear}
                 onImport={importEntries} onMeta={setMeta} onNote={setNote} onScale={scaleRecord}
                 tour={visible.length === 0} tourTabs={TABS} onGoTo={goTo}
-                onExportExtras={exportExtras} onImportExtras={importExtras}
+                onExportExtras={exportExtras} onExportBackup={exportBackup}
                 onCreateGroup={makeGroup} onRenameGroup={rename} onDeleteGroup={dropGroup}
                 onGroupNote={noteGroup} onSetRecordGroup={setRecordGroup}
               />
@@ -464,6 +490,6 @@ export default function App({ store: storeProp, ledger = null }) {
           </Suspense>
         )}
       </div>
-    </NavOrderProvider>
+    </>
   );
 }

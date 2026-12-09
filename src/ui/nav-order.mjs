@@ -141,15 +141,6 @@ export function saveNav(store, { order, size }) {
   }
 }
 
-/** Drop the stored preference, so the next read falls back to the defaults. */
-export function clearNav(store) {
-  try {
-    store.removeItem(NAV_STORAGE_KEY);
-  } catch {
-    /* see saveNav */
-  }
-}
-
 /**
  * Move one item, returning a new array.
  *

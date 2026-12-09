@@ -1,13 +1,12 @@
-import { browserStorage } from '../../runtime/browser-storage';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { WorkbenchPanel } from '../primitives';
 import {
-  loadTimers, addTimer, removeTimer,
+  normalizeTimers, addTimer, removeTimer,
   parseDuration, formatRemaining, sortTimers, nextDue,
 } from '../timers.mjs';
-import { saveTimersLive } from '../use-storage-value.mjs';
+import { useLedgerData } from '../state/ledger-data.jsx';
 
 /**
  * The bench timer board.
@@ -23,20 +22,14 @@ export default function TimersTab() {
   const [label, setLabel] = useState('');
   const [duration, setDuration] = useState('');
   const [now, setNow] = useState(() => Date.now());
-  const [timers, setTimers] = useState(() => loadTimers(
-    browserStorage(),
-  ));
+  const sessionStart = useRef(Date.now());
+  const normalizeTimerSession = useCallback((rows) => normalizeTimers(rows, sessionStart.current), []);
+  const [timers, persist] = useLedgerData('timers', normalizeTimerSession);
   const [acknowledged, setAcknowledged] = useState(new Set());
   const [saveFailed, setSaveFailed] = useState(false);
   const audioRef = useRef(null);
 
-  const write = (next) => {
-    setTimers(next);
-    setSaveFailed(!saveTimersLive(
-      browserStorage(),
-      next,
-    ));
-  };
+  const write = async (update) => setSaveFailed(!await persist(update));
 
   // One 1s tick for the whole board. Each timer's display derives from `now`,
   // so the tick does not touch timer state — only the shared clock.
@@ -118,7 +111,7 @@ export default function TimersTab() {
     const ms = parseDuration(duration);
     if (ms === null) return;
     primeAudio();
-    write(addTimer(timers, { label, ms }));
+    void write((current) => addTimer(current, { label, ms }));
     setLabel('');
     setDuration('');
   }
@@ -189,7 +182,7 @@ export default function TimersTab() {
                   title={t('timers.stop')}
                   aria-label={`${t('timers.stop')}: ${timer.label}`}
                   onClick={() => {
-                    write(removeTimer(timers, timer.id));
+                    void write((current) => removeTimer(current, timer.id));
                     setAcknowledged((prev) => {
                       const next = new Set(prev);
                       next.delete(timer.id);

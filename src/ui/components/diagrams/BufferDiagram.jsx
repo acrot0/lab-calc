@@ -1,5 +1,5 @@
 import { Diagram, Axis, linePath, scale, Note, PLOT } from '../../primitives/ApparatusDiagram.jsx';
-import { useI18n } from '../../LocaleContext.jsx';
+import { useI18n } from '../../preferences-bindings.jsx';
 
 /**
  * Why a buffer resists pH change, drawn.

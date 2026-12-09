@@ -1,13 +1,12 @@
-import { browserStorage } from '../../runtime/browser-storage';
 import { useEffect, useMemo, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { WorkbenchPanel } from '../primitives';
 import {
-  loadInventory, addItem, updateItem, removeItem,
+  normalizeInventory, addItem, updateItem, removeItem,
   sortForDisplay, searchInventory, expiryStatus, daysLeft,
 } from '../inventory.mjs';
-import { saveInventoryLive } from '../use-storage-value.mjs';
+import { useLedgerData } from '../state/ledger-data.jsx';
 
 /**
  * The reagent inventory: where is it, is it open, has it expired.
@@ -35,22 +34,14 @@ const INITIAL_DRAFT = {
 
 export default function InventoryTab() {
   const { t } = useI18n();
-  const [items, setItems] = useState(() => loadInventory(
-    browserStorage(),
-  ));
+  const [items, persist] = useLedgerData('inventory', normalizeInventory);
   const [draft, setDraft] = useState(INITIAL_DRAFT);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
   const [saveFailed, setSaveFailed] = useState(false);
 
-  const write = (next) => {
-    setItems(next);
-    setSaveFailed(!saveInventoryLive(
-      browserStorage(),
-      next,
-    ));
-  };
+  const write = async (update) => setSaveFailed(!await persist(update));
 
   useEffect(() => {
     if (!saveFailed) return;
@@ -66,7 +57,7 @@ export default function InventoryTab() {
   function submit(e) {
     e.preventDefault();
     if (!draft.name.trim()) return;
-    write(addItem(items, draft));
+    void write((current) => addItem(current, draft));
     setDraft(INITIAL_DRAFT);
   }
 
@@ -185,7 +176,7 @@ export default function InventoryTab() {
                     className="inv-edit"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      write(updateItem(items, item.id, editDraft));
+                      void write((current) => updateItem(current, item.id, editDraft));
                       setEditing(null);
                       setEditDraft(null);
                     }}
@@ -332,7 +323,7 @@ export default function InventoryTab() {
                             setEditing(null);
                             setEditDraft(null);
                           }
-                          write(removeItem(items, item.id));
+                          void write((current) => removeItem(current, item.id));
                         }}
                       >
                         <Icons.remove size={ICON_SIZE.inline} aria-hidden="true" />

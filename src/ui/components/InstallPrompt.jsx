@@ -1,7 +1,7 @@
-import { browserStorage } from '../../runtime/browser-storage';
+import { usePreferenceSelector, usePreferencesStore } from '../state/preferences-store';
 import { useEffect, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { installMode, isIos, isStandalone, watchInstall } from '../install.mjs';
 
 /**
@@ -15,23 +15,11 @@ import { installMode, isIos, isStandalone, watchInstall } from '../install.mjs';
  * The dismissal is stored under its own key rather than reusing the disclaimer
  * store, so clearing one does not resurrect the other.
  */
-const DISMISS_KEY = 'lab-calc.installDismissed.v1';
-
-function readDismissed() {
-  try {
-    return browserStorage()?.getItem(DISMISS_KEY) === '1';
-  } catch {
-    // Private mode, or storage disabled. Treat as dismissed: the prompt is a
-    // convenience, and a user whose storage does not work should not be shown
-    // something they cannot permanently dismiss.
-    return true;
-  }
-}
-
 export default function InstallPrompt() {
   const { t } = useI18n();
   const [available, setAvailable] = useState(false);
-  const [dismissed, setDismissed] = useState(readDismissed);
+  const dismissed = usePreferenceSelector((state) => state.installDismissed);
+  const { dismissInstall } = usePreferencesStore();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const apiRef = useRef(null);
@@ -68,16 +56,6 @@ export default function InstallPrompt() {
     }
   };
 
-  const onDismiss = () => {
-    setDismissed(true);
-    try {
-      browserStorage()?.setItem(DISMISS_KEY, '1');
-    } catch {
-      // Storage unavailable: the prompt is hidden for this session only, which
-      // is the best that can be done and is not worth an error.
-    }
-  };
-
   return (
     <div className="install-prompt" role="complementary" aria-label={t('install.title')}>
       <Icons.download size={ICON_SIZE.control} aria-hidden="true" />
@@ -97,7 +75,7 @@ export default function InstallPrompt() {
             {busy ? t('install.installing') : t('install.prompt')}
           </button>
         )}
-        <button className="control" type="button" onClick={onDismiss}>
+        <button className="control" type="button" onClick={dismissInstall}>
           {t('install.later')}
         </button>
       </div>

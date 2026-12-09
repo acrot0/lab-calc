@@ -4,7 +4,7 @@ import {
 import { evaluate } from '../../core/expression';
 import { DIMENSION_KEYS } from '../../core/units';
 import { fmt } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import {

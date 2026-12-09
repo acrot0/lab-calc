@@ -3,7 +3,7 @@ import { chartColors } from '../../chart-colors.mjs';
 import { FieldControl, ResultCard, WorkedSteps, OKABE_ITO_PALETTE } from '../../primitives';
 import DiagramToolbar from '../../components/DiagramToolbar.jsx';
 import { fmt, fmtSci, n } from '../../format.mjs';
-import { useI18n } from '../../LocaleContext.jsx';
+import { useI18n } from '../../preferences-bindings.jsx';
 import { Icons } from '../../icons.jsx';
 
 export const DEFAULT_GIBSON_INSERTS = [

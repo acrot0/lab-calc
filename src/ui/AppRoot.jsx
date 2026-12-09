@@ -1,12 +1,8 @@
 import { useMemo } from 'react';
-import App from './App.jsx';
+import App, { TAB_IDS } from './App.jsx';
 import { resolveStore } from './history.mjs';
-import { LocaleProvider } from './LocaleContext.jsx';
-import { ThemeProvider } from './ThemeContext.jsx';
-import { MaterialProvider } from './MaterialContext.jsx';
-import { IconStyleProvider } from './IconStyleContext.jsx';
-import { DensityProvider } from './DensityContext.jsx';
-import { FieldsProvider } from './FieldsContext.jsx';
+import { PreferencesProvider } from './preferences-bindings.jsx';
+import { LedgerDataProvider } from './state/ledger-data.jsx';
 
 /**
  * Canonical provider tree for Lab Calc.
@@ -18,18 +14,10 @@ import { FieldsProvider } from './FieldsContext.jsx';
 export default function AppRoot({ store: storeProp, ledger = null }) {
   const store = useMemo(() => storeProp ?? resolveStore(), [storeProp]);
   return (
-    <LocaleProvider store={store}>
-      <ThemeProvider store={store}>
-        <MaterialProvider store={store}>
-          <IconStyleProvider store={store}>
-            <DensityProvider store={store}>
-              <FieldsProvider store={store}>
-                <App store={store} ledger={ledger} />
-              </FieldsProvider>
-            </DensityProvider>
-          </IconStyleProvider>
-        </MaterialProvider>
-      </ThemeProvider>
-    </LocaleProvider>
+    <PreferencesProvider store={store} allIds={TAB_IDS}>
+      <LedgerDataProvider ledger={ledger} legacy={store}>
+        <App store={store} ledger={ledger} />
+      </LedgerDataProvider>
+    </PreferencesProvider>
   );
 }

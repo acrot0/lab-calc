@@ -1,5 +1,5 @@
 import { Diagram, Axis, linePath, scale, PLOT } from '../../primitives/ApparatusDiagram.jsx';
-import { useI18n } from '../../LocaleContext.jsx';
+import { useI18n } from '../../preferences-bindings.jsx';
 
 /**
  * Why a serial dilution falls off a cliff, and why that is the point.

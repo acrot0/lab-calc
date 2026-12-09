@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FieldControl, ResultCard, WorkedSteps } from '../../primitives';
 import { fmt, fmtSci } from '../../format.mjs';
-import { useI18n } from '../../LocaleContext.jsx';
+import { useI18n } from '../../preferences-bindings.jsx';
 import { Icons } from '../../icons.jsx';
 
 export function BioPrimerFields({ forward, setForward, reverse, setReverse, oligoConcNm, setOligoConcNm, naMm, setNaMm }) {

@@ -3,8 +3,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import QuickJump from '../src/ui/components/QuickJump.jsx';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
-import { NavOrderProvider } from '../src/ui/NavOrderContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
+import { NavOrderProvider } from './helpers/preference-fixtures.mjs';
 
 /*
  * The palette, mounted and driven as a user drives it.

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
-import { useFields } from '../FieldsContext.jsx';
+import { useI18n, useFields } from '../preferences-bindings.jsx';
+
 import { activeFields, labelOf } from '../field-template.mjs';
 
 /**

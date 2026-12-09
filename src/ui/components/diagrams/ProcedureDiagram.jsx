@@ -1,6 +1,6 @@
 import { Diagram, VIEW } from '../../primitives/ApparatusDiagram.jsx';
 import { flowLayout, FLOW, TEXT_LEFT, truncate } from '../../procedure-flow.mjs';
-import { useI18n } from '../../LocaleContext.jsx';
+import { useI18n } from '../../preferences-bindings.jsx';
 
 /*
  * The bench procedure drawn as a flow.

@@ -50,7 +50,7 @@ function createRecordBook(store, ledger) {
       try {
         if (mode === 'primary') {
           const saved = await ledger.updateRecords(command.type, command.payload,
-            (book) => command.update(normalized(book)));
+            (book) => command.update(normalized(book)), command.updateDomains);
           adopt(saved);
         } else {
           const current = readLegacy();
@@ -123,8 +123,8 @@ function createRecordBook(store, ledger) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    edit(type, payload, update) {
-      commands.push({ type, payload, update });
+    edit(type, payload, update, updateDomains) {
+      commands.push({ type, payload, update, updateDomains });
       publish();
       void flush();
     },

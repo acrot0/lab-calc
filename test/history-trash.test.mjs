@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
 import HistoryPanel from '../src/ui/components/HistoryPanel.jsx';
 import { memoryStore, removeEntry, visibleEntries, deletedEntries } from '../src/ui/history.mjs';
 
@@ -176,8 +176,8 @@ describe('the panel renders its own content', () => {
 describe('clear all marks rather than erases', () => {
   it('should keep the records in storage after clearing', async () => {
     const { default: App } = await import('../src/ui/App.jsx');
-    const { ThemeProvider } = await import('../src/ui/ThemeContext.jsx');
-    const { MaterialProvider } = await import('../src/ui/MaterialContext.jsx');
+    const { ThemeProvider } = await import('./helpers/preference-fixtures.mjs');
+    const { MaterialProvider } = await import('./helpers/preference-fixtures.mjs');
     const { STORAGE_KEY } = await import('../src/ui/history.mjs');
 
     globalThis.localStorage.clear();
@@ -258,8 +258,8 @@ describe('deleted records survive a backup round trip', () => {
 describe('history survives a page load', () => {
   it('should not erase stored records on mount', async () => {
     const { default: App } = await import('../src/ui/App.jsx');
-    const { ThemeProvider } = await import('../src/ui/ThemeContext.jsx');
-    const { MaterialProvider } = await import('../src/ui/MaterialContext.jsx');
+    const { ThemeProvider } = await import('./helpers/preference-fixtures.mjs');
+    const { MaterialProvider } = await import('./helpers/preference-fixtures.mjs');
     const { STORAGE_KEY } = await import('../src/ui/history.mjs');
 
     const seeded = [

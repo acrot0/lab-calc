@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
 import { SYMBOL_KEYS } from '../src/ui/field-labels.mjs';
 
 /*
@@ -554,7 +554,7 @@ describe('element detail panel', () => {
  */
 describe('material provider', () => {
   const providers = async (node, opts = {}) => {
-    const { MaterialProvider } = await import('../src/ui/MaterialContext.jsx');
+    const { MaterialProvider } = await import('./helpers/preference-fixtures.mjs');
     return mount(
       React.createElement(LocaleProvider, { store: null },
         React.createElement(MaterialProvider, opts, node)),
@@ -563,7 +563,7 @@ describe('material provider', () => {
 
   /** A probe that reports the material the provider resolved. */
   async function probe() {
-    const { useMaterial } = await import('../src/ui/MaterialContext.jsx');
+    const { useMaterial } = await import('./helpers/preference-fixtures.mjs');
     let seen = null;
     function Probe() { seen = useMaterial(); return null; }
     return { Probe, get: () => seen };

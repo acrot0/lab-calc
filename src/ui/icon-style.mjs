@@ -29,7 +29,7 @@
 /** The three styles, in the order a toggle cycles them. */
 const ICON_STYLES = ['linear', 'filled', 'duotone'];
 
-export const DEFAULT_ICON_STYLE = 'linear';
+const DEFAULT_ICON_STYLE = 'linear';
 
 const ICON_STYLE_KEY = 'lab-calc.iconStyle.v1';
 
@@ -55,15 +55,6 @@ export function loadIconStyle(store) {
     return detectIconStyle(store?.getItem(ICON_STYLE_KEY) ?? null);
   } catch {
     return DEFAULT_ICON_STYLE;
-  }
-}
-
-export function saveIconStyle(store, style) {
-  try {
-    store?.setItem(ICON_STYLE_KEY, style);
-    return true;
-  } catch {
-    return false;
   }
 }
 

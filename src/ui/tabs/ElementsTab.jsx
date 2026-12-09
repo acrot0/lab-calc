@@ -9,7 +9,7 @@ import { fmt, fmtSci } from '../format.mjs';
 import {
   COLOR_PROPERTIES, NUMERIC_KEYS, rangeOf, positionOf, valueOf, fitTicks,
 } from '../heat.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import ElementCompare from '../components/ElementCompare.jsx';
 import ElementDetail from '../components/ElementDetail.jsx';
 import Molecule from '../components/Molecule.jsx';

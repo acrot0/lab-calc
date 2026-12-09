@@ -1,15 +1,17 @@
+import { useLedgerData } from '../state/ledger-data.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { bufferRecipe, bufferCapacity, bufferCapacityCurve, BUFFER_PRESETS, PKA_REFERENCE_C, bufferPreset, correctedBuffer, STANDARD_RECIPES, scaleRecipe, loadCustomRecipes, addCustomRecipe, removeCustomRecipe } from '../../core/aqueous';
+import { bufferRecipe, bufferCapacity, bufferCapacityCurve, BUFFER_PRESETS, PKA_REFERENCE_C, bufferPreset, correctedBuffer, STANDARD_RECIPES, scaleRecipe, normalizeCustomRecipes, makeCustomRecipe } from '../../core/aqueous';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useLiveCalc, loadAutoSave, AUTO_SAVE_KEY } from '../use-live-calc.mjs';
+import { useLiveCalc } from '../use-live-calc.mjs';
+import { usePreferenceSelector } from '../state/preferences-store';
 
 const RECIPE_VOL_CHIPS = [100, 250, 500, 1000];
 
@@ -25,14 +27,14 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
   const [salt, setSalt] = useState(restored?.backgroundSalt != null ? String(restored.backgroundSalt) : '0');
   const [submittedErr, setSubmittedErr] = useState(null);
   const [showCurve, setShowCurve] = useState(false);
-  const [autoSave, setAutoSave] = useState(() => loadAutoSave());
+  const autoSave = usePreferenceSelector((state) => state.autoSave);
   const didMountRef = useRef(false);
   const lastSavedStampRef = useRef('');
   const [labelInitial, setLabelInitial] = useState(null);
   const [zoomed, setZoomed] = useState(false);
   const [resetZoomSignal, setResetZoomSignal] = useState(0);
 
-  const [customRecipes, setCustomRecipes] = useState(() => loadCustomRecipes());
+  const [customRecipes, saveRecipes] = useLedgerData('customRecipes', normalizeCustomRecipes);
   const [selectedRecipeId, setSelectedRecipeId] = useState(restored?.recipeId ?? STANDARD_RECIPES[0].id);
   const [targetVolMl, setTargetVolMl] = useState(String(restored?.targetVolumeMl ?? 500));
   const [showCustomForm, setShowCustomForm] = useState(false);
@@ -90,15 +92,6 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
     } catch { return null; }
   }, [real, pka, total, ph, t]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const sync = () => setAutoSave(loadAutoSave());
-    const onStorage = (e) => { if (!e.key || e.key === AUTO_SAVE_KEY) sync(); };
-    window.addEventListener('lab-calc:autosave-change', sync);
-    window.addEventListener('storage', onStorage);
-    return () => { window.removeEventListener('lab-calc:autosave-change', sync); window.removeEventListener('storage', onStorage); };
-  }, []);
-
   useEffect(() => { setSubmittedErr(null); }, [preset, pka, ph, total, tempC, salt]);
   useEffect(() => {
     if (!didMountRef.current) { didMountRef.current = true; return; }
@@ -118,10 +111,11 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
-  function handleSaveCustomRecipe() {
+  async function handleSaveCustomRecipe() {
     try {
-      const created = addCustomRecipe({ name: customForm.name, ph: String(customForm.ph).trim() === '' ? null : n(customForm.ph), notes: customForm.notes, ingredients: customIngredients.map((ing) => ({ name: ing.name, formula: ing.formula, amountPerL: n(ing.amountPerL), unit: ing.unit })) });
-      setCustomRecipes(loadCustomRecipes()); setSelectedRecipeId(created.id);
+      const created = makeCustomRecipe({ name: customForm.name, ph: String(customForm.ph).trim() === '' ? null : n(customForm.ph), notes: customForm.notes, ingredients: customIngredients.map((ing) => ({ name: ing.name, formula: ing.formula, amountPerL: n(ing.amountPerL), unit: ing.unit })) });
+      if (!await saveRecipes((rows) => [...rows, created])) { setCustomErr(t('history.saveFailedTitle')); return; }
+      setSelectedRecipeId(created.id);
       setCustomForm({ name: '', ph: '7.4', notes: '' }); setCustomIngredients([{ name: '', formula: '', amountPerL: '', unit: 'g' }]);
       setCustomErr(null); setShowCustomForm(false);
     } catch (e) { setCustomErr(errorMessage(e, t)); }
@@ -158,7 +152,7 @@ export default function BufferTab({ onRecord, onSave, restored, theme = 'dark' }
           <>
             <button type="button" className="lc-btn lc-btn--ghost" aria-expanded={showCustomForm} onClick={() => { setShowCustomForm((v) => !v); setCustomErr(null); }}>{showCustomForm ? <Icons.close size={ICON_SIZE.inline} /> : <Icons.add size={ICON_SIZE.inline} />} {t('buffer.addCustomRecipe')}</button>
             {scaledRecipe && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setLabelInitial(recipeLabelInitial)}><Icons.meta size={ICON_SIZE.inline} aria-hidden="true" /> {t('label.button')}</button>}
-            {isCustomSelected && <button type="button" className="lc-btn lc-btn--danger" onClick={() => { setCustomRecipes(removeCustomRecipe(selectedRecipe.id)); setSelectedRecipeId(STANDARD_RECIPES[0].id); }}>{t('buffer.deleteRecipe')}</button>}
+            {isCustomSelected && <button type="button" className="lc-btn lc-btn--danger" onClick={async () => { if (await saveRecipes((rows) => rows.filter((row) => row.id !== selectedRecipe.id))) setSelectedRecipeId(STANDARD_RECIPES[0].id); else setCustomErr(t('history.saveFailedTitle')); }}>{t('buffer.deleteRecipe')}</button>}
           </>
         )}
       >

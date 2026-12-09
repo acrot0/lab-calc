@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { createWakeLockController, isWakeLockSupported } from '../wake-lock.mjs';
 
 const PRESET_SECONDS = [

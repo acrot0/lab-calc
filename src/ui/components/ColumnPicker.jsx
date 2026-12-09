@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { fieldLabel } from '../field-labels.mjs';
 
 /**

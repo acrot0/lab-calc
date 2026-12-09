@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
-import { useTheme } from '../ThemeContext.jsx';
+import { useI18n, useTheme } from '../preferences-bindings.jsx';
+
 import {
   RADIUS_STEPS, MOTION_STEPS,
   overridesToJson, overridesFromJson,
 } from '../custom-theme.mjs';
 import { PALETTES } from '../palettes.mjs';
 import { saveFile, SAVE_FAILED } from '../../runtime/save-file';
-import { preferencesStore, usePreferenceSelector } from '../state/preferences-store';
+import { usePreferencesStore, usePreferenceSelector } from '../state/preferences-store';
 
 const CANONICAL_DENSITY_STEPS = [
   { id: 'compact' },
@@ -96,6 +96,7 @@ export default function CustomisePanel() {
   const { t, locale } = useI18n();
   const { overrides, setOverride, resetOverrides, resolved } = useTheme();
   const density = usePreferenceSelector((s) => s.density);
+  const preferencesStore = usePreferencesStore();
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState(null);
   const fileRef = useRef(null);

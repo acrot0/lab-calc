@@ -1,16 +1,17 @@
+import { useLedgerData } from '../state/ledger-data.jsx';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons, ICON_SIZE } from '../icons.jsx';
-import { useI18n } from '../LocaleContext.jsx';
-import { ThemePicker, labelOf, useTheme } from '../ThemeContext.jsx';
-import { IconStyleToggle } from '../IconStyleContext.jsx';
+import { useI18n, useTheme } from '../preferences-bindings.jsx';
+import { ThemePicker, labelOf, IconStyleToggle } from '../preference-controls.jsx';
+
+
 import { LocaleSelect } from './LocaleSelect.jsx';
 import { SHORTCUTS } from '../shortcuts.mjs';
 import CustomisePanel from './CustomisePanel.jsx';
 import FieldsPanel from './FieldsPanel.jsx';
-import { saveAutoSave } from '../use-live-calc.mjs';
-import { ALL_PIPETTE_IDS, loadActivePipettes, saveActivePipettes } from '../../core/bench';
-import { preferencesStore, usePreferenceSelector } from '../state/preferences-store';
+import { ALL_PIPETTE_IDS, normalizeActivePipettes } from '../../core/bench';
+import { usePreferencesStore, usePreferenceSelector } from '../state/preferences-store';
 
 const CANONICAL_DENSITIES = ['comfortable', 'compact', 'spacious'];
 
@@ -63,8 +64,9 @@ export default function SettingsMenu({ open, onOpenChange }) {
   // Closed by default: see the note on the theme block below.
   const [themeOpen, setThemeOpen] = useState(false);
   const autoSave = usePreferenceSelector((s) => s.autoSave);
+  const preferencesStore = usePreferencesStore();
   const density = usePreferenceSelector((s) => s.density);
-  const [activePipettes, setActivePipettes] = useState(() => loadActivePipettes());
+  const [activePipettes, savePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const { preference, overrides, setOverride } = useTheme();
   const { locale } = useI18n();
   // Ensure legacy `--density` token overrides never clash with canonical `--density-space`/`--density-type`.
@@ -151,10 +153,6 @@ export default function SettingsMenu({ open, onOpenChange }) {
   function toggleAutoSave() {
     const next = !autoSave;
     preferencesStore.setAutoSave(next);
-    saveAutoSave(undefined, next);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('lab-calc:autosave-change', { detail: next }));
-    }
   }
 
   function cycleDensity() {
@@ -165,16 +163,12 @@ export default function SettingsMenu({ open, onOpenChange }) {
   const densityGap = density === 'compact' ? 1.5 : density === 'spacious' ? 4.5 : 3;
 
   function togglePipette(id) {
-    const isOn = activePipettes.includes(id);
-    if (isOn && activePipettes.length <= 1) return;
-    const next = isOn
-      ? activePipettes.filter((p) => p !== id)
-      : ALL_PIPETTE_IDS.filter((p) => p === id || activePipettes.includes(p));
-    const saved = saveActivePipettes(next);
-    setActivePipettes(saved);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('lab-calc:pipettes-change', { detail: saved }));
-    }
+    void savePipettes((current) => {
+      const enabled = current.includes(id);
+      if (enabled && current.length <= 1) return current;
+      return enabled ? current.filter((item) => item !== id)
+        : ALL_PIPETTE_IDS.filter((item) => item === id || current.includes(item));
+    });
   }
 
   return (

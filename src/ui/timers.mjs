@@ -89,15 +89,18 @@ export function loadTimers(store, now = Date.now()) {
   try { raw = store?.getItem(TIMERS_KEY); } catch { raw = null; }
   if (!raw) return [];
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((t) => normalise(t, now))
-      .filter((t) => t && t.endAt > now)
-      .slice(0, MAX_TIMERS);
+    return normalizeTimers(JSON.parse(raw), now);
   } catch {
     return [];
   }
+}
+
+export function normalizeTimers(parsed, now = Date.now()) {
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .map((t) => normalise(t, now))
+    .filter((t) => t && t.endAt > now)
+    .slice(0, MAX_TIMERS);
 }
 
 /** Persist; false when the store refuses, the same contract as the history. */

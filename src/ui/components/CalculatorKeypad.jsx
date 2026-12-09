@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { DIGIT_KEYS, FN_PAGES, MEMORY_KEYS } from './calculator-keys.mjs';
 

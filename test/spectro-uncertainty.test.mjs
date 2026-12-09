@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
 import SpectroTab from '../src/ui/tabs/SpectroTab.jsx';
 import { STORAGE_KEY as LOCALE_KEY } from '../src/ui/i18n.mjs';
 

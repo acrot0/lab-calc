@@ -14,7 +14,7 @@ import { verifyRawBundle as verifyCryptographicBundle } from '../../export/bundl
 import { SAVE_FAILED, SAVE_VIA_SHARE } from '../../runtime/save-file';
 import EntryMeta from './EntryMeta.jsx';
 import ColumnPicker from './ColumnPicker.jsx';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { useUndo } from '../use-undo.mjs';
 import { recordSummary } from '../summaries.mjs';
 import { SCALE_FACTORS, scaleKind, preservedKeys } from '../scale-inputs.mjs';
@@ -154,7 +154,7 @@ export default function HistoryPanel({
   entries, allEntries, deleted = [], groups = [],
   onRemove, onRestore, onReplay, onClear, onImport, onMeta, onScale,
   onNote,
-  tour = false, tourTabs = [], onGoTo, onExportExtras, onImportExtras,
+  tour = false, tourTabs = [], onGoTo, onExportExtras, onImportExtras, onExportBackup,
   onCreateGroup, onRenameGroup, onDeleteGroup, onGroupNote, onSetRecordGroup,
 }) {
   const { t, locale } = useI18n();
@@ -377,7 +377,16 @@ export default function HistoryPanel({
     // The backup is the archive, deleted records included. Excluding them
     // would make "export a backup, then delete the app data" lose the very
     // records the audit trail exists to keep.
-    else if (format === 'json') result = await downloadSealedBundle(allEntries ?? entries, { extras: onExportExtras?.() ?? null });
+    else if (format === 'json') {
+      try {
+        const backup = await onExportBackup?.();
+        result = await downloadSealedBundle(backup?.entries ?? allEntries ?? entries, {
+          extras: backup?.extras ?? onExportExtras?.() ?? null, signingContext: backup?.signingContext,
+        });
+      } catch {
+        result = SAVE_FAILED;
+      }
+    }
     else if (format === 'xlsx' || format === 'xlsxData') {
       // Two menu items, one call: the views are the same sheet written two
       // ways, and the only thing the menu decides is which. Record is listed
@@ -450,19 +459,20 @@ export default function HistoryPanel({
   async function handleCardDrop(e) {
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
-    if (!file.name?.toLowerCase().endsWith('.json') && file.type !== 'application/json') return;
+    if (!/\.(?:json|labcalc)$/i.test(file.name ?? '') && file.type !== 'application/json') return;
     e.preventDefault();
     await verifyBackupFile(file);
   }
 
   function commitImport(result) {
     const source = allEntries ?? entries;
-    if (result.entries.length === 0 && result.groups.length === 0) {
+    if (![result.entries, result.groups, result.inventory, result.timers, result.workflows,
+      result.fieldTemplate, result.customRecipes, result.activePipettes].some((rows) => rows?.length)) {
       setNotice({ kind: 'err', text: t('history.importErr_empty') });
       return;
     }
     const before = source.length;
-    onImport(result.entries, result.groups);
+    onImport(result.entries, result.groups, result);
     onImportExtras?.(result);
     // The count reported is what the merge actually kept, not what the file
     // held — otherwise importing the same file twice claims new records.
@@ -558,7 +568,7 @@ export default function HistoryPanel({
           <input
             ref={fileRef}
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,.labcalc"
             className="sr-only"
             aria-label={t('history.import')}
             onChange={(e) => doImport(e.target.files?.[0])}
@@ -570,7 +580,7 @@ export default function HistoryPanel({
           <input
             ref={verifyFileRef}
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,.labcalc"
             className="sr-only"
             aria-label={t('history.verifyBackup')}
             onChange={(e) => verifyBackupFile(e.target.files?.[0])}

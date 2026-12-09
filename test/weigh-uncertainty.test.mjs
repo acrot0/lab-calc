@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
 import WeighTab from '../src/ui/tabs/WeighTab.jsx';
 import { memoryStore } from '../src/ui/history.mjs';
 import { molarMassUncertainty } from '../src/core/uncertainty';

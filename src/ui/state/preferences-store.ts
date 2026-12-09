@@ -1,5 +1,12 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import { resolveSafeStorage, type StorageLike } from '../../runtime/browser-storage';
+import { migrateOverrides, loadOverrides } from '../custom-theme.mjs';
+import { DENSITY_SCALE, loadDensity } from '../density.mjs';
+import { loadIconStyle } from '../icon-style.mjs';
+import { detectLocale, loadLocale } from '../i18n.mjs';
+import { loadTheme, THEMES } from '../theme.mjs';
+import { loadNav, clampBar, reconcile, BAR_SIZE } from '../nav-order.mjs';
+import { loadTemplate, resolveTemplate } from '../field-template.mjs';
 export { createMemoryStorage, resolveSafeStorage, type StorageLike } from '../../runtime/browser-storage';
 
 export type LocaleId = 'zh' | 'en';
@@ -28,6 +35,7 @@ export interface NavPreferences {
   readonly pinned: readonly string[];
   readonly hidden: readonly string[];
   readonly order: readonly string[];
+  readonly size: number;
   readonly collapsedGroups: readonly string[];
 }
 
@@ -47,9 +55,12 @@ export interface PreferencesState {
   readonly autoSave: boolean;
   readonly calcPos: CalcPosition | null;
   readonly installDismissed: boolean;
+  readonly disclaimerAccepted: boolean;
+  readonly overrides: Readonly<Record<string, string>>;
+  readonly fields: readonly unknown[];
 }
 
-const PREFS_STORAGE_KEY = 'lab-calc.preferences.v3';
+export const PREFS_STORAGE_KEY = 'lab-calc.preferences.v3';
 
 const LIGHT_THEMES = new Set<ThemeId>([
   'light',
@@ -61,29 +72,7 @@ const LIGHT_THEMES = new Set<ThemeId>([
   'solarized-light',
 ]);
 
-const VALID_THEMES = new Set<ThemeId>([
-  'system',
-  'dark',
-  'light',
-  'warm',
-  'nord',
-  'classic',
-  'catppuccin-latte',
-  'catppuccin-mocha',
-  'rose-pine',
-  'rose-pine-dawn',
-  'gruvbox-dark',
-  'gruvbox',
-  'gruvbox-light',
-  'solarized-light',
-  'solarized-dark',
-]);
-
-export const DENSITY_MULTIPLIERS: Record<DensityId, { readonly space: number; readonly type: number }> = {
-  compact: { space: 0.82, type: 0.94 },
-  comfortable: { space: 1, type: 1 },
-  spacious: { space: 1.16, type: 1.04 },
-};
+export const DENSITY_MULTIPLIERS = DENSITY_SCALE;
 
 export const DEFAULT_PREFERENCES: PreferencesState = {
   locale: 'zh',
@@ -95,11 +84,15 @@ export const DEFAULT_PREFERENCES: PreferencesState = {
     pinned: [],
     hidden: [],
     order: [],
+    size: BAR_SIZE,
     collapsedGroups: [],
   },
-  autoSave: true,
+  autoSave: false,
   calcPos: null,
   installDismissed: false,
+  disclaimerAccepted: false,
+  overrides: {},
+  fields: [],
 };
 
 function isValidHex(hex: unknown): hex is string {
@@ -119,12 +112,11 @@ function sanitizeStringArray(val: unknown): readonly string[] {
   return out;
 }
 
-function sanitizePreferences(raw: unknown): PreferencesState {
-  if (!raw || typeof raw !== 'object') return DEFAULT_PREFERENCES;
-  const obj = raw as Record<string, unknown>;
+function sanitizePreferences(raw: unknown, defaults = DEFAULT_PREFERENCES, allIds: readonly string[] = []): PreferencesState {
+  const obj = raw && typeof raw === 'object' ? { ...defaults, ...raw } as Record<string, unknown> : { ...defaults };
 
   const locale: LocaleId = obj.locale === 'en' ? 'en' : 'zh';
-  const theme: ThemeId = typeof obj.theme === 'string' && VALID_THEMES.has(obj.theme as ThemeId)
+  const theme: ThemeId = typeof obj.theme === 'string' && Object.hasOwn(THEMES, obj.theme)
     ? (obj.theme as ThemeId)
     : DEFAULT_PREFERENCES.theme;
   const customAccent = isValidHex(obj.customAccent) ? obj.customAccent.trim().toLowerCase() : null;
@@ -141,7 +133,8 @@ function sanitizePreferences(raw: unknown): PreferencesState {
   const nav: NavPreferences = {
     pinned: sanitizeStringArray(rawNav.pinned),
     hidden: sanitizeStringArray(rawNav.hidden),
-    order: sanitizeStringArray(rawNav.order),
+    order: allIds.length > 0 ? reconcile(rawNav.order, allIds) : sanitizeStringArray(rawNav.order),
+    size: clampBar(rawNav.size),
     collapsedGroups: sanitizeStringArray(rawNav.collapsedGroups),
   };
 
@@ -163,6 +156,9 @@ function sanitizePreferences(raw: unknown): PreferencesState {
     autoSave: typeof obj.autoSave === 'boolean' ? obj.autoSave : DEFAULT_PREFERENCES.autoSave,
     calcPos,
     installDismissed: typeof obj.installDismissed === 'boolean' ? obj.installDismissed : false,
+    disclaimerAccepted: obj.disclaimerAccepted === true,
+    overrides: migrateOverrides(obj.overrides),
+    fields: resolveTemplate(Array.isArray(obj.fields) ? obj.fields : []),
   };
 }
 
@@ -220,21 +216,42 @@ export interface PreferencesStore {
   setAutoSave(enabled: boolean): void;
   setCalcPos(pos: CalcPosition | null): void;
   dismissInstall(): void;
+  reload(): void;
+  finishMigration(): void;
   reset(): void;
 }
 
-export function createPreferencesStore(storageCandidate?: StorageLike | null): PreferencesStore {
+export function createPreferencesStore(storageCandidate?: StorageLike | null, allIds: readonly string[] = []): PreferencesStore {
   const storage = resolveSafeStorage(storageCandidate);
   const listeners = new Set<() => void>();
 
   let state: PreferencesState = (() => {
+    const storageValue = (key: string) => {
+      try { return storage.getItem(key); } catch { return null; }
+    };
+    const overrides = loadOverrides(storage) as Record<string, string>;
+    const legacyDensity = overrides['--density'];
+    delete overrides['--density'];
+    const autoSave = storageValue('lab-calc.autoSave.v1');
+    const legacy = sanitizePreferences({
+      locale: detectLocale(globalThis.navigator?.language ?? '', loadLocale(storage)),
+      theme: loadTheme(storage) ?? 'system',
+      density: legacyDensity ?? loadDensity(storage),
+      iconStyle: loadIconStyle(storage),
+      nav: { ...DEFAULT_PREFERENCES.nav, ...loadNav(storage, allIds) },
+      autoSave: autoSave === '1' || autoSave === 'true',
+      installDismissed: storageValue('lab-calc.installDismissed.v1') === '1',
+      disclaimerAccepted: storageValue('lab-calc.disclaimer-ack.v1') === '1',
+      fields: loadTemplate(storage),
+      overrides,
+    }, DEFAULT_PREFERENCES, allIds);
     try {
       const raw = storage.getItem(PREFS_STORAGE_KEY);
-      if (raw) return sanitizePreferences(JSON.parse(raw));
+      if (raw) return sanitizePreferences(JSON.parse(raw), legacy, allIds);
     } catch {
       // Ignore corrupt payloads and fall back to defaults.
     }
-    return DEFAULT_PREFERENCES;
+    return legacy;
   })();
 
   const persist = (next: PreferencesState): void => {
@@ -246,7 +263,13 @@ export function createPreferencesStore(storageCandidate?: StorageLike | null): P
   };
 
   const commit = (next: PreferencesState): void => {
-    state = sanitizePreferences(next);
+    const clean = sanitizePreferences(next, DEFAULT_PREFERENCES, allIds);
+    state = {
+      ...clean,
+      nav: next.nav === state.nav ? state.nav : clean.nav,
+      fields: next.fields === state.fields ? state.fields : clean.fields,
+      overrides: next.overrides === state.overrides ? state.overrides : clean.overrides,
+    };
     persist(state);
     applyPreferencesToDom(state);
     for (const listener of listeners) listener();
@@ -273,24 +296,45 @@ export function createPreferencesStore(storageCandidate?: StorageLike | null): P
     setAutoSave: (autoSave) => commit({ ...state, autoSave }),
     setCalcPos: (calcPos) => commit({ ...state, calcPos }),
     dismissInstall: () => commit({ ...state, installDismissed: true }),
-    reset: () => commit(DEFAULT_PREFERENCES),
+    finishMigration: () => {
+      try { if (storage.getItem(PREFS_STORAGE_KEY) === null) persist(state); }
+      catch { /* The session keeps its loaded preferences. */ }
+    },
+    reload: () => {
+      try {
+        const raw = storage.getItem(PREFS_STORAGE_KEY);
+        if (!raw) return;
+        state = sanitizePreferences(JSON.parse(raw), state, allIds);
+        for (const listener of listeners) listener();
+      } catch {
+        // Keep the current session when an external write cannot be read.
+      }
+    },
+    reset: () => commit({ ...DEFAULT_PREFERENCES, nav: { ...DEFAULT_PREFERENCES.nav, order: allIds } }),
   };
 }
 
 export const preferencesStore = createPreferencesStore();
+export const PreferencesScope = createContext<PreferencesStore>(preferencesStore);
+
+export function usePreferencesStore(): PreferencesStore {
+  return useContext(PreferencesScope);
+}
 
 export function usePreferences(): PreferencesState {
+  const store = usePreferencesStore();
   return useSyncExternalStore(
-    preferencesStore.subscribe,
-    preferencesStore.getSnapshot,
-    () => DEFAULT_PREFERENCES,
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
   );
 }
 
 export function usePreferenceSelector<T>(selector: (state: PreferencesState) => T): T {
+  const store = usePreferencesStore();
   return useSyncExternalStore(
-    preferencesStore.subscribe,
-    () => selector(preferencesStore.getSnapshot()),
-    () => selector(DEFAULT_PREFERENCES),
+    store.subscribe,
+    () => selector(store.getSnapshot()),
+    () => selector(store.getSnapshot()),
   );
 }

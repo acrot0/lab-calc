@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LocaleProvider } from '../src/ui/LocaleContext.jsx';
+import { LocaleProvider } from './helpers/preference-fixtures.mjs';
 import HistoryPanel from '../src/ui/components/HistoryPanel.jsx';
 import { memoryStore, visibleEntries } from '../src/ui/history.mjs';
 import { createGroup, assignGroup, removeGroup } from '../src/ui/groups.mjs';

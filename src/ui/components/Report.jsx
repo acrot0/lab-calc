@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useI18n } from '../LocaleContext.jsx';
+import { useI18n } from '../preferences-bindings.jsx';
 import { recordSummary } from '../summaries.mjs';
 import { fieldLabel } from '../field-labels.mjs';
 import { formulaOf } from '../../core/formula';

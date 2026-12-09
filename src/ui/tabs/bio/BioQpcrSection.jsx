@@ -4,7 +4,7 @@ import { arrayMax } from '../../../core/branded';
 import { FieldControl, ResultCard, WorkedSteps } from '../../primitives';
 import DiagramToolbar from '../../components/DiagramToolbar.jsx';
 import { fmt, n } from '../../format.mjs';
-import { useI18n } from '../../LocaleContext.jsx';
+import { useI18n } from '../../preferences-bindings.jsx';
 import { Icons } from '../../icons.jsx';
 
 export const DEFAULT_QPCR_SAMPLES = [
