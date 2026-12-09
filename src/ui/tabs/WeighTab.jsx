@@ -130,7 +130,8 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
     try {
       const inputs = { formula: f.formula, molarity: n(f.molarity), volumeMl: n(f.volume) };
       const calculated = stockFromSolid(inputs);
-      const r = actualMassG == null ? calculated : { ...calculated, actualMassG };
+      const r = { ...calculated, ...(actualMassG == null ? {} : { actualMassG }),
+        ...(budget ? { standardUncertaintyG: budget.balance.unc } : {}) };
       setSubmittedErr(null);
       const entry = { kind: 'stockFromSolid', inputs, outputs: r, summary: recordSummary({ kind: 'stockFromSolid', inputs, outputs: r }, t) };
       if (bottleMeta) entry.meta = { ...bottleMeta };
@@ -186,6 +187,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
         {out ? (
           <ResultCard
             title={t('tabs.weigh')} value={measured?.value ?? fmtSci(out.massG, 3)} raw={out.massG} unit={t('weigh.unit')}
+            recipe={{ kind: 'stockFromSolid', inputs: live.res.inputs }}
             uncertainty={measured?.uncText || undefined}
             uncertaintyDetail={uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
             note={t('weigh.note', { volume: out.finalVolumeMl })}

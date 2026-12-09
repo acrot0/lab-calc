@@ -4,6 +4,9 @@ import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
 
 import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { searchQuickJump, moveSelection, instantEval, uiFallback } from '../quick-jump.mjs';
+import { makeBenchSearch } from '../bench-search.mjs';
+import { scaleKind } from '../scale-inputs.mjs';
+import { STANDARD_RECIPES } from '../../core/aqueous';
 
 const EMPTY_RECENT_TABS = [];
 
@@ -33,7 +36,8 @@ function highlightMatch(text, query) {
  * restoration — it is a second doorway into the one that exists.
  */
 export default function QuickJump({
-  open, onClose, tabs, current, recent = EMPTY_RECENT_TABS, entries, onGoTo, onReplay, onPrefill,
+  open, onClose, tabs, current, recent = EMPTY_RECENT_TABS, entries, onGoTo, onReplay, onPrefill, onScale,
+  groups = EMPTY_RECENT_TABS, inventory = EMPTY_RECENT_TABS, recipes = EMPTY_RECENT_TABS,
 }) {
   const { t, locale } = useI18n();
   const tx = (key, params) => uiFallback(t, locale, key, params);
@@ -62,14 +66,29 @@ export default function QuickJump({
 
   const instant = useMemo(() => instantEval(query), [query]);
 
-  const results = useMemo(
-    () => searchQuickJump(orderedTabs, entries, query, t),
-    [orderedTabs, entries, query, t],
-  );
+  const search = useMemo(() => makeBenchSearch({
+    tabs, entries, groups, inventory, recipes: [...STANDARD_RECIPES, ...recipes],
+  }, t), [tabs, entries, groups, inventory, recipes, t]);
+  const results = useMemo(() => {
+    const direct = searchQuickJump(orderedTabs, entries, query, t);
+    if (!query.trim() || query.trim().startsWith('#')) return { ...direct, extras: [] };
+    const fuzzy = search(query.trim().slice(0, 160));
+    const merge = (exact, additional, limit) => {
+      const seen = new Set(exact.map(({ id }) => id));
+      return [...exact, ...additional.filter(({ id }) => !seen.has(id))].slice(0, limit);
+    };
+    return {
+      tabs: merge(direct.tabs, fuzzy.filter((r) => r.kind === 'tab').map((r) => ({ id: r.recordId })), 7),
+      history: merge(direct.history, fuzzy.filter((r) => r.kind === 'history')
+        .map((r) => ({ id: r.recordId, entry: r.item, summary: r.title })), 6),
+      extras: fuzzy.filter((r) => r.kind === 'inventory' || r.kind === 'recipe').slice(0, 8),
+    };
+  }, [orderedTabs, entries, query, search, t]);
 
   const rows = useMemo(() => [
     ...results.tabs.map((r) => ({ kind: 'tab', ...r })),
     ...results.history.map((r) => ({ kind: 'history', ...r })),
+    ...results.extras,
   ], [results]);
   const offset = instant?.prefillInputs ? 1 : 0;
   const resultIndex = selected - offset;
@@ -113,7 +132,13 @@ export default function QuickJump({
   function choose(row) {
     if (!row) return;
     if (row.kind === 'tab') onGoTo(row.id);
-    else onReplay(row.entry);
+    else if (row.kind === 'history') onReplay(row.entry);
+    else if (row.kind === 'recipe') onPrefill?.('buffer', { tabMode: 'recipes', recipeId: row.recordId });
+    else if (row.item.stockConc) {
+      onPrefill?.('dilute', { inventoryId: row.recordId, stockConc: Number(row.item.stockConc), targetConc: '', targetVolumeMl: '', title: row.title });
+    } else if (row.item.formula) {
+      onPrefill?.('weigh', { inventoryId: row.recordId, formula: row.item.formula });
+    } else onPrefill?.('inventory', { inventoryId: row.recordId, inventoryName: row.title });
     onClose();
   }
 
@@ -358,12 +383,38 @@ export default function QuickJump({
             );
           })}
 
+          {results.extras.length > 0 && (
+            <div className="quick-jump-group" role="group" aria-label={t('bench.searchSources')}>
+              {t('bench.searchSources')}
+            </div>
+          )}
+          {results.extras.map((r, j) => {
+            const i = results.tabs.length + results.history.length + j;
+            const Icon = r.kind === 'inventory' ? Icons.inventory : Icons.buffer;
+            return (
+              <button type="button" key={r.id} role="option" id={`${listId}-${i}`}
+                aria-selected={resultIndex === i} data-qj-index={i}
+                className={`quick-jump-item${resultIndex === i ? ' is-selected' : ''}`}
+                onMouseEnter={() => setSelected(i + offset)} onClick={() => choose(r)}>
+                <Icon size={ICON_SIZE.inline} aria-hidden="true" />
+                <span className="quick-jump-label">{highlightMatch(r.title, query)}</span>
+                <span>{r.kind === 'inventory' ? t('tabs.inventory') : t('buffer.tabModeRecipes')}</span>
+              </button>
+            );
+          })}
+
           {rows.length === 0 && !instant && (
             <div className="quick-jump-empty" role="status">{t('quickJump.noMatch', { query })}</div>
           )}
         </div>
 
         <div className="quick-jump-foot" role="presentation">
+          {rows[resultIndex]?.kind === 'history' && onScale && scaleKind(rows[resultIndex].entry?.kind) && (
+            <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={() => {
+              onScale(rows[resultIndex].entry, 2);
+              onClose();
+            }}>{t('bench.reuseDouble')}</button>
+          )}
           <span><kbd>↑</kbd><kbd>↓</kbd> {t('quickJump.navigate')}</span>
           <span><kbd>↵</kbd> {t('quickJump.open')}</span>
           <span className="quick-jump-taghint">{t('quickJump.tagHint')}</span>

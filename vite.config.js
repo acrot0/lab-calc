@@ -89,6 +89,8 @@ export default defineConfig(({ mode }) => {
         output: {
           codeSplitting: {
             groups: [
+              { name: 'bench-pdf', test: /node_modules[\\/](?:pdf-lib|@pdf-lib)[\\/]/, priority: 35 },
+              { name: 'bench-qr', test: /node_modules[\\/]qrcode[\\/]/, priority: 35 },
               { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
               { name: 'ui-vendor', test: /node_modules[\\/](@base-ui|@tanstack|@floating-ui)[\\/]/, priority: 25 },
               { name: 'icons', test: /node_modules[\\/]@phosphor-icons[\\/]/, priority: 20 },

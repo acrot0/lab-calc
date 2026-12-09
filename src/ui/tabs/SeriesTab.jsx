@@ -118,6 +118,7 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
         {out && lastStep ? (
           <ResultCard
             title={`${t('tabs.series')} (${out.length})`} value={fmtSci(lastStep.conc, 4)} raw={lastStep.conc}
+            recipe={{ kind: 'dilutionSeries', inputs: live.res.inputs }}
             rows={[
               { label: `${t('series.colTube')} 1`, value: fmtSci(out[0].conc, 4), raw: out[0].conc },
               { label: `${t('series.colTube')} ${lastStep.step}`, value: fmtSci(lastStep.conc, 4), raw: lastStep.conc },

@@ -4,6 +4,8 @@ import { fmtSci } from '../format.mjs';
 import { Icons } from '../icons.jsx';
 import { saveFile } from '../../runtime/save-file';
 import { formatTypographicMinus, renderScientificText } from './WorkedSteps';
+import { RecipeShareButton } from '../components/RecipeShare.jsx';
+import type { RecipeDraft } from '../../runtime/share-recipe';
 
 declare const __APP_VERSION__: string | undefined;
 
@@ -32,6 +34,7 @@ export interface ResultCardProps {
   note?: string;
   warning?: string | null;
   share?: boolean;
+  recipe?: RecipeDraft;
   onSave?: () => void;
   onToggleUncertainty?: () => void;
   uncertaintyOpen?: boolean;
@@ -67,6 +70,7 @@ export function ResultCard({
   note,
   warning,
   share = false,
+  recipe,
   onSave,
   onToggleUncertainty,
   uncertaintyOpen = false,
@@ -193,6 +197,7 @@ export function ResultCard({
               {labels.save}
             </button>
           )}
+          {recipe && <RecipeShareButton draft={recipe} />}
           {share && (
             <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" disabled={sharing}
               onClick={() => void handleShare().catch(() => setCopyState('failed'))}>

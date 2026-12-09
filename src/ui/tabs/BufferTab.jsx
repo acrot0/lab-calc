@@ -50,7 +50,8 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
   const selectedBottle = shelf.find((bottle) => bottle.id === bottleId);
 
   const chosen = bufferPreset(preset), tempUsable = Boolean(chosen);
-  const allRecipes = useMemo(() => [...STANDARD_RECIPES, ...customRecipes], [customRecipes]);
+  const sharedRecipe = restored?.sharedRecipe;
+  const allRecipes = useMemo(() => [...STANDARD_RECIPES, ...customRecipes, ...(sharedRecipe ? [sharedRecipe] : [])], [customRecipes, sharedRecipe]);
   const selectedRecipe = useMemo(() => allRecipes.find((r) => r.id === selectedRecipeId) ?? STANDARD_RECIPES[0], [allRecipes, selectedRecipeId]);
   const isCustomSelected = useMemo(() => customRecipes.some((r) => r.id === selectedRecipe.id), [customRecipes, selectedRecipe]);
 
@@ -231,6 +232,7 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
             {out && (
               <ResultCard
                 title={t('buffer.ratioUnit')} value={fmt(out.ratio, 3)} raw={out.ratio} unit={t('buffer.ratioUnit')} onSave={run} locale={locale}
+                recipe={{ kind: 'bufferRecipe', inputs: liveResult.inputs }}
                 note={t('buffer.equation', { pka: fmt(out.pKa, 2), log: fmt(Math.log10(out.ratio), 3) })}
                 warning={[!out.inRange && t('buffer.warning'), real && !real.inDaviesRange && t('buffer.tooSalty')].filter(Boolean).join(' · ') || null}
                 rows={[{ label: t('buffer.acid'), value: fmtSci(out.acidConc, 4), unit: 'mol/L', raw: out.acidConc }, { label: t('buffer.base'), value: fmtSci(out.baseConc, 4), unit: 'mol/L', raw: out.baseConc }, { label: t('buffer.range'), value: out.inRange ? t('buffer.inRange') : t('buffer.outOfRange') }]}
@@ -266,6 +268,13 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
             {scaledRecipe && (
               <>
                 <ResultCard
+                  recipe={selectedRecipe.nameKey ? {
+                    kind: 'standardBuffer', inputs: { recipeId: selectedRecipe.id, targetVolumeMl: scaledRecipe.targetVolumeMl },
+                  } : {
+                    kind: 'customBuffer', inputs: { name: selectedRecipe.name, ph: selectedRecipe.ph,
+                      ingredients: selectedRecipe.ingredients.map(({ name, formula, amountPerL, unit }) => ({ name, formula, amountPerL, unit })),
+                      targetVolumeMl: scaledRecipe.targetVolumeMl },
+                  }}
                   title={scaledRecipe.nameKey ? t(scaledRecipe.nameKey) : scaledRecipe.name} value={fmt(scaledRecipe.targetVolumeMl, 1)} raw={scaledRecipe.targetVolumeMl} unit="mL"
                   note={scaledRecipe.notesKey ? t(scaledRecipe.notesKey) : scaledRecipe.notes} locale={locale}
                   rows={[{ label: t('buffer.recipePh'), value: scaledRecipe.ph != null ? fmt(scaledRecipe.ph, 2) : '—' }, { label: t('buffer.recipeFactor'), value: `${fmt(scaledRecipe.factor, 4)}×` }, ...(scaledRecipe.citation ? [{ label: t('buffer.recipeCitation'), value: scaledRecipe.citation }] : [])]}

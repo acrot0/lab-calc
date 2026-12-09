@@ -124,7 +124,8 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, canDeduct, rest
   function run(movement) {
     try {
       const inputs = { stockConc: n(f.stock), targetConc: n(f.target), targetVolumeMl: n(f.volume) };
-      const r = dilution(inputs);
+      const calculated = dilution(inputs);
+      const r = { ...calculated, ...(budget ? { standardUncertaintyMl: budget.delivered.unc } : {}) };
       setSubmittedErr(null);
       const entry = { kind: 'dilution', inputs, outputs: r, summary: recordSummary({ kind: 'dilution', inputs, outputs: r }, t) };
       if (bottleMeta) entry.meta = { ...bottleMeta };
@@ -171,6 +172,7 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, canDeduct, rest
         {out ? (
           <ResultCard
             title={t('dilute.stockVolume')} value={fmt(out.stockVolumeMl, 3)} raw={out.stockVolumeMl} unit={t('dilute.unit')}
+            recipe={{ kind: 'dilution', inputs: live.res.inputs }}
             uncertainty={measured?.uncText || undefined}
             uncertaintyDetail={uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
             note={t('dilute.note', { diluent: fmt(out.diluentVolumeMl, 3), volume: fmt(n(f.volume), 1) })}

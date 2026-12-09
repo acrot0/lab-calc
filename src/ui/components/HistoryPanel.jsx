@@ -20,6 +20,9 @@ import { recordSummary } from '../summaries.mjs';
 import { SCALE_FACTORS, scaleKind, preservedKeys } from '../scale-inputs.mjs';
 import { fieldLabel } from '../field-labels.mjs';
 import { ArtEmptyHistory, ArtEmptySearch } from './Illustrations.jsx';
+import { RecipeShareButton } from './RecipeShare.jsx';
+
+const SopExport = lazy(() => import('./SopExport.jsx'));
 
 const TAMPER_REASON_KEY = {
   hashMismatch: 'uiV3.tamperHashMismatch',
@@ -152,7 +155,7 @@ function ScaleMenu({ entry, summary, onScale }) {
 
 export default function HistoryPanel({
   entries, allEntries, deleted = [], groups = [],
-  onRemove, onRestore, onReplay, onClear, onImport, onMeta, onScale,
+  onRemove, onRestore, onRestoreMany, onReplay, onClear, onImport, onMeta, onScale,
   onNote, onCloseMobile,
   tour = false, tourTabs = [], onGoTo, onExportExtras, onImportExtras, onExportBackup, onOfferUndo,
   onCreateGroup, onRenameGroup, onDeleteGroup, onGroupNote, onSetRecordGroup,
@@ -166,6 +169,7 @@ export default function HistoryPanel({
   const [verifyBanner, setVerifyBanner] = useState(null);
   const [tamperBlocked, setTamperBlocked] = useState(null);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [sopEntry, setSopEntry] = useState(null);
   /*
    * Two-step confirmation for the destructive actions.
    *
@@ -639,7 +643,7 @@ export default function HistoryPanel({
                   // Bulk, because clearing was bulk. Restoring only the first
                   // would read as a partial undo, which is indistinguishable
                   // from data loss.
-                  () => ids.forEach((id) => onRestore(id)),
+                  () => onRestoreMany ? onRestoreMany(ids) : ids.forEach((id) => onRestore(id)),
                 );
               }}
               disabled={live.length === 0}
@@ -1064,6 +1068,12 @@ export default function HistoryPanel({
                           groups={groups} onGroupChange={onSetRecordGroup}
                         />
                       )}
+                      <div className="bench-role-options">
+                        <RecipeShareButton draft={e} />
+                        <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={() => setSopEntry({ ...e, summary })}>
+                          {t('bench.sopDownload')}
+                        </button>
+                      </div>
                     </div>
                     <button
                       className="icon-btn"
@@ -1193,6 +1203,7 @@ export default function HistoryPanel({
         fallback: the report is print-only and invisible on screen, so there is
         nothing to show while it is absent.
       */}
+      {sopEntry && <Suspense fallback={null}><SopExport entry={sopEntry} close={() => setSopEntry(null)} /></Suspense>}
       {typeof document !== 'undefined' && createPortal(
         <Suspense fallback={null}>
           <Report entries={shown.map((e) => ({ ...e, summary: recordSummary(e, t) }))} groups={groups} />

@@ -53,11 +53,11 @@ function BalanceFields({ draft, set, t }) {
   );
 }
 
-export default function InventoryTab() {
+export default function InventoryTab({ restored } = {}) {
   const { t } = useI18n();
   const [items, persist] = useLedgerData('inventory', normalizeInventory);
   const [draft, setDraft] = useState(INITIAL_DRAFT);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(restored?.inventoryName ?? '');
   const [editing, setEditing] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
   const [saveFailed, setSaveFailed] = useState(false);

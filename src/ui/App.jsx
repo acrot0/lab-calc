@@ -19,7 +19,6 @@ import { defaultsOf } from './field-template.mjs';
 import { tabDirection } from './tab-motion.mjs';
 import { scenarioFor } from './scenarios.mjs';
 import SettingsMenu from './components/SettingsMenu.jsx';
-import HistoryPanel from './components/HistoryPanel.jsx';
 import NavRail from './components/NavRail.jsx';
 import MobileNav from './components/MobileNav.jsx';
 import BrandMark from './components/BrandMark.jsx';
@@ -36,8 +35,12 @@ import { downloadSealedBundle, mergeEntries } from './export.mjs';
 import { BenchToaster, benchError, offerBenchUndo } from './components/BenchToaster.jsx';
 import { benchHaptic } from '../runtime/haptics';
 import { recordWithStock, reverseStock } from './state/stock-ledger.mjs';
+import { RecipeReceiver } from './components/RecipeShare.jsx';
+import BenchOnboarding from './components/BenchOnboarding.jsx';
+import { addItem } from './inventory.mjs';
 
 const NoticeModal = lazy(() => import('./components/NoticeModal.jsx'));
+const HistoryPanel = lazy(() => import('./components/HistoryPanel.jsx'));
 const NavEditor = lazy(() => import('./components/NavEditor.jsx'));
 const CalculatorDrawer = lazy(() => import('./components/CalculatorDrawer.jsx'));
 const QuickJump = lazy(() => import('./components/QuickJump.jsx'));
@@ -106,6 +109,7 @@ export default function App({ store: storeProp, ledger = null }) {
   const [resetSignal, setResetSignal] = useState(0);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const ackd = usePreferenceSelector((state) => state.disclaimerAccepted);
+  const onboardingDone = usePreferenceSelector((state) => state.onboardingDone);
   const preferences = usePreferencesStore();
   const [calcOpen, setCalcOpen] = useState(false);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
@@ -256,6 +260,14 @@ export default function App({ store: storeProp, ledger = null }) {
   }, [changeHistory]);
   const restore = useCallback((id) => changeHistory('HISTORY_RESTORE', { id },
     (list) => restoreEntry(list, id)), [changeHistory]);
+  const restoreMany = useCallback((ids) => {
+    const selected = new Set(ids);
+    changeHistory('HISTORY_RESTORE', { ids }, (list) => boundHistory(list.map((entry) => {
+      if (!entry.deletedAt || !selected.has(entry.id)) return entry;
+      const { deletedAt: _, ...restored } = entry;
+      return restored;
+    })));
+  }, [changeHistory]);
   const clear = useCallback(() => {
     const ids = [...new Set(visibleEntries(entries).map((entry) => entry.id))];
     const selected = new Set(ids);
@@ -374,6 +386,21 @@ export default function App({ store: storeProp, ledger = null }) {
     setNoticeOpen(false);
   }, [preferences]);
 
+  const finishOnboarding = useCallback((tools, examples) => {
+    preferences.update((state) => ({
+      ...state, onboardingDone: true,
+      nav: tools.length ? { ...state.nav, pinned: tools, order: [...tools, ...state.nav.order.filter((id) => !tools.includes(id))] } : state.nav,
+    }));
+    if (examples) {
+      void saveInventory((current) => [
+        { name: 'NaCl', formula: 'NaCl' },
+        { name: 'Tris-HCl', formula: 'C4H12ClNO3' },
+        { name: '10× PBS' },
+      ].reduce((list, draft) => list.some((item) => item.name === draft.name) ? list : addItem(list, draft), current))
+        .then((saved) => { if (!saved) benchError(t('bench.stockFailed')); });
+    }
+  }, [preferences, saveInventory, t]);
+
   const active = TABS.find((x) => x.id === tab) ?? TABS[0];
   const activeGroup = groupOf(active.id);
   const hideHistory = active.id === 'dashboard' || historyCollapsed;
@@ -467,6 +494,9 @@ export default function App({ store: storeProp, ledger = null }) {
           <NavRail tabs={TABS} current={tab} onSelect={goTo} onEditNav={() => setNavEditorOpen(true)} />
           <main className={`split${active.id === 'elements' || hideHistory ? ' is-wide' : ''}`}>
             <div className="work" data-dir={tabDir}>
+              {active.id === 'dashboard' && ready && ackd && entries.length === 0 && !onboardingDone && (
+                <BenchOnboarding onChoose={finishOnboarding} />
+              )}
               <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
                 {active.id === 'dashboard'
                   ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} resetSignal={resetSignal} />
@@ -475,23 +505,26 @@ export default function App({ store: storeProp, ledger = null }) {
             </div>
             {active.id !== 'dashboard' && mobileHistoryOpen && <div className="history-drawer-scrim" aria-hidden="true" onClick={closeMobileHistory} />}
             {(!hideHistory || (active.id !== 'dashboard' && mobileHistoryOpen)) && (
-              <HistoryPanel
-                entries={visible} allEntries={entries} deleted={deleted} groups={groups}
-                onCloseMobile={mobileHistoryOpen ? closeMobileHistory : undefined}
-                onRemove={remove} onRestore={restore} onReplay={replay} onClear={clear}
-                onImport={importEntries} onMeta={setMeta} onNote={setNote} onScale={scaleRecord}
-                tour={visible.length === 0} tourTabs={TABS} onGoTo={goTo}
-                onExportExtras={exportExtras} onExportBackup={exportBackup}
-                onOfferUndo={(message, action) => offerBenchUndo(message, t('history.undo'), action)}
-                onCreateGroup={makeGroup} onRenameGroup={rename} onDeleteGroup={dropGroup}
-                onGroupNote={noteGroup} onSetRecordGroup={setRecordGroup}
-              />
+              <Suspense fallback={null}>
+                <HistoryPanel
+                  entries={visible} allEntries={entries} deleted={deleted} groups={groups}
+                  onCloseMobile={mobileHistoryOpen ? closeMobileHistory : undefined}
+                  onRemove={remove} onRestore={restore} onRestoreMany={restoreMany} onReplay={replay} onClear={clear}
+                  onImport={importEntries} onMeta={setMeta} onNote={setNote} onScale={scaleRecord}
+                  tour={visible.length === 0} tourTabs={TABS} onGoTo={goTo}
+                  onExportExtras={exportExtras} onExportBackup={exportBackup}
+                  onOfferUndo={(message, action) => offerBenchUndo(message, t('history.undo'), action)}
+                  onCreateGroup={makeGroup} onRenameGroup={rename} onDeleteGroup={dropGroup}
+                  onGroupNote={noteGroup} onSetRecordGroup={setRecordGroup}
+                />
+              </Suspense>
             )}
           </main>
         </div>
 
         <InstallPrompt />
         <BenchToaster />
+        <RecipeReceiver allowed={ackd && !noticeOpen} onPrefill={prefill} />
 
         <footer className="footer">
           <Icons.notice size={ICON_SIZE.inline} aria-hidden="true" />
@@ -516,7 +549,8 @@ export default function App({ store: storeProp, ledger = null }) {
 
         {quickJumpOpen && (
           <Suspense fallback={null}>
-            <QuickJump open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible} onGoTo={goTo} onReplay={replay} onPrefill={prefill} />
+            <QuickJump open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible}
+              groups={groups} inventory={inventory} recipes={customRecipes} onGoTo={goTo} onReplay={replay} onPrefill={prefill} onScale={scaleRecord} />
           </Suspense>
         )}
 

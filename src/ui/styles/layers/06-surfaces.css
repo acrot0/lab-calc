@@ -1025,7 +1025,7 @@
     color: var(--text);
     background: var(--surface-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
     box-shadow: var(--shadow-card);
   }
   .bench-toast-action, .bench-toast-close {
@@ -1070,6 +1070,29 @@
     width: 20px;
     height: 20px;
     accent-color: var(--accent);
+  }
+  .bench-welcome, .bench-share {
+    display: grid;
+    gap: var(--s3);
+    margin-block-end: var(--s3);
+  }
+  .bench-role-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+  }
+  .bench-welcome .link-btn {
+    justify-self: start;
+  }
+  .bench-share input {
+    width: 100%;
+    min-width: 0;
+  }
+  .bench-share-values div {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: var(--s2);
+    overflow-wrap: anywhere;
   }
   @media (prefers-reduced-motion: reduce) {
     [data-sonner-toast] { animation: none !important; transition: none !important; }
