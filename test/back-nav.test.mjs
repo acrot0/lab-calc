@@ -70,6 +70,39 @@ describe('ownedEntries', () => {
 });
 
 describe('installBackNav', () => {
+  it('unwinds the mobile drawers and settings in visual order', () => {
+    const win = fakeWin();
+    const open = { mobileNavSheet: true, mobileHistory: true, settings: true, navEditor: true };
+    const closed = [];
+    const nav = installBackNav({ win, getOpen: () => open, close: (layer) => {
+      closed.push(layer);
+      open[layer] = false;
+    } });
+    nav.resync();
+    for (let remaining = 3; remaining >= 0; remaining--) {
+      win.firePop(remaining ? { labCalcLayer: remaining } : null);
+      nav.resync();
+    }
+    expect(closed).toEqual(['navEditor', 'settings', 'mobileHistory', 'mobileNavSheet']);
+    expect(win.history.pushState).toHaveBeenCalledTimes(4);
+  });
+
+  it('serializes programmatic pops across simultaneous dismissals', () => {
+    const win = fakeWin();
+    const open = { settings: true, calc: true };
+    const close = vi.fn();
+    const nav = installBackNav({ win, getOpen: () => open, close });
+    nav.resync();
+    open.settings = open.calc = false;
+    nav.resync();
+    nav.resync();
+    expect(win.history.back).toHaveBeenCalledTimes(1);
+    win.firePop({ labCalcLayer: 1 });
+    expect(win.history.back).toHaveBeenCalledTimes(2);
+    win.firePop(null);
+    expect(close).not.toHaveBeenCalled();
+  });
+
   it('should push a history entry when a layer opens', () => {
     // Without the entry there is nothing for the back gesture to pop, and the
     // gesture closes the app instead of the layer.

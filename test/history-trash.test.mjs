@@ -74,6 +74,7 @@ async function mount(list, handlers = {}) {
           onClear: () => {},
           onImport: () => {},
           onMeta: () => {},
+          onScale: handlers.onScale,
         })),
     );
   });
@@ -83,6 +84,64 @@ async function mount(list, handlers = {}) {
 const click = async (el) => { await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); }); };
 const byLabel = (container, re) => [...container.querySelectorAll('[aria-label]')]
   .filter((el) => re.test(el.getAttribute('aria-label')));
+
+it('closes the mobile nav, history, settings and editor through the App back stack', async () => {
+  const { default: App } = await import('../src/ui/App.jsx');
+  await import('../src/ui/components/NavEditor.jsx');
+  const { PreferencesScope, createPreferencesStore } = await import('../src/ui/state/preferences-store');
+  const store = createPreferencesStore({ storage: memoryStore() });
+  store.update({ disclaimerAccepted: true, locale: 'en' });
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = makeRoot(container);
+  const back = async () => {
+    await act(async () => {
+      const popped = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+      window.history.back();
+      await popped;
+    });
+  };
+  window.history.replaceState(null, '', '?tab=weigh');
+  try {
+    await act(async () => {
+      root.render(React.createElement(PreferencesScope.Provider, { value: store }, React.createElement(App)));
+    });
+    for (const [triggerSelector, panelSelector] of [
+      ['.mobile-nav button[aria-expanded]', '.nav-sheet'],
+      ['.mobile-history-toggle', '.work-history[data-mobile-open]'],
+      ['.settings-wrap > button', '.settings-menu'],
+      ['.rail-edit', '.nav-editor'],
+    ]) {
+      const trigger = container.querySelector(triggerSelector);
+      await click(trigger);
+      const panel = document.querySelector(panelSelector);
+      expect(panel, panelSelector).not.toBeNull();
+      expect(panel.contains(document.activeElement)).toBe(true);
+      await back();
+      expect(document.querySelector(panelSelector)).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    }
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it('dismisses a record scale menu by outside press or Escape and restores focus', async () => {
+  const c = await mount([entry('a')], { onScale: vi.fn() });
+  const trigger = c.querySelector('.scale-wrap button');
+  await click(trigger);
+  expect(document.activeElement).toBe(c.querySelector('[role="menuitem"]'));
+  await act(async () => {
+    c.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  });
+  expect(c.querySelector('.scale-menu')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  await click(trigger);
+  await act(async () => {
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  expect(c.querySelector('.scale-menu')).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});
 
 describe('HistoryPanel deleted records', () => {
   it('should not list a deleted record', async () => {

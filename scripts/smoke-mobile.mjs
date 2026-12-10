@@ -18,6 +18,46 @@ async function assertFits(page, pane, label, checkFont) {
   }
 }
 
+async function assertPendingLayout(page, label) {
+  const tracks = () => page.locator('.topbar, .shell, .work, .mobile-nav').evaluateAll((nodes) =>
+    nodes.map((element) => [element.offsetLeft, element.offsetTop, element.offsetWidth]));
+  const before = await tracks();
+  // Hold delivery of the real persistence completion event while observing the UI.
+  await page.evaluate(() => {
+    const prototype = IDBTransaction.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, 'oncomplete');
+    Object.defineProperty(prototype, 'oncomplete', {
+      ...descriptor,
+      set(listener) {
+        if (this.mode !== 'readwrite' || !this.objectStoreNames.contains('events')) {
+          descriptor.set.call(this, listener);
+          return;
+        }
+        Object.defineProperty(prototype, 'oncomplete', descriptor);
+        descriptor.set.call(this, (event) => {
+          window.releaseLabRecordWrite = () => listener.call(this, event);
+        });
+      },
+    });
+    document.querySelector('.work .lc-workbench-actions .lc-btn--primary').click();
+  });
+  const badge = page.locator('.topbar-actions > .topbar-save-status[role="status"]');
+  await badge.waitFor({ timeout: 5000 });
+  assert.deepEqual(await tracks(), before, `${label}: write status changes layout`);
+  assert.equal(await badge.evaluate((node) => getComputedStyle(node).position), 'absolute', label);
+  await page.waitForFunction(() => typeof window.releaseLabRecordWrite === 'function');
+  await page.evaluate(() => window.releaseLabRecordWrite());
+  await badge.waitFor({ state: 'hidden' });
+}
+
+async function assertSystemBack(page, panel, trigger, label) {
+  await panel.waitFor();
+  assert.ok(await panel.evaluate((node) => node.contains(document.activeElement)), `${label}: overlay initially owns focus`);
+  await page.evaluate(() => history.back());
+  await panel.waitFor({ state: 'hidden' });
+  await page.waitForFunction((selector) => document.querySelector(selector) === document.activeElement, trigger);
+}
+
 try {
   for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [844, 390], [1440, 1000]]) {
     const context = await browser.newContext({
@@ -94,11 +134,15 @@ try {
         await page.keyboard.press('Escape');
         await sheet.waitFor({ state: 'hidden' });
 
+        await more.click();
+        await assertSystemBack(page, sheet, '.mobile-nav button[aria-expanded]', label);
+        await more.click();
+        await sheet.getByRole('button', { name: 'Edit bar' }).click();
+        await assertSystemBack(page, page.locator('.nav-editor[role="dialog"]'), '.mobile-nav button[aria-expanded]', label);
+
         await page.locator('.mobile-history-toggle').click();
         const history = page.locator('.work-history[data-mobile-open]');
-        await history.waitFor();
-        await page.keyboard.press('Escape');
-        await history.waitFor({ state: 'hidden' });
+        await assertSystemBack(page, history, '.mobile-history-toggle', label);
 
         await field.focus();
         await page.evaluate(() => {
@@ -122,7 +166,7 @@ try {
         const columns = await page.locator('.split').evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length);
         assert.equal(columns, width < 1024 ? 1 : 2, `${label}: history track follows the viewport contract`);
       }
-      await page.locator('.work button.primary').first().click();
+      await assertPendingLayout(page, label);
       if (width === 360 || width >= 1024) {
         const bench = page.locator('.work > .lc-workbench[data-has-output="true"]').first();
         await bench.waitFor();
@@ -162,6 +206,13 @@ try {
       const dashboard = await page.locator('.dash-card').boundingBox();
       const cockpit = await page.locator('.dash-cockpit').boundingBox();
       assert.ok(dashboard.y + dashboard.height - cockpit.y - cockpit.height < 50, `${label}: Dashboard follows content height`);
+      const cells = await page.locator('.dash-cell').evaluateAll((nodes) =>
+        nodes.map((node) => [node.offsetLeft, node.offsetTop, node.offsetWidth, node.offsetHeight]));
+      assert.equal(cells.length, 4, label);
+      assert.equal(new Set(cells.map(([left]) => left)).size, width < 768 ? 1 : 2, `${label}: cockpit columns`);
+      if (width >= 768) {
+        assert.equal(new Set(cells.map((cell) => cell[3])).size, 1, `${label}: cockpit rows have equal height`);
+      }
       const capture = process.env.LAB_CALC_CAPTURE_DIR;
       if (capture && width === 1440) await page.screenshot({ path: path.join(capture, 'dashboard-1440.png'), animations: 'disabled' });
       await page.getByRole('button', { name: 'Recipe library', exact: true }).click();
@@ -205,6 +256,8 @@ try {
 
       await page.locator('.topbar button[aria-haspopup="dialog"]').last().click();
       const settings = page.locator('.settings-menu');
+      await assertSystemBack(page, settings, '.settings-wrap > button', label);
+      await page.locator('.settings-wrap > button').click();
       await settings.getByText('Local scientific self-check', { exact: true }).click();
       await settings.getByRole('button', { name: 'Run local scientific self-check', exact: true }).click();
       await settings.getByText(/SHA-256 [a-f0-9]{64}/).waitFor();

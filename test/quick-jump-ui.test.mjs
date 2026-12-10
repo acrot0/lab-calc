@@ -98,9 +98,9 @@ async function type(input, text) {
   });
 }
 
-async function press(el, key) {
+async function press(el, key, options = {}) {
   await act(async () => {
-    el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
   });
 }
 
@@ -108,9 +108,7 @@ describe('QuickJump', () => {
   it('should focus the search box when it opens', async () => {
     await mount({ open: true, onClose: () => {}, tabs, entries, onGoTo: () => {}, onReplay: () => {} });
     const input = document.querySelector('.quick-jump-input input');
-    // jsdom does not move focus on `.focus()` inside rAF without a frame; the
-    // request was made, which is what the assertion can honestly check.
-    expect(input).not.toBeNull();
+    expect(document.activeElement).toBe(input);
   });
 
   it('should filter the tab list as the query is typed', async () => {
@@ -135,6 +133,17 @@ describe('QuickJump', () => {
     expect(selected.getAttribute('aria-selected')).toBe('true');
     await press(input, 'Enter');
     expect(opened).toEqual(['buffer']);
+  });
+
+  it('leaves IME candidate confirmation to the input method', async () => {
+    const opened = [];
+    await mount({ open: true, onClose: () => {}, tabs, entries, onGoTo: (id) => opened.push(id) });
+    const input = document.activeElement;
+    await press(input, 'Enter', { isComposing: true });
+    await press(input, 'Enter', { keyCode: 229 });
+    expect(opened).toEqual([]);
+    await press(input, 'Enter');
+    expect(opened).toEqual(['weigh']);
   });
 
   it('should replay a history row rather than navigating', async () => {

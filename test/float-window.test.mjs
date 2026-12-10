@@ -215,7 +215,7 @@ describe('calculator landscape layout', () => {
    * pointer, which jsdom has neither of.
    */
   const css = loadStylesCss();
-  const landscape = mediaRules(css, '(pointer: coarse) and (max-height: 500px) and (min-width: 640px)');
+  const landscape = mediaRules(css, '(pointer: coarse) and (max-height: 500px) and (width >= 768px)');
 
   it('should transpose the keypad rather than scrolling it', () => {
     // Ten columns is what turns ten rows into four. Without it the keypad is

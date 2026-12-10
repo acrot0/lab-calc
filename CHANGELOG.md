@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2026-12-10
+
+- Align the installed Tauri JavaScript and Rust versions and check their lockfiles before a release. Cache npm downloads in CI and run macOS on Node 24.
+- Use Enter to advance through calculator fields and Ctrl/Cmd+Enter to save. Confirm IME candidates in Quick Jump without navigating away.
+- Dismiss bench tools, settings and mobile panels with system Back, restore keyboard focus, and remember the desktop rail state.
+- Keep the layout steady while writing records. Give the main reading, derived values and scientific references distinct space, and put bench counts and search at the top of the Dashboard.
+- See the [Chinese release notes](docs/releases/v3.3.0.md).
+
 ## [3.2.0] - 2026-12-09
 
 - Build and scale multi-ingredient recipes, reuse measured stocks, and save, share or print the result from the offline recipe library.

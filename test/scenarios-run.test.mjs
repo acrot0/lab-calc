@@ -92,8 +92,8 @@ async function runScenario(scenario) {
       );
     });
 
-    // The tab's own primary button, by the labels the tabs actually use.
-    const button = [...container.querySelectorAll('button')]
+    const button = container.querySelector('.lc-workbench-actions .lc-btn--primary')
+      ?? [...container.querySelectorAll('button')]
       .find((b) => /计算|绘制|配平|换算|生成|求解/.test(b.textContent.trim()));
     if (button) {
       // `act` flushes the resulting render and its effects synchronously, so no

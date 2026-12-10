@@ -220,7 +220,7 @@ describe('WeighTab uncertainty budget', () => {
 
   it('should show the budget alongside a result once calculated', async () => {
     const c = await mount();
-    await click([...c.querySelectorAll('button.primary')].find((b) => /计算|Calculate/.test(b.textContent)));
+    await click(c.querySelector('.lc-workbench-actions .lc-btn--primary'));
     await click(c.querySelector('.unc-toggle'));
     // The headline result and the uncertainty under it must both be present —
     // a reader who stops at the number must not miss the ±.
@@ -236,7 +236,7 @@ describe('WeighTab uncertainty budget', () => {
     // (0.0002/√3)·√2 = 1.63e-4 g, and quadrature gives 1.66e-4 g. Rounded to
     // the place that uncertainty occupies: 14.6100 ± 0.0002 g.
     const c = await mount();
-    await click([...c.querySelectorAll('button.primary')].find((b) => /计算|Calculate/.test(b.textContent)));
+    await click(c.querySelector('.lc-workbench-actions .lc-btn--primary'));
     await click(c.querySelector('.unc-toggle'));
     const expected = 1.6583e-4;
     // The rendered text is "± 0.0002 g" — read the number out of it rather than
@@ -270,7 +270,7 @@ describe('WeighTab uncertainty budget', () => {
      * distrust both.
      */
     const c = await mount();
-    await click([...c.querySelectorAll('button.primary')].find((b) => /计算|Calculate/.test(b.textContent)));
+    await click(c.querySelector('.lc-workbench-actions .lc-btn--primary'));
     await click(c.querySelector('.unc-toggle'));
     const detail = c.querySelector('.result-unc-detail').textContent;
     const panel = c.querySelector('.unc-relative strong').textContent;
@@ -281,7 +281,7 @@ describe('WeighTab uncertainty budget', () => {
   it('should render the uncertainty panel without logging a React error', async () => {
     const c = await mount();
     await click(c.querySelector('.unc-toggle'));
-    await click([...c.querySelectorAll('button.primary')].find((b) => /计算|Calculate/.test(b.textContent)));
+    await click(c.querySelector('.lc-workbench-actions .lc-btn--primary'));
     expect(logged).toEqual([]);
   });
 });
@@ -384,7 +384,7 @@ describe('DiluteTab uncertainty budget', () => {
 
   it('should put the ± under the result once calculated', async () => {
     const c = await mountDilute();
-    await click([...c.querySelectorAll('button.primary')].find((b) => /计算/.test(b.textContent)));
+    await click(c.querySelector('.lc-workbench-actions .lc-btn--primary'));
     await click(c.querySelector('.unc-toggle'));
     // 1 M stock to 0.1 M in 100 mL is 10 mL of stock.
     expect(c.querySelector('.result-main').textContent).toMatch(/10/);
@@ -408,7 +408,7 @@ describe('DiluteTab uncertainty budget', () => {
   it('should render the panel without logging a React error', async () => {
     const c = await mountDilute();
     await click(c.querySelector('.unc-toggle'));
-    await click([...c.querySelectorAll('button.primary')].find((b) => /计算/.test(b.textContent)));
+    await click(c.querySelector('.lc-workbench-actions .lc-btn--primary'));
     expect(logged).toEqual([]);
   });
 });
