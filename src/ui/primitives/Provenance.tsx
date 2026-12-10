@@ -22,7 +22,7 @@ export function Provenance({ id, locale }: { id: ProvenanceId; locale: 'en' | 'z
   return <div className="moat-provenance">
     <button type="button" className="lc-worked-toggle" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen((value) => !value)}>
       <span aria-hidden="true">{open ? '▾' : '▸'}</span>
-      {locale === 'zh' ? '依据与出处' : 'Model and references'}
+      <span>{locale === 'zh' ? '依据与出处' : 'Model and references'}</span>
     </button>
     <Collapse open={open} id={contentId}>
       <p><code>{formula}</code></p>
