@@ -428,7 +428,7 @@ export default function WorkflowTab({ onRecord, restored }) {
         fromUnit: port.unit,
         toUnit: targetPort.unit,
         cycle: isLinkingThis && reaches(step.id, up.id),
-        label: '#' + (upIdx + 1) + ' ' + t('workflow.stepType.' + up.type) + ' · ' + t('workflow.field.' + port.key),
+        label: `#${upIdx + 1} ${t(`workflow.stepType.${up.type}`)} · ${t(`workflow.field.${port.key}`)}`,
       }))) : [];
 
     const displayVal = piped
@@ -965,7 +965,7 @@ export default function WorkflowTab({ onRecord, restored }) {
           const sources = [...new Set(Object.values(node.pipedFields).map((edge) => edge.sourceStepId))];
           return <button key={id} type="button" className="lc-chip"
             onClick={() => document.getElementById('wf-node-' + id)?.scrollIntoView({ block: 'nearest' })}>
-            {index + 1}. {t('workflow.stepType.' + node.type)}
+            {index + 1}. {t(`workflow.stepType.${node.type}`)}
             {sources.length > 0 && <span> · ← {sources.map((source) => evaluation.executionOrder.indexOf(source) + 1).join(', ')}</span>}
           </button>;
         })}

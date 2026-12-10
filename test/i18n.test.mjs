@@ -13,6 +13,7 @@ import { zh } from '../src/ui/locales/zh.mjs';
 import { en } from '../src/ui/locales/en.mjs';
 import { ELEMENT_CATEGORIES } from '../src/core/elements';
 import { ERA_KINDS } from '../src/core/elements';
+import { WORKFLOW_STEP_TYPES, workflowPorts } from '../src/core/bench';
 
 const DEFAULT_LOCALE = 'zh';
 
@@ -430,6 +431,17 @@ describe('translation keys', () => {
   it('should scan enough keys for that to mean something', () => {
     // Guards against the scan passing because its regex stopped matching.
     expect(scanKeys().size).toBeGreaterThan(100);
+  });
+
+  it('should translate every workflow step type and connectable output without raw keys', () => {
+    const keys = WORKFLOW_STEP_TYPES.flatMap((type) => [
+      `workflow.stepType.${type}`,
+      ...Object.keys(workflowPorts({ type, inputs: {} }).outputs).map((key) => `workflow.field.${key}`),
+    ]);
+    for (const key of new Set(keys)) {
+      expect(lookup(zh, key), `zh ${key}`).toEqual(expect.any(String));
+      expect(lookup(en, key), `en ${key}`).toEqual(expect.any(String));
+    }
   });
 
   /*
