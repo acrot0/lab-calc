@@ -64,6 +64,7 @@ function buildCurveSpecs(shown, readingVal, t) {
     calSpec: {
       title: t('uiV3.spectroCalTitle'),
       xLabel: t('uiV3.spectroCalX'), yLabel: t('uiV3.spectroCalY'),
+      annotations: [`y = ${fmt(fit.slope, 4)}x ${fit.intercept < 0 ? '−' : '+'} ${fmt(Math.abs(fit.intercept), 4)}, R² = ${fmt(fit.r2, 5)}`],
       series: [
         { id: 'fit', label: `y = ${fmt(fit.slope, 4)}x + ${fmt(fit.intercept, 4)} (R²=${fmt(fit.r2, 5)})`, kind: 'line', data: [{ x: lo, y: fit.slope * lo + fit.intercept }, { x: hi, y: fit.slope * hi + fit.intercept }] },
         { id: 'std', label: t('uiV3.spectroCalStds'), kind: 'scatter', data: points },
@@ -92,6 +93,7 @@ function buildLogisticPlotSpec(shown, isFivePl, t) {
   return {
     title: isFivePl ? t('uiV3.spectro5plTitle') : t('uiV3.spectro4plTitle'),
     xLabel: 'log₁₀(x)', yLabel: t('uiV3.spectroLogY'),
+    annotations: [`R² = ${fmt(fit.r2, 5)}`],
     series: [
       { id: 'curve', label: isFivePl ? '5PL' : '4PL', kind: 'line', color: OKABE_ITO_PALETTE[0], data: curveData },
       ...(ciLo.length > 1 ? [{ id: 'ci-lo', label: '95% CI (lo)', kind: 'line', dashed: true, strokeWidth: 1, color: OKABE_ITO_PALETTE[5], data: ciLo }] : []),

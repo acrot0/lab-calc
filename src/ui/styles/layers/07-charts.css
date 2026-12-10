@@ -42,6 +42,14 @@
     gap: var(--s1);
   }
 
+  .lc-plot-toolbar-group .lc-field-select {
+    width: auto;
+    max-width: 100%;
+    min-height: 30px;
+    padding-inline: var(--s2);
+    font-size: var(--t-xs);
+  }
+
   .lc-plot-stage {
     position: relative;
     width: 100%;
