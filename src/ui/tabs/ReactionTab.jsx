@@ -1,7 +1,8 @@
+import { computeHrms } from '../../runtime/heavy-jobs';
+import { useLiveCalculation } from '../use-background-job.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { balanceEquation, limitingReagent, empiricalFormula, percentComposition, yieldSweep, stoichiometryTable, parseFormula, ATOMIC_WEIGHTS, molarMass } from '../../core/formula';
-import { monoisotopicMass, adductMasses, isotopeDistribution } from '../../core/elements';
+import { balanceEquation, limitingReagent, empiricalFormula, percentComposition, yieldSweep, stoichiometryTable, ATOMIC_WEIGHTS, molarMass } from '../../core/formula';
 import { arrayMin } from '../../core/branded';
 import { normalizeActivePipettes } from '../../core/bench';
 import { normalizeInventory } from '../inventory.mjs';
@@ -35,12 +36,6 @@ const splitSide = (eq, side) => {
   const str = side === 0 ? parts[0] : (parts.length === 2 ? parts[1] : '');
   return str ? str.split('+').map((s) => s.trim().replace(/^\d+/, '')).filter(Boolean) : [];
 };
-
-function formulaToCounts(formula) {
-  const counts = {};
-  for (const { element, count } of parseFormula(String(formula ?? '').trim())) counts[element] = (counts[element] ?? 0) + count;
-  return counts;
-}
 
 function applyBottle(prev, bottle, isReagent) {
   if (!bottle) return { ...prev, bottleId: '' };
@@ -103,7 +98,7 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
   const [entries, setEntries] = useState(() => restored?.entries?.length ? restored.entries.map((e) => ({ element: e.element, amount: String(e.amount) })) : [{ element: 'C', amount: '40' }, { element: 'H', amount: '6.72' }, { element: 'O', amount: '53.28' }]);
   const [molarMassGmol, setMolarMassGmol] = useState(restored?.molarMassGmol != null ? String(restored.molarMassGmol) : '');
   const [hrmsFormula, setHrmsFormula] = useState(restored?.hrmsFormula ?? 'C8H10N4O2');
-  const [hrmsResDa, setHrmsResDa] = useState('0.01');
+  const [hrmsResDa, setHrmsResDa] = useState(restored?.hrmsResDa ?? '0.01');
   const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const [shelfItems] = useLedgerData('inventory', normalizeInventory);
   const [scale, setScale] = useState(restored?.scale != null ? String(restored.scale) : '1');
@@ -133,15 +128,13 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
   }, [equation]);
   useEffect(() => { setOut(null); setErr(null); }, [mode, equation, unit, yieldOf, actualG, molarMassGmol, entries, scale, limiting, reagents, product]);
 
-  const hrmsLive = useMemo(() => {
-    if (mode !== 'hrms' || !hrmsFormula.trim()) return null;
-    try {
-      const counts = formulaToCounts(hrmsFormula);
-      const mono = monoisotopicMass(counts), adducts = adductMasses(counts);
-      const dist = isotopeDistribution(counts, { resolution: Math.max(0.0005, n(hrmsResDa) || 0.01), maxPeaks: 24, threshold: 0.001 });
-      return { res: { counts, mono, adducts, dist, avgMw: molarMass(hrmsFormula.trim()) }, err: null };
-    } catch (e) { return { res: null, err: errorMessage(e, t) }; }
-  }, [mode, hrmsFormula, hrmsResDa, t]);
+  const hrmsPayload = useMemo(() => mode === 'hrms' && hrmsFormula.trim() ? {
+    formula: hrmsFormula.trim(), resolution: Math.max(0.0005, n(hrmsResDa) || 0.01), maxPeaks: 24, threshold: 0.001,
+  } : null, [mode, hrmsFormula, hrmsResDa]);
+  const hrmsJob = useLiveCalculation('hrms', computeHrms, hrmsPayload);
+  const hrmsLive = useMemo(() => ({
+    res: hrmsJob.value, err: hrmsJob.error ? errorMessage(hrmsJob.error, t) : null,
+  }), [hrmsJob.value, hrmsJob.error, t]);
 
   function buildStoichInputs() {
     const limMw = optionalNum(limiting.mw), limPurity = String(limiting.purityPct).trim() === '' ? 100 : n(limiting.purityPct);
@@ -159,8 +152,8 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
 
   function run() {
     if (mode === 'hrms') {
-      if (!hrmsLive?.res) return;
-      saveRecord({ kind: 'reaction', inputs: { mode: 'hrms', hrmsFormula }, outputs: { monoisotopic: hrmsLive.res.mono, averageMass: hrmsLive.res.avgMw }, summary: `HRMS ${hrmsFormula.trim()}: M_mono = ${hrmsLive.res.mono.toFixed(4)} Da, [M+H]+ = ${hrmsLive.res.adducts['[M+H]+'].toFixed(4)}` });
+      if (!hrmsJob.current || !hrmsLive?.res) return;
+      saveRecord({ kind: 'reaction', inputs: { mode: 'hrms', hrmsFormula, hrmsResDa }, outputs: { monoisotopic: hrmsLive.res.mono, averageMass: hrmsLive.res.avgMw }, summary: `HRMS ${hrmsFormula.trim()}: M_mono = ${hrmsLive.res.mono.toFixed(4)} Da, [M+H]+ = ${hrmsLive.res.adducts['[M+H]+'].toFixed(4)}` });
       return;
     }
     try {
@@ -192,7 +185,7 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
   }, [shown, reactants, amounts, unit, equation]);
 
   const yieldSpec = useMemo(() => buildYieldPlotSpec(sweep, t), [sweep, t]);
-  const hrmsSpec = useMemo(() => (hrmsLive?.res ? buildIsotopeStickSpec(hrmsLive.res, hrmsFormula.trim(), t) : null), [hrmsLive, hrmsFormula, t]);
+  const hrmsSpec = useMemo(() => (hrmsLive?.res ? buildIsotopeStickSpec(hrmsLive.res, hrmsLive.res.formula, t) : null), [hrmsLive, t]);
   const composition = useMemo(() => { if (mode !== 'formula' || !shown?.formula) return null; try { return percentComposition({ formula: shown.formula }); } catch { return null; } }, [mode, shown]);
 
   const worked = useMemo(() => {
@@ -220,7 +213,7 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
 
   return (
     <Workbench hasOutput={hasOutput}>
-      <WorkbenchForm title={t('tabs.reaction')} headerAction={<ApparatusArt tab="reaction" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{mode === 'hrms' ? t('common.save') : t('common.calc')}</button>}>
+      <WorkbenchForm title={t('tabs.reaction')} headerAction={<ApparatusArt tab="reaction" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={mode === 'hrms' && (!hrmsJob.current || !hrmsLive?.res)}>{mode === 'hrms' ? t('common.save') : t('common.calc')}</button>}>
         <div className="lc-form-grid">
           <FieldControl kind="select" id="rx-mode" label={t('reaction.mode')} value={mode} onChange={setMode} fullWidth options={MODES.map((m) => ({ value: m, label: m === 'hrms' ? t('uiV3.rxModeHrms') : t(`reaction.mode_${m}`) }))} />
           {(mode === 'balance' || mode === 'limiting') && (
@@ -299,6 +292,7 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
             </>
           )}
         </div>
+        { hrmsJob.waiting && <p className="lc-calc-pending" role="status">{t('common.backgroundCalculation')}</p>}
       </WorkbenchForm>
 
       <WorkbenchOutput>

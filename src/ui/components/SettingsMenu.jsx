@@ -69,7 +69,7 @@ export default function SettingsMenu({ open, onOpenChange }) {
   const [themeOpen, setThemeOpen] = useState(false);
   const autoSave = usePreferenceSelector((s) => s.autoSave);
   const desktopShortcut = usePreferenceSelector((s) => s.desktopShortcut);
-  const [shortcutError, setShortcutError] = useState(false);
+  const [shortcutError, setShortcutError] = useState(null);
   const [shortcutRetry, retryShortcut] = useState(0);
   const preferencesStore = usePreferencesStore();
   const density = usePreferenceSelector((s) => s.density);
@@ -80,7 +80,8 @@ export default function SettingsMenu({ open, onOpenChange }) {
     if (!isTauriRuntime()) return undefined;
     let active = true;
     void import('@tauri-apps/api/core').then(({ invoke }) => invoke('set_bench_shortcut', { enabled: desktopShortcut }))
-      .catch(() => { if (active) setShortcutError(true); });
+      .then(() => { if (active) setShortcutError(null); })
+      .catch((error) => { if (active) setShortcutError(error?.code === 'unregister_failed' ? 'bench.shortcutReleaseFailed' : 'bench.shortcutUnavailable'); });
     return () => { active = false; };
   }, [desktopShortcut, shortcutRetry]);
   // Ensure legacy `--density` token overrides never clash with canonical `--density-space`/`--density-type`.
@@ -236,11 +237,11 @@ export default function SettingsMenu({ open, onOpenChange }) {
                 onClick={() => {
                   if (shortcutError) retryShortcut((n) => n + 1);
                   else preferencesStore.update({ desktopShortcut: !desktopShortcut });
-                  setShortcutError(false);
+                  setShortcutError(null);
                 }}>
                 {t('bench.shortcut')}
               </button>
-              {shortcutError && <span role="status">{t('bench.shortcutUnavailable')}</span>}
+              {shortcutError && <span role="status">{t(shortcutError)}</span>}
             </div>
           )}
           <div className="settings-row">

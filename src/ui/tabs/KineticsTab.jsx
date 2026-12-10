@@ -1,5 +1,7 @@
+import { computeKinetics } from '../../runtime/heavy-jobs';
+import { useLiveCalculation } from '../use-background-job.mjs';
 import { useEffect, useMemo, useState } from 'react';
-import { fitMichaelisMenten, michaelisMentenCurve, batchInitialRates, fitEnzymeInhibition, evalInhibitionRate, chengPrusoff, INHIBITION_MODELS } from '../../core/kinetics';
+import { michaelisMentenCurve, batchInitialRates, evalInhibitionRate, chengPrusoff, INHIBITION_MODELS } from '../../core/kinetics';
 import { arrayMax, arrayMin } from '../../core/branded';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, SciPlot, PlotToolbar, OKABE_ITO_PALETTE } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
@@ -80,7 +82,7 @@ function parseInhibitionTable(text) {
 
 function buildMmPlotSpec(pts, fit, t) {
   const maxS = Math.max(pts.length ? arrayMax(pts.map((p) => p.s)) : 0, fit.km * 2.2) * 1.08;
-  const curve = michaelisMentenCurve({ vmax: fit.vmax, km: fit.km, sMax: maxS, count: 80 });
+  const curve = michaelisMentenCurve({ vmax: fit.vmax, km: fit.km, maxS });
   return {
     title: t('uiV3.kineticsMmTitle'),
     xLabel: '[S]', xUnit: 'mM', yLabel: 'v₀',
@@ -154,11 +156,29 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
 
   useEffect(() => { setSelectedModel(null); }, [inhText]);
 
-  const mmOutcome = useMemo(() => {
-    if (mode !== 'mm') return null;
-    try { const pts = parseMmRows(mmText); return { pts, res: fitMichaelisMenten(pts, { enzymeConcM: enzConc === '' ? null : n(enzConc) }), err: null }; }
-    catch (e) { return { pts: [], res: null, err: errorMessage(e, t) }; }
-  }, [mode, mmText, enzConc, t]);
+  const kineticRequest = useMemo(() => {
+    if (mode === 'mm') {
+      try {
+        const pts = parseMmRows(mmText);
+        return { payload: { mode, data: pts, enzymeConcM: enzConc === '' ? null : n(enzConc) } };
+      } catch (error) { return { err: errorMessage(error, t) }; }
+    }
+    if (mode === 'inhibition') {
+      const parsed = parseInhibitionTable(inhText);
+      if (parsed.errorKey) return { err: t(parsed.errorKey, parsed.errorParams) };
+      return { payload: { mode, data: parsed.points } };
+    }
+    return null;
+  }, [mode, mmText, enzConc, inhText, t]);
+  const kineticJob = useLiveCalculation('kinetics', computeKinetics, kineticRequest?.payload);
+  const kineticError = kineticRequest?.err ?? (kineticJob.error ? errorMessage(kineticJob.error, t) : null);
+  const fitted = kineticJob.value?.mode === mode ? kineticJob.value : null;
+  const mmOutcome = useMemo(() => mode === 'mm' ? {
+    res: fitted?.fit, pts: fitted?.pts ?? [], err: kineticError,
+  } : null, [mode, fitted, kineticError]);
+  const inhOutcome = useMemo(() => mode === 'inhibition' ? {
+    res: fitted?.fit, err: kineticError,
+  } : null, [mode, fitted, kineticError]);
 
   const batchOutcome = useMemo(() => {
     if (mode !== 'batch') return null;
@@ -167,14 +187,6 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
       return { parsed, res: batchInitialRates({ times: parsed.times, series: parsed.series, pathLengthCm: n(pathLen) || 1, extinctionCoeff: Number(extCoeff) > 0 ? Number(extCoeff) : 0 }), err: null };
     } catch (e) { return { parsed: null, res: null, err: errorMessage(e, t) }; }
   }, [mode, batchText, extCoeff, pathLen, t]);
-
-  const inhOutcome = useMemo(() => {
-    if (mode !== 'inhibition') return null;
-    const parsed = parseInhibitionTable(inhText);
-    if (parsed.errorKey) return { res: null, err: t(parsed.errorKey, parsed.errorParams) };
-    try { return { res: fitEnzymeInhibition(parsed.points), err: null }; }
-    catch (e) { return { res: null, err: errorMessage(e, t) }; }
-  }, [mode, inhText, t]);
 
   const cpOutcome = useMemo(() => {
     if (mode !== 'inhibition') return null;
@@ -201,12 +213,12 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
   };
 
   const saveMmRecord = () => {
-    if (!mmOutcome?.res) return;
+    if (!kineticJob.current || !mmOutcome?.res) return;
     saveRecord({ kind: 'kinetics', inputs: { mode: 'mm', mmText, enzConc }, outputs: { vmax: mmOutcome.res.vmax, km: mmOutcome.res.km, r2: mmOutcome.res.r2 }, summary: `Michaelis-Menten: Km = ${fmtSci(mmOutcome.res.km, 4)}, Vmax = ${fmtSci(mmOutcome.res.vmax, 4)}, R² = ${fmt(mmOutcome.res.r2, 4)}` });
   };
 
   const saveInhRecord = () => {
-    if (!inhOutcome?.res || !activeModel || !activeModelName) return;
+    if (!kineticJob.current || !inhOutcome?.res || !activeModel || !activeModelName) return;
     saveRecord({
       kind: 'kinetics', inputs: { mode: 'inhibition', inhText, selectedModel: activeModelName },
       outputs: { bestModel: inhOutcome.res.bestModel, selectedModel: activeModelName, vmax: activeModel.params.vmax, km: activeModel.params.km, ki: activeModel.params.ki, alpha: activeModel.params.alpha ?? null, r2: activeModel.r2, aicc: activeModel.aicc, akaikeWeight: activeModel.akaikeWeight },
@@ -220,7 +232,7 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
     <Workbench hasOutput={hasOutput}>
       <WorkbenchForm
         title={t('kinetics.title')} headerAction={<ApparatusArt tab="kinetics" size={36} />}
-        actions={mode === 'mm' && mmOutcome?.res ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={saveMmRecord}>{t('common.save')}</button> : mode === 'inhibition' && activeModel ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={saveInhRecord}>{t('common.save')}</button> : null}
+        actions={mode === 'mm' && mmOutcome?.res ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={saveMmRecord} disabled={!kineticJob.current}>{t('common.save')}</button> : mode === 'inhibition' && activeModel ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={saveInhRecord} disabled={!kineticJob.current}>{t('common.save')}</button> : null}
       >
         <div className="lc-form-grid">
           <FieldControl kind="segmented" label={t('kinetics.title')} value={mode} onChange={setMode} fullWidth options={[{ value: 'mm', label: t('kinetics.modeMm') }, { value: 'batch', label: t('kinetics.modeBatch') }, { value: 'inhibition', label: t('kinetics.modeInhibition') }]} />
@@ -244,6 +256,7 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
             </>
           )}
         </div>
+        { kineticJob.waiting && <p className="lc-calc-pending" role="status">{t('common.backgroundCalculation')}</p>}
       </WorkbenchForm>
 
       <WorkbenchOutput>

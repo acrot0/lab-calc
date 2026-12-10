@@ -113,7 +113,7 @@ describe('the authoritative record book', () => {
       return put.call(this, value, ...args);
     });
     const update = (book) => ({ entries: [row('saved'), ...book.entries], groups: [{ id: 'g' }] });
-    await expect(ledger.updateRecords('HISTORY_ADD', {}, update)).rejects.toThrow();
+    await expect(ledger.updateRecords('HISTORY_ADD', {}, update)).rejects.toMatchObject({ name: 'QuotaExceededError' });
     expect(await ledger.readRecords()).toEqual({ entries: [], groups: [], revision: 1 });
     expect(await ledger.getEvents()).toHaveLength(1);
 

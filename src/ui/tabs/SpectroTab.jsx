@@ -1,6 +1,9 @@
+import { computeCurveFit } from '../../runtime/heavy-jobs';
+import { useBackgroundJob } from '../use-background-job.mjs';
+import { isAbortError } from '../../runtime/calc-protocol';
 import { useMemo, useState } from 'react';
 import {
-  beerLambert, standardCurve, predictFromCurve, fitFourPL, interpolateFourPL, fitFivePL, interpolateFivePL, LINEAR_ABSORBANCE_MAX,
+  beerLambert, standardCurve, predictFromCurve, interpolateFourPL, interpolateFivePL, LINEAR_ABSORBANCE_MAX,
 } from '../../core/spectro-calib';
 import { arrayMinMax } from '../../core/branded';
 import { productUncertainty, spectrophotometerUncertainty, cuvetteUncertainty, SPECTROPHOTOMETER_ACCURACY_A } from '../../core/uncertainty';
@@ -132,12 +135,18 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
   const [zoomed, setZoomed] = useState(false);
   const [resetZoomSignal, setResetZoomSignal] = useState(0);
 
-  const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setOut(null); setErr(null); };
+  const fitJob = useBackgroundJob('curveFit', computeCurveFit);
+  const set = (k) => (v) => {
+    fitJob.cancel();
+    setF((s) => ({ ...s, [k]: v }));
+    if (k === 'mode' || !['fourpl', 'fivepl'].includes(f.mode)) setOut(null);
+    setErr(null);
+  };
   const isBeerMode = f.mode === 'absorbance' || f.mode === 'concentration';
   const isLogisticMode = f.mode === 'fourpl' || f.mode === 'fivepl';
   const shown = out && out.mode === f.mode ? out : null;
 
-  function run() {
+  async function run() {
     try {
       let r, inputs;
       if (f.mode === 'absorbance') {
@@ -148,7 +157,11 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
         r = { ...beerLambert(inputs), absorbance: inputs.absorbance };
       } else if (isLogisticMode) {
         const pts = parsePoints(f.logPtsText);
-        const fit = f.mode === 'fivepl' ? fitFivePL(pts, { weight: f.logWeight, robust: f.robust }) : fitFourPL(pts, { weight: f.logWeight, robust: f.robust });
+        const { fit } = await fitJob.run({
+          x: pts.map((point) => point.x), y: pts.map((point) => point.y),
+          model: f.mode === 'fivepl' ? '5pl' : '4pl',
+          options: { weight: f.logWeight, robust: f.robust },
+        });
         const hasReading = String(f.logReading).trim() !== '';
         const readingVal = hasReading ? n(f.logReading) : null;
         const pred = hasReading ? (f.mode === 'fivepl' ? interpolateFivePL(fit, readingVal) : interpolateFourPL(fit, readingVal)) : null;
@@ -163,7 +176,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
       }
       setOut({ mode: f.mode, ...r }); setErr(null);
       saveRecord({ kind: 'spectro', inputs, outputs: r, summary: recordSummary({ kind: 'spectro', inputs, outputs: r }, t) });
-    } catch (e) { setErr(errorMessage(e, t)); setOut(null); }
+    } catch (e) { if (!isAbortError(e)) { setErr(errorMessage(e, t)); setOut(null); } }
   }
 
   const budget = useMemo(() => {
@@ -258,7 +271,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
           )}
           {isLogisticMode && (
             <>
-              <FieldControl kind="chips" label={t('spectro.fourPlPresets')} value={LOGISTIC_PRESETS.find((p) => f.logPtsText.trim() === p.ptsText)?.id ?? ''} onChange={(id) => { const p = LOGISTIC_PRESETS.find((x) => x.id === id); if (p) { setF((s) => ({ ...s, logPtsText: p.ptsText, logReading: p.reading })); setOut(null); setErr(null); } }} fullWidth options={LOGISTIC_PRESETS.map((p) => ({ value: p.id, label: t(p.labelKey) }))} />
+              <FieldControl kind="chips" label={t('spectro.fourPlPresets')} value={LOGISTIC_PRESETS.find((p) => f.logPtsText.trim() === p.ptsText)?.id ?? ''} onChange={(id) => { const p = LOGISTIC_PRESETS.find((x) => x.id === id); if (p) { fitJob.cancel(); setF((s) => ({ ...s, logPtsText: p.ptsText, logReading: p.reading })); setErr(null); } }} fullWidth options={LOGISTIC_PRESETS.map((p) => ({ value: p.id, label: t(p.labelKey) }))} />
               <FieldControl kind="textarea" id="fourpl-points" label={t('spectro.fourPlPoints')} value={f.logPtsText} onChange={set('logPtsText')} rows={6} hint={t('spectro.fourPlPointsHint')} fullWidth />
               <FieldControl kind="number" id="fourpl-reading" label={t('spectro.fourPlReading')} value={f.logReading} onChange={set('logReading')} hint={t('spectro.fourPlReadingHint')} fullWidth />
               <FieldControl kind="segmented" label={t('spectro.weightLabel')} value={f.logWeight} onChange={set('logWeight')} hint={t('spectro.fourPlWeightHint')} fullWidth options={[{ value: 'none', label: t('spectro.weight_none') }, { value: '1/y', label: t('spectro.fourPlWeight_1y') }, { value: '1/y2', label: t('spectro.fourPlWeight_1y2') }]} />
@@ -266,6 +279,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
             </>
           )}
         </div>
+        { fitJob.waiting && <p className="lc-calc-pending" role="status">{t('common.backgroundCalculation')}</p>}
       </WorkbenchForm>
 
       <WorkbenchOutput>

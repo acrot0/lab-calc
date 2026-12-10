@@ -58,12 +58,8 @@ export const CATEGORICAL = Object.values(OKABE_ITO);
  * does not, however defensible its colour science.
  *
  * Five of the ten are Okabe-Ito's own values, because the convention and the
- * palette agree for those. The other five were searched by
- * `scripts/search-palette.mjs` over hue, saturation and lightness together,
- * scored by the worst pairwise separation across all three simulated forms of
- * colour vision deficiency and constrained to clear the WCAG contrast floor on
- * the dark surface. The search is committed so the choice is reproducible
- * rather than a matter of taste.
+ * palette agree for those. The other five were selected for contrast on the
+ * dark surface and separation under simulated color vision deficiencies.
  *
  * The result: the tightest pair in the palette is 33.8 apart, against 13.2 for
  * the hand-picked version it replaced. Under deuteranopia the old palette put
@@ -150,6 +146,7 @@ export function mixHex(a, b, t) {
   );
 }
 
+/** @internal */
 export function hexToRgb(hex) {
   const s = hex.replace('#', '');
   return [
@@ -168,6 +165,7 @@ export function hexToRgb(hex) {
  * `getComputedStyle`, so round-tripping a colour through the page compares
  * equal.
  */
+/** @internal */
 export function rgbToHex(r, g, b) {
   const h = (v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0');
   return `#${h(r)}${h(g)}${h(b)}`.toLowerCase();
@@ -195,6 +193,7 @@ export function relativeLuminance(hex) {
  * standard's numbers; callers compare against them rather than this function
  * deciding.
  */
+/** @internal */
 export function contrastRatio(a, b) {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
@@ -228,6 +227,7 @@ const CVD_MATRICES = {
   ],
 };
 
+/** @internal */
 export function simulateCvd(hex, kind) {
   const m = CVD_MATRICES[kind];
   if (!m) throw new Error(`palette: unknown colour vision deficiency ${String(kind)}`);
@@ -240,6 +240,7 @@ export function simulateCvd(hex, kind) {
 }
 
 /** The three deficiency kinds, for iterating in tests. */
+/** @internal */
 export const CVD_KINDS = Object.keys(CVD_MATRICES);
 
 /**

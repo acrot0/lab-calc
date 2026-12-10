@@ -21,7 +21,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const START_MS = performance.now();
 
 const args = process.argv.slice(2);
-const STRICT_V3 = args.includes('--strict-v3');
 const VERBOSE = args.includes('--verbose');
 const AS_JSON = args.includes('--json');
 
@@ -455,7 +454,6 @@ function runImportsCheck(parsed) {
   }
 
   for (const f of parsed) {
-    const isJsx = f.rel.endsWith('.jsx') || f.rel.endsWith('.tsx');
     const importedSet = new Set();
 
     // Static imports
@@ -476,8 +474,6 @@ function runImportsCheck(parsed) {
       for (const local of imp.localNames) {
         importedSet.add(local.name);
         if (!f.usedIdentifiers.has(local.name)) {
-          // React default import in JSX files is allowed in legacy mode (react-jsx makes it unnecessary in v3)
-          if (local.kind === 'default' && local.name === 'React' && isJsx && !STRICT_V3) continue;
           errors.push(`${f.rel}:${local.line}: unused import '${local.name}' from '${imp.spec}'`);
         }
       }
@@ -619,9 +615,7 @@ function runExportsCheck(parsed) {
     }
   }
 
-  const errors = STRICT_V3
-    ? [...dead, ...testOnly.map((item) => `${item}: unclassified test-only export (mark intentional probes @internal)`)]
-    : dead;
+  const errors = [...dead, ...testOnly.map((item) => `${item}: unclassified test-only export (mark intentional probes @internal)`)];
   return {
     name: 'exports',
     errors,
@@ -641,7 +635,6 @@ function runExportsCheck(parsed) {
 // ---------------------------------------------------------------------------
 
 const PURE_CORE_PREFIXES = ['src/core/', 'src/calc/'];
-const STRICT_HYGIENE_PREFIXES = ['src/core/', 'src/runtime/', 'src/export/', 'src/ui/primitives/'];
 const BROWSER_STORAGE_NAMES = new Set(['localStorage', 'sessionStorage', 'indexedDB']);
 const BROWSER_GLOBAL_OBJECTS = new Set(['globalThis', 'window', 'self']);
 const STORAGE_OWNERS = new Set([
@@ -661,11 +654,9 @@ const FORBIDDEN_CORE_IMPORTS = [
 
 function runPurityCheck(parsed) {
   const errors = [];
-  const warnings = [];
 
   for (const f of parsed) {
     const isCore = PURE_CORE_PREFIXES.some((p) => f.rel.startsWith(p));
-    const isStrictZone = STRICT_HYGIENE_PREFIXES.some((p) => f.rel.startsWith(p));
 
     // A. Pure Core Isolation (src/core/ & src/calc/)
     if (isCore) {
@@ -695,11 +686,8 @@ function runPurityCheck(parsed) {
       errors.push(`${f.rel}:${u.line}: forbidden unsafe construct '${u.kind}'`);
     }
 
-    // C. no-array-spread-math: active immediately on src/core/, src/runtime/, src/export/, src/ui/primitives/, and full src/ on --strict-v3
     for (const sp of f.spreadMathCalls) {
-      const msg = `${f.rel}:${sp.line}: array spread in ${sp.fn} (stack overflow hazard on large arrays)`;
-      if (isStrictZone || STRICT_V3) errors.push(msg);
-      else warnings.push(`[v3-warn] ${msg}`);
+      errors.push(`${f.rel}:${sp.line}: array spread in ${sp.fn} (stack overflow hazard on large arrays)`);
     }
 
     if (!STORAGE_OWNERS.has(f.rel) && !isCore) {
@@ -730,10 +718,8 @@ function runPurityCheck(parsed) {
   return {
     name: 'purity',
     errors,
-    warnings,
-    summary: errors.length === 0
-      ? `ok    purity: 0 violations${warnings.length ? ` (${warnings.length} legacy v3-warn; pass --strict-v3 to enforce)` : ''}`
-      : `FAIL  purity: ${errors.length} violation(s)${warnings.length ? `, ${warnings.length} legacy v3-warn` : ''}`,
+    warnings: [],
+    summary: errors.length === 0 ? 'ok    purity: 0 violations' : `FAIL  purity: ${errors.length} violation(s)`,
   };
 }
 
@@ -1281,12 +1267,10 @@ function runLicencesCheck() {
       errors.push(`${r.scope} ${r.name}: refused licence '${r.expr}' (matched ${r.id})`);
     } else if (r.verdict === 'review' && !seenReview.has(key)) {
       seenReview.add(key);
-      (STRICT_V3 ? errors : warnings).push(`review (${r.scope}) ${r.name}: '${r.expr}'`);
+      errors.push(`review (${r.scope}) ${r.name}: '${r.expr}'`);
     } else if ((r.verdict === 'unknown' || r.verdict === 'missing') && !seenUnknown.has(key)) {
       seenUnknown.add(key);
-      if (STRICT_V3 || VERBOSE) {
-        (STRICT_V3 ? errors : warnings).push(`unknown (${r.scope}) ${r.name}: ${r.expr ?? '(no license field)'}`);
-      }
+      errors.push(`unknown (${r.scope}) ${r.name}: ${r.expr ?? '(no license field)'}`);
     }
   }
 
@@ -1401,7 +1385,6 @@ function countUnlayeredImportant(cssFiles) {
 
 function runDesignCheck(parsed) {
   const errors = [];
-  const warnings = [];
   const notes = [];
 
   const templateFiles = new Set(['apparatus.tsx', 'SciPlot.tsx', 'BottleLabelModal.jsx']);
@@ -1524,20 +1507,18 @@ function runDesignCheck(parsed) {
     if (!/^src\/ui\/(?:components|tabs)\//.test(f.rel)) continue;
     if (HEX_ALLOWLIST_RE.test(f.rel)) continue;
     for (const h of f.hexLiterals) {
-      const msg = `${f.rel}:${h.line}: hardcoded hex color '${h.value}' (use semantic CSS token)`;
-      if (STRICT_V3) errors.push(msg);
-      else warnings.push(`[v3-warn] ${msg}`);
+      errors.push(`${f.rel}:${h.line}: hardcoded hex color '${h.value}' (use semantic CSS token)`);
     }
   }
 
   return {
     name: 'design',
     errors,
-    warnings,
+    warnings: [],
     notes: VERBOSE ? notes : notes.filter((n) => n.startsWith('!important:')),
     summary: errors.length === 0
-      ? `ok    design: 0 violations (${scannedCount} CSS files, ${totalLines} lines, ${warnings.length} hex v3-warn)`
-      : `FAIL  design: ${errors.length} violation(s) (${scannedCount} CSS files, ${totalLines} lines, ${warnings.length} hex v3-warn)`,
+      ? `ok    design: 0 violations (${scannedCount} CSS files, ${totalLines} lines)`
+      : `FAIL  design: ${errors.length} violation(s) (${scannedCount} CSS files, ${totalLines} lines)`,
   };
 }
 

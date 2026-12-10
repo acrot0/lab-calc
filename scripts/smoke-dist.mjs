@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = path.join(ROOT, 'dist');
+const DIST = process.env.LAB_CALC_WEB_ROOT ? path.resolve(process.env.LAB_CALC_WEB_ROOT) : path.join(ROOT, 'dist');
 const INDEX_HTML = path.join(DIST, 'index.html');
 
 const errors = [];
@@ -101,6 +101,24 @@ if (fs.existsSync(swPath)) {
   for (const worker of workerAssets) {
     if (!swText.includes(JSON.stringify(`./assets/${worker}`))) {
       errors.push(`Calculation Worker missing from offline precache: ${worker}`);
+    }
+  }
+  const manifestText = /^const PRECACHE_RAW = (\[.*\]);$/m.exec(swText)?.[1];
+  if (!manifestText) {
+    errors.push('Missing app-shell precache manifest');
+  } else {
+    const manifest = JSON.parse(manifestText);
+    for (const ref of [...scripts.map((entry) => entry.src), ...stylesheets, ...preloads]) {
+      if (!manifest.includes('./' + ref.replace(/^\.\//, ''))) errors.push(`Shell asset missing from precache: ${ref}`);
+    }
+    for (const name of ['pdf', 'qr', 'smiles', 'search']) {
+      const matcher = new RegExp(`^bench-${name}-`);
+      if (!fs.readdirSync(path.join(DIST, 'assets')).some((file) => matcher.test(file))) {
+        errors.push(`Missing on-demand chunk: ${name}`);
+      }
+      if (manifest.some((ref) => matcher.test(path.posix.basename(ref)))) {
+        errors.push(`On-demand chunk in initial precache: ${name}`);
+      }
     }
   }
 }

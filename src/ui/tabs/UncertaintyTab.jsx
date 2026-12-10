@@ -1,5 +1,7 @@
+import { computeMonteCarlo } from '../../runtime/heavy-jobs';
+import { useLiveCalculation } from '../use-background-job.mjs';
 import { useMemo, useState } from 'react';
-import { molarMassUncertainty, monteCarloUncertainty, productUncertainty, quantity, relativeUncertainty, roundPair, significantFigures, sumUncertainty } from '../../core/uncertainty';
+import { molarMassUncertainty, productUncertainty, quantity, relativeUncertainty, roundPair, significantFigures, sumUncertainty } from '../../core/uncertainty';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget, SciPlot, PlotToolbar } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
@@ -43,11 +45,15 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
     mcEnabled: false,
     mcTrials: '20000',
   }));
+  const [edited, setEdited] = useState(false);
   const [out, setOut] = useState(null);
   const [err, setErr] = useState(null);
   const [zoomed, setZoomed] = useState(false);
   const [resetZoomSignal, setResetZoomSignal] = useState(0);
-  const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
+  const set = (k) => (v) => {
+    if (k !== 'mcEnabled' && k !== 'mcTrials') setEdited(true);
+    setF((s) => ({ ...s, [k]: v }));
+  };
 
   const parsed = useMemo(() => parseTerms(f.termText), [f.termText]);
   const mmLive = useMemo(() => {
@@ -74,28 +80,29 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
         const conc = productUncertainty([{ value: mass.value, unc: mass.unc }, { value: volL.value, unc: volL.unc, power: -1 }, { value: mm.molarMass, unc: mm.unc, power: -1 }]);
         res = { mode, mm, mass, volL, conc, quoted: roundPair(conc), relative: relativeUncertainty(conc), contributions: [{ key: 'mass', rel: mass.unc / mass.value }, { key: 'volume', rel: volL.unc / volL.value }, { key: 'molarMass', rel: mm.molarMass ? mm.unc / mm.molarMass : 0 }], record: { conc: conc.value, unc: conc.unc } };
       }
-      setOut(res); setErr(null);
+      setOut(res); setErr(null); setEdited(false);
       saveRecord({ kind: 'uncertainty', inputs: { mode }, outputs: res.record ?? {}, summary: recordSummary({ kind: 'uncertainty', inputs: { mode }, outputs: res.record ?? {} }, t) });
     } catch (e) { setErr(errorMessage(e, t)); setOut(null); }
   }
 
-  const mcResult = useMemo(() => {
-    if (!f.mcEnabled || !out || out.mode === 'molarMass') return null;
-    try {
-      const trials = Number(f.mcTrials) || 20000;
-      if (out.mode === 'propagate') {
-        return monteCarloUncertainty({
-          inputs: out.terms.map((x) => ({ value: x.value, unc: x.unc, distribution: 'normal' })),
-          evaluate: out.op === 'sum' ? (s) => s.reduce((a, v) => a + v, 0) : (s) => s.reduce((a, v, i) => a * (v ** (out.terms[i].power ?? 1)), out.factor),
-          correlations: buildGroupCorrelation(out.terms), trials, coverage: 0.95, seed: 42,
-        });
-      }
-      return monteCarloUncertainty({
-        inputs: [{ value: out.mass.value, unc: out.mass.unc }, { value: out.volL.value, unc: out.volL.unc }, { value: out.mm.molarMass, unc: out.mm.unc }],
-        evaluate: (s) => s[0] / (s[1] * s[2]), trials, coverage: 0.95, seed: 42,
-      });
-    } catch { return null; }
-  }, [f.mcEnabled, f.mcTrials, out]);
+  const mcPayload = useMemo(() => {
+    if (!f.mcEnabled || edited || !out || out.mode === 'molarMass') return null;
+    const options = { trials: Number(f.mcTrials) || 20000, coverage: 0.95, seed: 42 };
+    if (out.mode === 'propagate') {
+      return {
+        ...options, operation: out.op, factor: out.factor,
+        inputs: out.terms.map(({ value, unc }) => ({ value, unc, distribution: 'normal' })),
+        powers: out.terms.map((term) => term.power ?? 1),
+        correlations: buildGroupCorrelation(out.terms),
+      };
+    }
+    return {
+      ...options, operation: 'concentration',
+      inputs: [{ value: out.mass.value, unc: out.mass.unc }, { value: out.volL.value, unc: out.volL.unc }, { value: out.mm.molarMass, unc: out.mm.unc }],
+    };
+  }, [f.mcEnabled, f.mcTrials, edited, out]);
+  const mcJob = useLiveCalculation('monteCarlo', computeMonteCarlo, mcPayload);
+  const mcResult = mcJob.value?.result;
 
   const mcPlotSpec = useMemo(() => {
     if (!mcResult?.histogram?.length) return null;
@@ -173,6 +180,8 @@ export default function UncertaintyTab({ onRecord, onSave, restored }) {
             </>
           )}
         </div>
+        { mcJob.waiting && <p className="lc-calc-pending" role="status">{t('common.backgroundCalculation')}</p>}
+        {mcJob.error && <div className="lc-banner lc-banner--err" role="alert">{errorMessage(mcJob.error, t)}</div>}
       </WorkbenchForm>
       <WorkbenchOutput>
         {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}

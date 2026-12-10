@@ -66,10 +66,12 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
   const favorites = savedBenchRecipes(recipes).filter((item) => item.favorite).slice(0, 6);
   const shortcuts = [...new Set([...recentTabs.filter((id) => id !== 'dashboard'), ...QUICK_TABS])].slice(0, 4);
 
+  const activeTimer = timers.some((timer) => timer.endAt > now);
+  useEffect(() => { setNow(Date.now()); }, [timers]);
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setNow(Date.now()), activeTimer ? 1000 : 60_000);
     return () => clearInterval(id);
-  }, []);
+  }, [activeTimer]);
 
   const recent = useMemo(() => entries.slice(0, 5), [entries]);
   const shelfWarnings = useMemo(

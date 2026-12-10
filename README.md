@@ -35,7 +35,7 @@
 2. 保存配方与实验记录。可导出 A4 配液单和二维码瓶签，也可分享配方参数，让收件方在本地预览后载入。
 3. 在换算工作台使用离心或当量浓度换算。在结果卡查看公式依据，在设置中运行本地科学自检并复制报告。
 
-Web PWA、Tauri 桌面版和 Android 版共用一套科学核和本地账本。首次加载后可离线使用，免账号，实验数据可通过 `.labcalc` 文件备份迁移。桌面与 Android 安装包见 [GitHub Releases](https://github.com/acrot0/lab-calc/releases)。
+Web PWA、Tauri 桌面版和 Android 版共用一套科学核和本地账本。Web 版优先下载常用离线资源，按需工具和导出功能首次联网加载后可离线使用。实验数据可通过 `.labcalc` 文件备份迁移。桌面与 Android 安装包见 [GitHub Releases](https://github.com/acrot0/lab-calc/releases)。
 
 ## 计算、保存与导出
 

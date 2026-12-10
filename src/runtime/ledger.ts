@@ -485,12 +485,23 @@ function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-function txDone(tx: IDBTransaction): Promise<void> {
+function txDone(tx: IDBTransaction, getWriteError?: () => unknown): Promise<void> {
   return new Promise<void>((resolve, reject) => {
+    let requestError: DOMException | null = null;
     tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
-    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction error'));
+    tx.onabort = () => reject(getWriteError?.() ?? tx.error ?? requestError ?? new DOMException('IndexedDB transaction aborted', 'AbortError'));
+    tx.onerror = (event) => { requestError = (event.target as IDBRequest | null)?.error ?? null; };
   });
+}
+
+export function ledgerWriteFailure(error: unknown) {
+  const name = error instanceof Error || error instanceof DOMException
+    ? error.name === 'Error' ? error.message : error.name
+    : String(error);
+  if (name === 'QuotaExceededError') return 'quota';
+  if (name === 'AbortError') return 'aborted';
+  if (name === 'SecurityError' || name === 'InvalidStateError' || /blocked/i.test(name)) return 'blocked';
+  return 'other';
 }
 
 function isLegacyForcedByUrl(): boolean {
@@ -575,7 +586,8 @@ async function commitAtHead(
   snapshots?: AppendEventInput['snapshots'],
 ): Promise<boolean> {
   const tx = db.transaction(['events', 'snapshots', 'migration_meta'], 'readwrite', { durability: 'strict' });
-  const done = txDone(tx);
+  let writeError: unknown;
+  const done = txDone(tx, () => writeError);
   const events = tx.objectStore('events');
   const request = events.openCursor(null, 'prev');
   let matched = false;
@@ -591,7 +603,8 @@ async function commitAtHead(
       }
       tx.objectStore('migration_meta').put(meta);
       matched = true;
-    } catch {
+    } catch (error) {
+      writeError = error;
       tx.abort();
     }
   };
@@ -889,14 +902,18 @@ export class AuditLedger {
     };
 
     const writeTx = db.transaction(['keystore'], 'readwrite', { durability: 'strict' });
-    const done = txDone(writeTx);
+    let writeError: unknown;
+    const done = txDone(writeTx, () => writeError);
     const store = writeTx.objectStore('keystore');
     const req = store.getAll();
     let selected = record;
     req.onsuccess = () => {
       const existing = (req.result as KeystoreRecord[]).find((k) => k.keyPair?.privateKey);
       if (existing) selected = existing;
-      else store.add(record);
+      else {
+        try { store.add(record); }
+        catch (error) { writeError = error; writeTx.abort(); }
+      }
     };
     await done;
     this.cachedKey = selected;

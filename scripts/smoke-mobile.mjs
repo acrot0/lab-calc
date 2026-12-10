@@ -58,6 +58,29 @@ async function assertSystemBack(page, panel, trigger, label) {
   await page.waitForFunction((selector) => document.querySelector(selector) === document.activeElement, trigger);
 }
 
+async function assertWorkerTabs(page) {
+  const wait = async (channel) => {
+    await page.waitForFunction((name) => window.calculationReplies.includes(name), channel, { timeout: 8000 });
+    await page.locator('.work .lc-result').first().waitFor({ timeout: 8000 });
+  };
+  const run = () => page.locator('.work .lc-workbench-actions .lc-btn--primary').first().click();
+  await page.goto(`${origin}/?tab=kinetics`);
+  await wait('kinetics');
+  await page.goto(`${origin}/?tab=reaction`);
+  await page.locator('#rx-mode').selectOption('hrms');
+  await wait('hrms');
+  await page.goto(`${origin}/?tab=spectro`);
+  await page.locator('#spectro-mode').selectOption('fourpl');
+  await run();
+  await wait('curveFit');
+  await page.goto(`${origin}/?tab=uncertainty`);
+  await page.locator('#unc-mode').selectOption('propagate');
+  await page.locator('.work [role="switch"]').first().click();
+  await run();
+  await wait('monteCarlo');
+  console.log('Real Worker results rendered for kinetics, hrms, curveFit and monteCarlo');
+}
+
 try {
   for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [844, 390], [1440, 1000]]) {
     const context = await browser.newContext({
@@ -76,6 +99,14 @@ try {
         localStorage.setItem('lab-calc.preferences.v3', JSON.stringify({ locale: 'en', disclaimerAccepted: true }));
         const animate = Element.prototype.animate;
         window.railMotion = [];
+        window.calculationReplies = [];
+        const send = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (message, ...args) {
+          this.addEventListener('message', (event) => {
+            if (event.data.id === message.id && event.data.ok) window.calculationReplies.push(event.data.channel);
+          }, { once: true });
+          return send.call(this, message, ...args);
+        };
         Element.prototype.animate = function (keyframes, options) {
           const player = animate.call(this, keyframes, options);
           if (this.matches('.rail .lc-active-indicator')) {
@@ -264,6 +295,7 @@ try {
       const certificate = await settings.locator('.moat-report').innerText();
       assert.equal(certificate.split('\n').filter((line) => line.startsWith('PASS ·')).length, 8, `${label} scientific self-check`);
       await assertFits(page, settings, `${label} settings`, width < 1024);
+      if (width === 1440) await assertWorkerTabs(page);
       assert.deepEqual(errors, [], label);
       console.log(`${label} passed`);
     } finally {

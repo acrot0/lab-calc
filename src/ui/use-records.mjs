@@ -2,6 +2,8 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { loadHistory, saveHistory, normalizeHistory } from './history.mjs';
 import { loadGroups, saveGroups, migrateGroups } from './groups.mjs';
 
+import { ledgerWriteFailure } from '../runtime/ledger';
+
 const CHANNEL = 'lab-calc-records-v2';
 
 function normalized(book) {
@@ -11,19 +13,19 @@ function normalized(book) {
 function createRecordBook(store, ledger) {
   const readLegacy = () => ({ entries: loadHistory(store), groups: loadGroups(store), revision: 0 });
   let committed = readLegacy();
-  let view = { ...committed, ready: false, saveFailed: false, pending: 0 };
+  let view = { ...committed, ready: false, saveFailed: false, failure: null, pending: 0 };
   let mode = 'opening';
   let starting;
   let flushing;
   let mountedChannel;
-  let failed = false;
+  let failure = null;
   let legacyNeedsCheck = true;
   const commands = [];
   const listeners = new Set();
 
   function publish() {
     const draft = commands.reduce((current, command) => command.update(current), committed);
-    view = { ...draft, ready: mode !== 'opening', saveFailed: failed, pending: commands.length };
+    view = { ...draft, ready: mode !== 'opening', saveFailed: Boolean(failure), failure, pending: commands.length };
     for (const listener of listeners) listener();
   }
 
@@ -35,10 +37,10 @@ function createRecordBook(store, ledger) {
     if (mode !== 'primary') return;
     try {
       adopt(await ledger.readRecords());
-      if (!commands.length) failed = false;
+      if (!commands.length) failure = null;
       publish();
-    } catch {
-      failed = true;
+    } catch (error) {
+      failure = ledgerWriteFailure(error);
       publish();
     }
   }
@@ -66,12 +68,12 @@ function createRecordBook(store, ledger) {
           });
         }
         if (command) commands.shift();
-        failed = false;
+        failure = null;
         if (mode === 'primary') {
           try { mountedChannel?.postMessage(committed.revision); } catch { /* focus also refreshes */ }
         }
-      } catch {
-        failed = true;
+      } catch (error) {
+        failure = ledgerWriteFailure(error);
         break;
       }
     }
@@ -82,7 +84,7 @@ function createRecordBook(store, ledger) {
     if (flushing || mode === 'opening') return flushing;
     flushing = Promise.resolve().then(writeQueued).finally(() => {
       flushing = null;
-      if (commands.length && !failed) void flush();
+      if (commands.length && !failure) void flush();
     });
     return flushing;
   }
@@ -101,12 +103,12 @@ function createRecordBook(store, ledger) {
             mode = 'legacy';
           } else {
             mode = 'recovery';
-            failed = true;
+            failure = 'blocked';
           }
         }
       } catch {
         mode = 'recovery';
-        failed = true;
+        failure = 'blocked';
       }
       publish();
       await flush();
@@ -116,6 +118,7 @@ function createRecordBook(store, ledger) {
   return {
     start,
     refresh,
+    retry: flush,
     sync: () => { void refresh(); void flush(); },
     setChannel: (channel) => { mountedChannel = channel; },
     getSnapshot: () => view,
@@ -153,5 +156,5 @@ export function useRecords(store, ledger) {
     };
   }, [book, ledger]);
   const state = useSyncExternalStore(book.subscribe, book.getSnapshot, book.getSnapshot);
-  return { ...state, edit: book.edit };
+  return { ...state, edit: book.edit, retry: book.retry };
 }

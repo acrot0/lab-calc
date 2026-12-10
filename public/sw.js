@@ -2,8 +2,8 @@
  * Service worker — deterministic offline PWA support.
  *
  * Strategy:
- *   - Install: precache the build-stamped `__PRECACHE_MANIFEST__` (app shell +
- *     every emitted `dist/assets/*` chunk). Does NOT call `self.skipWaiting()`
+ *   - Install: precache the build-stamped app shell and its offline essentials.
+ *     Optional chunks are cached when requested. Does NOT call `self.skipWaiting()`
  *     unconditionally, preventing live tabs from hitting `ChunkLoadError` when
  *     old hashed chunks disappear mid-session.
  *   - Controlled activation: listens for `postMessage({ type: 'SKIP_WAITING' })`
@@ -16,13 +16,11 @@
 const CACHE = 'lab-calc-__BUILD_ID__';
 
 // Replaced at build time by Vite's `stampServiceWorker` plugin with the JSON
-// array of all emitted `dist/assets/*` files plus `./` and `./index.html`.
+// array of the shell's URLs and their static dependencies.
 const PRECACHE_RAW = '__PRECACHE_MANIFEST__';
 const PRECACHE_MANIFEST = Array.isArray(PRECACHE_RAW)
   ? PRECACHE_RAW
   : ['./', './index.html'];
-
-const HASHED_ASSET_RE = /\/assets\/[^/]+-[A-Za-z0-9_-]{6,}\.[^/]+$/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -39,10 +37,18 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.startsWith('lab-calc-')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
+
+async function fetchAndCache(request, cache) {
+  const res = await fetch(request);
+  if (res.ok && res.type === 'basic') {
+    await cache?.put(request, res.clone()).catch(() => {});
+  }
+  return res;
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -50,50 +56,19 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (!url.href.startsWith(self.registration.scope)) return;
 
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(request, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(request).then((hit) => hit ?? caches.match('./index.html'))),
-    );
-    return;
-  }
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE).catch(() => null);
+    if (request.mode === 'navigate') {
+      try {
+        return await fetchAndCache(request, cache);
+      } catch {
+        return await cache?.match(request) ?? await cache?.match('./index.html') ?? Response.error();
+      }
+    }
 
-  // Immutable content-hashed chunks: strictly Cache-First, no background refetch.
-  if (HASHED_ASSET_RE.test(url.pathname)) {
-    event.respondWith(
-      caches.match(request).then((hit) => {
-        if (hit) return hit;
-        return fetch(request).then((res) => {
-          if (res.ok && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(request, copy));
-          }
-          return res;
-        });
-      }),
-    );
-    return;
-  }
-
-  // Other same-origin static assets: Cache-First with network fallback.
-  event.respondWith(
-    caches.match(request).then((hit) => {
-      if (hit) return hit;
-      return fetch(request).then((res) => {
-        if (res.ok && res.type === 'basic') {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(request, copy));
-        }
-        return res;
-      });
-    }),
-  );
+    // Hashed chunks and other same-origin static assets are cached on first use.
+    return await cache?.match(request) ?? fetchAndCache(request, cache);
+  })());
 });

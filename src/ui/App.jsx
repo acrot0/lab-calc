@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef, useSyncExternalStore, lazy, Suspense } from 'react';
+import { Component, useState, useMemo, useEffect, useCallback, useRef, useSyncExternalStore, lazy, Suspense } from 'react';
 import { Icons, ICON_SIZE } from './icons.jsx';
 import {
   resolveStore, addEntry, boundHistory, removeEntry, restoreEntry, clearHistory,
@@ -61,6 +61,26 @@ function CardSkeleton({ label }) {
   );
 }
 
+class ToolLoadBoundary extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError(error) {
+    if (!/failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|unable to preload css|loading chunk .* failed/i.test(error?.message)) throw error;
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const { message, reload, onClose, close } = this.props;
+    const warning = <div className="lc-banner lc-banner--warn" role="alert">
+      {message}
+      <button type="button" className="control" onClick={() => window.location.reload()}>{reload}</button>
+      {onClose && <button type="button" className="control" onClick={onClose} autoFocus>{close}</button>}
+    </div>;
+    return onClose ? <div className="scrim">{warning}</div> : warning;
+  }
+}
+
 const TABS = [
   { id: 'dashboard', icon: Icons.dashboard, Component: lazy(() => import('./tabs/DashboardTab.jsx')) },
   { id: 'workflow', icon: Icons.workflow, Component: lazy(() => import('./tabs/WorkflowTab.jsx')) },
@@ -110,7 +130,7 @@ export default function App({ store: storeProp, ledger = null }) {
   const hasIncomingRecipe = useSyncExternalStore(watchRecipeHash, hasRecipeHash, () => false);
   const [tabDir, setTabDir] = useState(0);
   const [recentTabs, setRecentTabs] = useState([]);
-  const { entries, groups, ready, saveFailed, pending, edit } = useRecords(store, ledger);
+  const { entries, groups, ready, saveFailed, failure, pending, edit, retry } = useRecords(store, ledger);
   const [restored, setRestored] = useState(null);
   const [resetSignal, setResetSignal] = useState(0);
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -364,13 +384,14 @@ export default function App({ store: storeProp, ledger = null }) {
     groups, inventory, timers, workflows, fieldTemplate: fields, customRecipes, activePipettes,
   }), [groups, inventory, timers, workflows, fields, customRecipes, activePipettes]);
   const exportBackup = useCallback(async () => {
+    if (pending > 0) return { entries, extras: exportExtras() };
     if (ledger?.status !== 'idb_primary' || !ledger.captureBackup) return { entries, extras: exportExtras() };
     const { snapshots, signingContext } = await ledger.captureBackup();
     return {
       entries: snapshots.history, signingContext,
       extras: { ...snapshots, fieldTemplate: fields },
     };
-  }, [ledger, entries, exportExtras, fields]);
+  }, [ledger, entries, exportExtras, fields, pending]);
 
   const importEntries = useCallback((incoming, restoredGroups = [], extras = {}) => {
     const groups = migrateGroups(restoredGroups);
@@ -434,6 +455,7 @@ export default function App({ store: storeProp, ledger = null }) {
   }, [preferences, saveInventory, t]);
 
   const active = TABS.find((x) => x.id === tab) ?? TABS[0];
+  const toolUnavailable = { message: t('app.toolLoadFailed'), reload: t('app.toolReload'), close: t('disclaimer.close') };
   const activeGroup = groupOf(active.id);
   const hideHistory = active.id === 'dashboard' || historyCollapsed;
   const ActiveTab = active.Component;
@@ -511,7 +533,7 @@ export default function App({ store: storeProp, ledger = null }) {
             <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />
             <div className="save-failed-text">
               <strong>{t('history.saveFailedTitle')}</strong>
-              <span>{t('history.saveFailedBody')}</span>
+              <span>{t(failure === 'quota' ? 'history.saveQuota' : failure === 'aborted' ? 'history.saveAborted' : 'history.saveFailedBody')}</span>
             </div>
             <button type="button" className="save-failed-export" onClick={async () => {
               try {
@@ -521,6 +543,9 @@ export default function App({ store: storeProp, ledger = null }) {
             }}>
               {t('history.saveFailedExport')}
             </button>
+            {pending > 0 && failure !== 'blocked' && (
+              <button type="button" className="control" onClick={() => void retry()}>{t('history.retrySave')}</button>
+            )}
             {exportFailed && <span className="save-failed-note">{t('history.exportFailed')}</span>}
           </div>
         )}
@@ -535,12 +560,14 @@ export default function App({ store: storeProp, ledger = null }) {
               {active.id === 'dashboard' && ready && ackd && entries.length === 0 && !onboardingDone && (
                 <BenchOnboarding onChoose={finishOnboarding} />
               )}
-              <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
-                {active.id === 'dashboard'
-                  ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} onPrefill={prefill} recentTabs={recentTabs}
-                      onQuickJump={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} />
-                  : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} canDeduct={ready && ledger?.status === 'idb_primary'} restored={restored} resetSignal={resetSignal} theme={resolved} />}
-              </Suspense>
+              <ToolLoadBoundary key={active.id} {...toolUnavailable}>
+                <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
+                  {active.id === 'dashboard'
+                    ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} onPrefill={prefill} recentTabs={recentTabs}
+                        onQuickJump={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} />
+                    : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} canDeduct={ready && ledger?.status === 'idb_primary'} restored={restored} resetSignal={resetSignal} theme={resolved} />}
+                </Suspense>
+              </ToolLoadBoundary>
             </div>
             {active.id !== 'dashboard' && mobileHistoryOpen && <div className="history-drawer-scrim" aria-hidden="true" onClick={closeMobileHistory} />}
             {(!hideHistory || (active.id !== 'dashboard' && mobileHistoryOpen)) && (
@@ -583,22 +610,28 @@ export default function App({ store: storeProp, ledger = null }) {
         )}
 
         {calcOpen && (
-          <Suspense fallback={null}>
-            <CalculatorDrawer open={calcOpen} onClose={() => setCalcOpen(false)} store={store} />
-          </Suspense>
+          <ToolLoadBoundary {...toolUnavailable} onClose={() => setCalcOpen(false)}>
+            <Suspense fallback={null}>
+              <CalculatorDrawer open={calcOpen} onClose={() => setCalcOpen(false)} store={store} />
+            </Suspense>
+          </ToolLoadBoundary>
         )}
 
         {quickJumpOpen && (
-          <Suspense fallback={null}>
-            <QuickJump open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible}
-              groups={groups} inventory={inventory} recipes={customRecipes} onGoTo={goTo} onReplay={replay} onPrefill={prefill} onScale={scaleRecord} />
-          </Suspense>
+          <ToolLoadBoundary {...toolUnavailable} onClose={() => setQuickJumpOpen(false)}>
+            <Suspense fallback={null}>
+              <QuickJump open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible}
+                groups={groups} inventory={inventory} recipes={customRecipes} onGoTo={goTo} onReplay={replay} onPrefill={prefill} onScale={scaleRecord} />
+            </Suspense>
+          </ToolLoadBoundary>
         )}
 
         {navEditorOpen && (
-          <Suspense fallback={null}>
-            <NavEditor tabs={TABS} onClose={() => setNavEditorOpen(false)} />
-          </Suspense>
+          <ToolLoadBoundary {...toolUnavailable} onClose={() => setNavEditorOpen(false)}>
+            <Suspense fallback={null}>
+              <NavEditor tabs={TABS} onClose={() => setNavEditorOpen(false)} />
+            </Suspense>
+          </ToolLoadBoundary>
         )}
       </div>
     </>

@@ -227,6 +227,19 @@
 
   .lc-workbench-actions > .lc-btn--primary { order: -1; }
   .lc-workbench-actions > .lc-btn--ghost { white-space: normal; }
+  .lc-calc-pending {
+    position: absolute;
+    inset-block-start: var(--s2);
+    inset-inline-end: var(--s3);
+    margin: 0;
+    padding: var(--s1) var(--s2);
+    border-radius: var(--r-full);
+    background: var(--surface-2);
+    color: var(--ink-soft);
+    font-size: var(--t-xs);
+    pointer-events: none;
+  }
+  .lc-workbench-form { position: relative; }
 
   .lc-form-grid {
     display: grid;

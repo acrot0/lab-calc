@@ -1,51 +1,35 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-/**
- * Recursively collect emitted asset paths under `outDir/assets` formatted as
- * relative `./assets/...` URLs for the PWA precache manifest.
- */
-function collectAssetManifest(outDir) {
-  const manifest = ['./', './index.html'];
-  const assetsDir = join(outDir, 'assets');
+// Include the static dependency graph for the shell and its offline essentials.
+const SHELL_MODULES = /(?:DashboardTab|WeighTab|HistoryPanel|NoticeModal)\.jsx$|locales\/en\.mjs$/;
+const SHELL_ASSETS = /\/(?:calc\.worker-[\w-]+\.js|(?:geist-latin|jetbrains-mono-latin)-[\w-]+\.woff2)$/;
 
-  function walk(dir, relPrefix) {
-    let entries;
-    try {
-      entries = readdirSync(dir);
-    } catch {
-      return;
-    }
-    entries.sort();
-    for (const name of entries) {
-      const full = join(dir, name);
-      const rel = posix.join(relPrefix, name);
-      const st = statSync(full);
-      if (st.isDirectory()) {
-        walk(full, rel);
-      } else if (st.isFile()) {
-        manifest.push(`./${rel}`);
-      }
-    }
+function collectShell(bundle) {
+  const manifest = new Set(['./', './index.html', './manifest.webmanifest', './favicon-32.png', './icon-192.png', './icon-512.png']);
+  const visit = (file) => {
+    const output = bundle[file];
+    if (!output || manifest.has('./' + file)) return;
+    manifest.add('./' + file);
+    if (output.type !== 'chunk') return;
+    for (const imported of output.imports) visit(imported);
+    for (const css of output.viteMetadata?.importedCss ?? []) manifest.add('./' + css);
+  };
+  for (const output of Object.values(bundle)) {
+    if (output.type === 'chunk' && (output.isEntry || SHELL_MODULES.test(output.facadeModuleId ?? ''))) visit(output.fileName);
+    if (output.type === 'asset' && SHELL_ASSETS.test(output.fileName)) visit(output.fileName);
   }
-
-  walk(assetsDir, 'assets');
-  return manifest;
+  return [...manifest];
 }
 
-/**
- * Stamp the build id and full precache manifest into the emitted `dist/sw.js`.
- *
- * Runs on `closeBundle` against the output directory rather than in
- * `generateBundle`: files under `public/` are copied after rollup finishes, and
- * all emitted `dist/assets/*` chunks exist on disk by `closeBundle`.
- */
 function stampServiceWorker(buildId) {
+  let manifest;
   return {
     name: 'stamp-service-worker',
     apply: 'build',
+    generateBundle(_options, bundle) { manifest = collectShell(bundle); },
     closeBundle() {
       const outDir = this.environment?.config?.build?.outDir ?? 'dist';
       const swPath = join(outDir, 'sw.js');
@@ -56,7 +40,6 @@ function stampServiceWorker(buildId) {
         return;
       }
 
-      const manifest = collectAssetManifest(outDir);
       let next = src;
       if (next.includes('__BUILD_ID__')) {
         next = next.replaceAll('__BUILD_ID__', buildId);
@@ -89,6 +72,8 @@ export default defineConfig(({ mode }) => {
         output: {
           codeSplitting: {
             groups: [
+              { name: 'bench-smiles', test: /node_modules[\\/](?:smiles-drawer|chroma-js)[\\/]/, priority: 35 },
+              { name: 'bench-search', test: /node_modules[\\/]minisearch[\\/]/, priority: 35 },
               { name: 'bench-pdf', test: /node_modules[\\/](?:pdf-lib|@pdf-lib)[\\/]/, priority: 35 },
               { name: 'bench-qr', test: /node_modules[\\/]qrcode[\\/]/, priority: 35 },
               { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
