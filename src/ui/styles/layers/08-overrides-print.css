@@ -19,6 +19,12 @@
     from { transform: scale(.88); opacity: .65; }
     to { transform: none; opacity: 1; }
   }
+  @keyframes lc-copied-confirm {
+    0% { transform: scale(.85); }
+    60% { transform: scale(1.05); }
+    100% { transform: none; }
+  }
+  .lc-copy-icon[data-copied] { color: var(--ok-ink); }
 
   .history-head h2, .lc-copy-icon {
     display: inline-flex;
@@ -34,7 +40,8 @@
     font-variant-numeric: tabular-nums;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .history-counter, .lc-copy-icon { animation: lc-status-confirm var(--dur-tactile) var(--ease-tactile); }
+    .history-counter { animation: lc-status-confirm var(--dur-tactile) var(--ease-tactile); }
+    .lc-copy-icon[data-copied] { animation: lc-copied-confirm var(--dur-tactile) var(--ease-tactile); }
   }
 
   .result-main,
@@ -57,6 +64,7 @@
     --dur-sheet-out: 0ms;
     --dur-slide: 0ms;
     --dur-readout: 0ms;
+    --dur-collapse: 0ms;
   }
 
 @media (prefers-reduced-motion: reduce) {
@@ -72,6 +80,7 @@
       --dur-sheet-out: 0ms;
       --dur-slide: 0ms;
       --dur-readout: 0ms;
+      --dur-collapse: 0ms;
     }
 
     *,
@@ -90,6 +99,7 @@
       transform: none;
     }
     .lc-result-value, .history-counter, .lc-copy-icon, .lc-plot-probe { animation: none; }
+    .lc-collapse { transition: none; }
     .lc-dialog-popup[data-starting-style], .lc-dialog-popup[data-ending-style] {
       transform: translate(-50%, -50%);
     }

@@ -37,7 +37,7 @@ function highlightMatch(text, query) {
  * restoration — it is a second doorway into the one that exists.
  */
 export default function QuickJump({
-  open, onClose, tabs, current, recent = EMPTY_RECENT_TABS, entries, onGoTo, onReplay, onPrefill, onScale,
+  open, closing = false, onClose, tabs, current, recent = EMPTY_RECENT_TABS, entries, onGoTo, onReplay, onPrefill, onScale,
   groups = EMPTY_RECENT_TABS, inventory = EMPTY_RECENT_TABS, recipes = EMPTY_RECENT_TABS,
 }) {
   const { t, locale } = useI18n();
@@ -127,7 +127,6 @@ export default function QuickJump({
       ?.[resultIndex]?.scrollIntoView?.({ block: 'nearest' });
   }, [resultIndex]);
 
-  if (!open) return null;
 
   function choose(row) {
     if (!row) return;
@@ -184,9 +183,13 @@ export default function QuickJump({
 
   const listId = 'quick-jump-list';
 
+  if (!open && !closing) return null;
   return (
     <div
-      className="scrim"
+      className="scrim lc-overlay-motion"
+      data-exiting={!open || undefined}
+      inert={!open}
+      aria-hidden={!open}
       role="presentation"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >

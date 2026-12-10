@@ -70,7 +70,7 @@ describe('motion duration scales', () => {
     }
     expect(css).toContain('@supports (transition-timing-function: linear(0, 1))');
     expect(tokenMs('dur-sheet-out')).toBeLessThan(tokenMs('dur-sheet-in'));
-    expect(tokenMs('dur-readout')).toBe(320);
+    expect(tokenMs('dur-readout')).toBe(220);
   });
 
   it('should declare a spatial scale for movement', () => {

@@ -554,25 +554,21 @@ select.control {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@keyframes card-in-forward {
-  from { opacity: 0; transform: translateX(4px); }
+@keyframes card-in-direction {
+  from { opacity: .01; transform: translateX(calc(var(--tab-direction) * 10px)); }
   to   { opacity: 1; transform: none; }
 }
 
-@keyframes card-in-backward {
-  from { opacity: 0; transform: translateX(-4px); }
-  to   { opacity: 1; transform: none; }
-}
+.work[data-tab-dir="1"] { --tab-direction: 1; }
+.work[data-tab-dir="-1"] { --tab-direction: -1; }
 
-.work[data-dir="1"] > .lc-workbench,
-.work[data-dir="1"] > .lc-workbench-panel { animation: card-in-forward 160ms var(--ease-out); }
-
-.work[data-dir="-1"] > .lc-workbench,
-.work[data-dir="-1"] > .lc-workbench-panel { animation: card-in-backward 160ms var(--ease-out); }
-
-@media (prefers-reduced-motion: reduce) {
-  .work[data-dir] > .lc-workbench,
-  .work[data-dir] > .lc-workbench-panel { animation: none; transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .work[data-tab-dir="1"] > .lc-workbench,
+  .work[data-tab-dir="-1"] > .lc-workbench,
+  .work[data-tab-dir="1"] > .lc-workbench-panel,
+  .work[data-tab-dir="-1"] > .lc-workbench-panel {
+    animation: card-in-direction var(--dur-slide) var(--ease-spring);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {

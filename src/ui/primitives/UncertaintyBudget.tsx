@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
+import { Collapse } from './Collapse';
 import { fmtMeasured, fmtSci } from '../format.mjs';
 import { formatTypographicMinus } from './WorkedSteps';
 
@@ -98,6 +99,7 @@ export function UncertaintyBudget({
   className = '',
 }: UncertaintyBudgetProps): React.ReactElement {
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const contentId = useId();
   const open = openProp !== undefined ? openProp : internalOpen;
   const handleToggle = (): void => {
     if (onToggle) onToggle();
@@ -138,6 +140,7 @@ export function UncertaintyBudget({
         type="button"
         className="lc-worked-toggle unc-toggle"
         aria-expanded={open}
+        aria-controls={contentId}
         onClick={handleToggle}
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
@@ -147,7 +150,7 @@ export function UncertaintyBudget({
         )}
       </button>
 
-      {open && (
+      <Collapse open={open} id={contentId}>
         <div className="unc-body">
           {controls}
 
@@ -225,7 +228,7 @@ export function UncertaintyBudget({
             </div>
           )}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

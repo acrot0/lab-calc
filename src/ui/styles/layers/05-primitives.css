@@ -63,9 +63,19 @@
   }
 
   @keyframes lc-readout-settle {
-    from { opacity: .75; transform: translateY(2px); }
+    from { opacity: .72; transform: translateY(2px) scale(.985); }
     to { opacity: 1; transform: none; }
   }
+
+  .lc-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows var(--dur-collapse) var(--ease-out), opacity var(--dur-fx-m) var(--ease-out);
+  }
+  .lc-collapse[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+  .lc-collapse-clip { min-height: 0; min-width: 0; overflow: hidden; }
+  .lc-retarget-fields { min-width: 0; }
 
   @media (prefers-reduced-motion: no-preference) {
     .lc-result-value { animation: lc-readout-settle var(--dur-readout) var(--ease-out); }

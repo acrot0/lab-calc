@@ -286,7 +286,7 @@ try {
         await page.locator('.rail button[title="Dilute"][aria-current="page"]').waitFor();
         const motion = await page.evaluate(() => window.railMotion.at(-1));
         if (width === 844) {
-          assert.equal(motion?.duration, 200, `${label}: CSS time converts to WAAPI milliseconds`);
+          assert.equal(motion?.duration, 220, `${label}: CSS time converts to WAAPI milliseconds`);
           assert.match(motion.easing, /^linear\(/);
           assert.deepEqual(motion.properties, [['transform'], ['transform']]);
         } else {

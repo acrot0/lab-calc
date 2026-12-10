@@ -66,8 +66,9 @@
     --dur-tactile: 180ms;
     --dur-sheet-in: 260ms;
     --dur-sheet-out: 160ms;
-    --dur-slide: 200ms;
-    --dur-readout: 320ms;
+    --dur-slide: 220ms;
+    --dur-readout: 220ms;
+    --dur-collapse: 240ms;
     --dur-fx-s: 120ms;
     --dur-fx-m: 180ms;
     --dur-fx-l: 240ms;

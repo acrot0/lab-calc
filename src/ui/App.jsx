@@ -17,6 +17,7 @@ import { useI18n, useTheme, useFields } from './preferences-bindings.jsx';
 
 import { defaultsOf } from './field-template.mjs';
 import { tabDirection } from './tab-motion.mjs';
+import { useExitPresence } from './state/exit-presence.mjs';
 import { scenarioFor } from './scenarios.mjs';
 import SettingsMenu from './components/SettingsMenu.jsx';
 import NavRail from './components/NavRail.jsx';
@@ -143,6 +144,9 @@ export default function App({ store: storeProp, ledger = null }) {
   const [navEditorOpen, setNavEditorOpen] = useState(false);
   const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const noticePresent = useExitPresence(noticeOpen);
+  const jumpPresent = useExitPresence(quickJumpOpen);
+  const historyPresent = useExitPresence(mobileHistoryOpen);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [benchLayer, setBenchLayer] = useState(null);
   const workRef = useRef(null);
@@ -563,7 +567,7 @@ export default function App({ store: storeProp, ledger = null }) {
         <div className="shell">
           <NavRail tabs={TABS} current={tab} onSelect={goTo} onEditNav={() => setNavEditorOpen(true)} />
           <main className={`split${active.id === 'elements' || hideHistory ? ' is-wide' : ''}`}>
-            <div ref={workRef} className="work" data-dir={tabDir}>
+            <div ref={workRef} className="work" data-tab-dir={tabDir}>
               {active.id === 'dashboard' && ready && ackd && entries.length === 0 && !onboardingDone && (
                 <BenchOnboarding onChoose={finishOnboarding} />
               )}
@@ -575,12 +579,13 @@ export default function App({ store: storeProp, ledger = null }) {
                 </Suspense>
               </ToolLoadBoundary>
             </div>
-            {active.id !== 'dashboard' && mobileHistoryOpen && <div className="history-drawer-scrim" aria-hidden="true" onClick={closeMobileHistory} />}
-            {(!hideHistory || (active.id !== 'dashboard' && mobileHistoryOpen)) && (
+            {active.id !== 'dashboard' && historyPresent && <div className="history-drawer-scrim" data-exiting={!mobileHistoryOpen || undefined} aria-hidden="true" onClick={closeMobileHistory} />}
+            {(!hideHistory || (active.id !== 'dashboard' && historyPresent)) && (
               <Suspense fallback={null}>
                 <HistoryPanel
                   entries={visible} allEntries={entries} deleted={deleted} groups={groups}
                   onCloseMobile={mobileHistoryOpen ? closeMobileHistory : undefined}
+                  mobileClosing={historyPresent && !mobileHistoryOpen}
                   onRemove={remove} onRestore={restore} onRestoreMany={restoreMany} onReplay={replay} onClear={clear}
                   onImport={importEntries} onMeta={setMeta} onNote={setNote} onScale={scaleRecord}
                   tour={visible.length === 0} tourTabs={TABS} onGoTo={goTo}
@@ -609,9 +614,9 @@ export default function App({ store: storeProp, ledger = null }) {
           <span>{t('app.footerVersion')}</span>
         </footer>
 
-        {noticeOpen && (
+        {noticePresent && (
           <Suspense fallback={null}>
-            <NoticeModal open={noticeOpen} mustAcknowledge={!ackd} onAcknowledge={acceptNotice} onClose={() => setNoticeOpen(false)} />
+            <NoticeModal open={noticeOpen} closing={!noticeOpen} mustAcknowledge={!ackd} onAcknowledge={acceptNotice} onClose={() => setNoticeOpen(false)} />
           </Suspense>
         )}
 
@@ -623,10 +628,10 @@ export default function App({ store: storeProp, ledger = null }) {
           </ToolLoadBoundary>
         )}
 
-        {quickJumpOpen && (
+        {jumpPresent && (
           <ToolLoadBoundary {...toolUnavailable} onClose={() => setQuickJumpOpen(false)}>
             <Suspense fallback={null}>
-              <QuickJump open={quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible}
+              <QuickJump open={quickJumpOpen} closing={!quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible}
                 groups={groups} inventory={inventory} recipes={customRecipes} onGoTo={goTo} onReplay={replay} onPrefill={prefill} onScale={scaleRecord} />
             </Suspense>
           </ToolLoadBoundary>

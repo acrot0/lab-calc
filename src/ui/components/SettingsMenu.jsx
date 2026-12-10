@@ -1,4 +1,5 @@
 import { useOverlayFocus } from '../use-overlay-focus.mjs';
+import { useExitPresence } from '../state/exit-presence.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
@@ -113,6 +114,7 @@ export default function SettingsMenu({ open, onOpenChange }) {
    */
   const isControlled = onOpenChange !== undefined;
   const openState = isControlled ? open : selfOpen;
+  const present = useExitPresence(openState);
   const setOpen = isControlled ? onOpenChange : setSelfOpen;
   useOverlayFocus(openState, panelRef, btnRef, 'select, button');
 
@@ -219,10 +221,13 @@ export default function SettingsMenu({ open, onOpenChange }) {
         `z-index` is what decides. The click-outside check has to test the panel
         as well as the wrap for that reason — see the effect above.
       */}
-      {openState && createPortal(
+      {present && createPortal(
         <div
           ref={panelRef}
           className="settings-menu"
+          data-exiting={!openState || undefined}
+          inert={!openState}
+          aria-hidden={!openState}
           role="dialog"
           aria-label={t('app.settings')}
           style={anchor ? { top: anchor.top, right: anchor.right } : undefined}

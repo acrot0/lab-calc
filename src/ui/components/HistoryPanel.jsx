@@ -184,7 +184,7 @@ function ScaleMenu({ entry, summary, onScale }) {
 export default function HistoryPanel({
   entries, allEntries, deleted = [], groups = [],
   onRemove, onRestore, onRestoreMany, onReplay, onClear, onImport, onMeta, onScale,
-  onNote, onCloseMobile,
+  onNote, onCloseMobile, mobileClosing = false,
   tour = false, tourTabs = [], onGoTo, onExportExtras, onImportExtras, onExportBackup, onOfferUndo,
   onCreateGroup, onRenameGroup, onDeleteGroup, onGroupNote, onSetRecordGroup,
 }) {
@@ -550,7 +550,10 @@ export default function HistoryPanel({
       role={onCloseMobile ? 'dialog' : undefined}
       aria-modal={onCloseMobile ? true : undefined}
       aria-label={onCloseMobile ? t('history.title') : undefined}
-      data-mobile-open={onCloseMobile ? '' : undefined}
+      data-mobile-open={onCloseMobile || mobileClosing ? '' : undefined}
+      data-exiting={mobileClosing || undefined}
+      inert={mobileClosing}
+      aria-hidden={mobileClosing || undefined}
       onKeyDown={(event) => {
         if (onCloseMobile && event.key === 'Escape' && !event.defaultPrevented) {
           event.stopPropagation();

@@ -13,7 +13,7 @@ import { useOverlayFocus } from '../use-overlay-focus.mjs';
  * dialog, and a dialog that closes on a stray backdrop click loses the
  * acknowledgement the user was trying to give.
  */
-export default function NoticeModal({ open, onAcknowledge, onClose, mustAcknowledge }) {
+export default function NoticeModal({ open, closing = false, onAcknowledge, onClose, mustAcknowledge }) {
   const { t, locale } = useI18n();
   const primaryRef = useRef(null);
   useOverlayFocus(open, primaryRef);
@@ -29,12 +29,11 @@ export default function NoticeModal({ open, onAcknowledge, onClose, mustAcknowle
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose, mustAcknowledge]);
 
-  if (!open) return null;
-
+  if (!open && !closing) return null;
   const isZh = locale === 'zh';
 
   return (
-    <div className="scrim" role="presentation">
+    <div className="scrim lc-overlay-motion" role="presentation" data-exiting={!open || undefined} inert={!open} aria-hidden={!open}>
       <div
         className="modal"
         role="dialog"

@@ -1,3 +1,6 @@
+import { useId, useState } from 'react';
+import { Collapse } from './Collapse';
+
 const origins = {
   atomic: ['n = cV · m = nM', 'IUPAC CIAAW · Standard Atomic Weights', 'https://ciaaw.org/atomic-weights.htm'],
   dilution: ['C₁V₁ = C₂V₂', 'Lab Calc · Scientific Models', 'https://github.com/acrot0/lab-calc/blob/main/docs/MODELS.md'],
@@ -14,9 +17,16 @@ export type ProvenanceId = keyof typeof origins;
 
 export function Provenance({ id, locale }: { id: ProvenanceId; locale: 'en' | 'zh' }) {
   const [formula, reference, url] = origins[id];
-  return <details className="moat-provenance">
-    <summary>{locale === 'zh' ? '依据与出处' : 'Model and references'}</summary>
-    <p><code>{formula}</code></p>
-    <a href={url} target="_blank" rel="noopener noreferrer">{reference}</a>
-  </details>;
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
+  return <div className="moat-provenance">
+    <button type="button" className="lc-worked-toggle" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen((value) => !value)}>
+      <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+      {locale === 'zh' ? '依据与出处' : 'Model and references'}
+    </button>
+    <Collapse open={open} id={contentId}>
+      <p><code>{formula}</code></p>
+      <a href={url} target="_blank" rel="noopener noreferrer">{reference}</a>
+    </Collapse>
+  </div>;
 }

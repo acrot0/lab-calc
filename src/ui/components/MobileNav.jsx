@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { useOverlayFocus } from '../use-overlay-focus.mjs';
+import { useExitPresence } from '../state/exit-presence.mjs';
 import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
@@ -57,6 +58,7 @@ export default function MobileNav({ tabs, current, onSelect, onEditNav, open, on
   const moreRef = useRef(null);
   const closeRef = useRef(null);
   useOverlayFocus(open, closeRef, moreRef);
+  const present = useExitPresence(open);
 
   /*
    * The bar is the head of the user's order; the sheet is the rest.
@@ -81,9 +83,12 @@ export default function MobileNav({ tabs, current, onSelect, onEditNav, open, on
 
   return (
     <>
-      {open && (
+      {present && (
         <div
           className="nav-sheet-scrim"
+          data-exiting={!open || undefined}
+          inert={!open}
+          aria-hidden={!open}
           onClick={() => onOpenChange(false)}
           role="presentation"
         >

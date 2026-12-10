@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { Collapse } from './Collapse';
 
 export interface WorkedStepEntry {
   readonly term: string;
@@ -130,6 +131,7 @@ export function WorkedSteps({
   className = '',
 }: WorkedStepsProps): React.ReactElement | null {
   const [open, setOpen] = useState(defaultOpen);
+  const contentId = useId();
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -162,6 +164,7 @@ export function WorkedSteps({
           type="button"
           className="lc-worked-toggle"
           aria-expanded={open}
+          aria-controls={contentId}
           onClick={() => setOpen((v) => !v)}
         >
           <span aria-hidden="true">{open ? '▾' : '▸'}</span>
@@ -175,7 +178,7 @@ export function WorkedSteps({
         )}
       </div>
 
-      {open && (
+      <Collapse open={open} id={contentId}>
         <div className="lc-worked-sections">
           {(['formula', 'substitution', 'result'] as const).map((sec) => {
             const list = buckets[sec];
@@ -205,7 +208,7 @@ export function WorkedSteps({
             );
           })}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

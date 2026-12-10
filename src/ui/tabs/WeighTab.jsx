@@ -3,6 +3,7 @@ import { stockFromSolid, hydrateConvert, retargetFromActualMass } from '../../co
 import { formatFormulaNotation, molarMass, molarMassBreakdown } from '../../core/formula';
 import { molarMassUncertainty, productUncertainty, glasswareUncertainty, weighingUncertainty } from '../../core/uncertainty';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
+import { Collapse } from '../primitives/Collapse';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
@@ -215,14 +216,14 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
           <FieldControl kind="number" label={t('weigh.targetMolarity')} value={f.molarity} onChange={set('molarity')} min="0" />
           <FieldControl kind="number" label={t('weigh.finalVolume')} value={f.volume} onChange={set('volume')} min="0" />
           {out && <FieldControl kind="toggle" fullWidth label={t('weigh.retarget')} value={retargetOpen} onChange={setRetargetOpen} />}
-          {out && retargetOpen && <>
+          {out && <Collapse open={retargetOpen} className="lc-field--full lc-retarget-fields"><div className="lc-form-grid">
             <FieldControl kind="number" label={t('weigh.balanceReading')} value={f.actualMass} min="0" error={retarget.error} onChange={set('actualMass')} />
             <FieldControl kind="number" label={t('weigh.purityInput')} value={selectedBottle?.purity || f.purity} min="0" max="100" disabled={Boolean(selectedBottle?.purity)} onChange={set('purity')} />
             <FieldControl kind="segmented" fullWidth label={t('weigh.anchor')} value={f.retargetMode} onChange={set('retargetMode')} options={[
               { value: 'lock-concentration', label: t('weigh.lockConcentration') },
               { value: 'lock-volume', label: t('weigh.lockVolume') },
             ]} />
-          </>}
+          </div></Collapse>}
           <div className="lc-field--full"><NormalityDisclosure onApply={set('molarity')} /></div>
         </div>
       </WorkbenchForm>
