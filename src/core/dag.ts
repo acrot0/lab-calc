@@ -141,9 +141,10 @@ export function evaluateDag<T>(
   const dirty = new Set<string>();
   for (const id of order) {
     const links = incoming.get(id)!;
-    const revision = JSON.stringify([byId.get(id)?.revision, links, successors.get(id)]);
+    const nodeRevision = byId.get(id)?.revision;
+    const revision = JSON.stringify([nodeRevision, links]);
     revisions[id] = revision;
-    if (previous && Object.hasOwn(previous.stepResults, id) && previous.revisions[id] === revision
+    if (nodeRevision !== undefined && previous && Object.hasOwn(previous.stepResults, id) && previous.revisions[id] === revision
         && !links.some((edge) => edge.factor !== undefined && dirty.has(edge.fromStepId))) {
       stepResults[id] = previous.stepResults[id]!;
     } else {

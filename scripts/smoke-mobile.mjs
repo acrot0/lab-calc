@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
@@ -58,7 +59,66 @@ async function assertSystemBack(page, panel, trigger, label) {
   await page.waitForFunction((selector) => document.querySelector(selector) === document.activeElement, trigger);
 }
 
-async function assertWorkerTabs(page) {
+async function assertPublicationDownload(page, capture) {
+  const toolbar = page.locator('.work .lc-plot-toolbar').first();
+  await toolbar.getByLabel('Journal figure preset').selectOption('nature-single');
+  const svgEvent = page.waitForEvent('download', { timeout: 8000 });
+  await toolbar.getByRole('button', { name: 'SVG', exact: true }).click();
+  const svg = await svgEvent;
+  const xml = await readFile(await svg.path(), 'utf8');
+  assert.deepEqual([...xml.matchAll(/<g id="([^"]+)"/g)].map((match) => match[1]),
+    ['background', 'grid', 'axes', 'reference-lines', 'data-series', 'annotations', 'legend']);
+  assert.match(xml, /width="89mm" height="62mm"/);
+  if (capture) await svg.saveAs(path.join(capture, 'publication-nature-single.svg'));
+  for (const [dpi, width, height] of [[600, 2102, 1465], [300, 1051, 732]]) {
+    await toolbar.getByLabel('PNG resolution').selectOption(String(dpi));
+    const pngEvent = page.waitForEvent('download', { timeout: 8000 });
+    await toolbar.getByRole('button', { name: 'PNG', exact: true }).click();
+    const download = await pngEvent;
+    assert.match(download.suggestedFilename(), new RegExp(`-${dpi}dpi\\.png$`));
+    const png = await readFile(await download.path());
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, height]);
+    const density = Math.round(dpi / 0.0254);
+    const densities = [];
+    for (let offset = 8; offset + 12 <= png.length;) {
+      const length = png.readUInt32BE(offset);
+      const type = png.toString('ascii', offset + 4, offset + 8);
+      if (type === 'pHYs') densities.push([png.readUInt32BE(offset + 8), png.readUInt32BE(offset + 12), png[offset + 16]]);
+      offset += length + 12;
+    }
+    assert.deepEqual(densities, [[density, density, 1]]);
+    if (capture) await download.saveAs(path.join(capture, `publication-nature-single-${dpi}dpi.png`));
+    console.log(`Nature single column PNG: ${width}×${height} at ${dpi} DPI (${density} pixels/meter)`);
+  }
+}
+
+async function assertGravimetricRecord(page, capture) {
+  await page.goto(`${origin}/?tab=weigh`);
+  await page.getByLabel('Target concentration (mol/L)', { exact: true }).fill('0.1');
+  await page.getByLabel('Final volume (mL)', { exact: true }).fill('100');
+  await page.getByRole('switch', { name: 'Recalculate from actual mass', exact: true }).click();
+  await page.getByLabel('Actual balance reading (g)', { exact: true }).fill('0.7');
+  await page.getByLabel('Reagent purity (%)', { exact: true }).fill('95');
+  await page.getByText(/The original flask is too small/).waitFor();
+  await page.getByRole('region', { name: 'Recalculate from actual mass' }).getByRole('button', { name: 'Keep final volume' }).click();
+  await page.getByText(/From actual mass · 0.7 g · .* · 100 mL/).waitFor();
+  await page.locator('.work .lc-workbench-actions .lc-btn--primary').first().click();
+  const audit = page.locator('.work-history details').filter({ hasText: 'Planned vs actual' }).first();
+  await audit.locator('summary').click();
+  await audit.getByText(/Mass deviation .*fixed volume/).waitFor();
+  await audit.locator('xpath=ancestor::div[contains(@class, "history-item")]').getByRole('button', { name: 'A4 preparation PDF', exact: true }).click();
+  const sop = page.getByRole('dialog', { name: 'Preparation and SOP record', exact: true });
+  await sop.getByText(/From actual mass · 0.7 g/).waitFor();
+  const pdfEvent = page.waitForEvent('download', { timeout: 8000 });
+  await sop.getByRole('button', { name: 'A4 preparation PDF', exact: true }).click();
+  const pdf = await pdfEvent;
+  assert.equal(await pdf.failure(), null);
+  if (capture) await pdf.saveAs(path.join(capture, 'weigh-actual-preparation.pdf'));
+  console.log('Weigh retarget: flask warning, locked volume, archived comparison and A4 PDF rendered');
+}
+
+async function assertWorkerTabs(page, capture) {
   const wait = async (channel) => {
     await page.waitForFunction((name) => window.calculationReplies.includes(name), channel, { timeout: 8000 });
     await page.locator('.work .lc-result').first().waitFor({ timeout: 8000 });
@@ -73,6 +133,7 @@ async function assertWorkerTabs(page) {
   await page.locator('#spectro-mode').selectOption('fourpl');
   await run();
   await wait('curveFit');
+  await assertPublicationDownload(page, capture);
   await page.goto(`${origin}/?tab=uncertainty`);
   await page.locator('#unc-mode').selectOption('propagate');
   await page.locator('.work [role="switch"]').first().click();
@@ -295,7 +356,10 @@ try {
       const certificate = await settings.locator('.moat-report').innerText();
       assert.equal(certificate.split('\n').filter((line) => line.startsWith('PASS ·')).length, 8, `${label} scientific self-check`);
       await assertFits(page, settings, `${label} settings`, width < 1024);
-      if (width === 1440) await assertWorkerTabs(page);
+      if (width === 1440) {
+        await assertGravimetricRecord(page, capture);
+        await assertWorkerTabs(page, capture);
+      }
       assert.deepEqual(errors, [], label);
       console.log(`${label} passed`);
     } finally {

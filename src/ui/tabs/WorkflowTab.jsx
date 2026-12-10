@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { WORKFLOW_PRESETS, WORKFLOW_STEP_TYPES, evaluateWorkflow, scaleWorkflowSteps, workflowPorts } from '../../core/bench';
+import { WORKFLOW_PRESETS, WORKFLOW_STEP_TYPES, collectStepLinks, evaluateWorkflow, scaleWorkflowSteps, unlinkWorkflowField, workflowPorts } from '../../core/bench';
 import { portFor, unitFactor } from '../../core/dag';
 import { FieldControl, ResultCard, Workbench, WorkbenchForm, WorkbenchOutput, WorkedSteps } from '../primitives';
 import BenchMode from '../components/BenchMode.jsx';
@@ -285,10 +285,8 @@ export default function WorkflowTab({ onRecord, restored }) {
     const removedId = steps[index]?.id;
     setSteps((prev) => prev
       .filter((_, i) => i !== index)
-      .map((s) => ({
-        ...s,
-        links: (s.links ?? []).filter((l) => l.sourceStepId !== removedId),
-      })));
+      .map((s) => collectStepLinks(s).filter((link) => link?.sourceStepId === removedId)
+        .reduce((step, link) => unlinkWorkflowField(step, link.targetField), s)));
     setLinkingTarget(null);
   };
 
@@ -306,25 +304,17 @@ export default function WorkflowTab({ onRecord, restored }) {
   };
 
   const unlinkField = (index, fieldKey, inheritedValue) => {
-    setSteps((prev) => prev.map((s, i) => {
-      if (i !== index) return s;
-      const nextLinks = (s.links ?? []).filter((l) => l.targetField !== fieldKey);
-      const nextInputs = { ...s.inputs };
-      if (inheritedValue !== undefined && inheritedValue !== null) {
-        nextInputs[fieldKey] = inheritedValue;
-      }
-      return { ...s, links: nextLinks, inputs: nextInputs };
-    }));
+    setSteps((prev) => prev.map((s, i) => i === index ? unlinkWorkflowField(s, fieldKey, inheritedValue) : s));
   };
 
   const linkFieldFromUpstream = (stepIndex, targetField, sourceStepId, sourceField) => {
     if (reaches(steps[stepIndex]?.id, sourceStepId)) return;
     setSteps((prev) => prev.map((s, i) => {
       if (i !== stepIndex) return s;
-      const filtered = (s.links ?? []).filter((l) => l.targetField !== targetField);
+      const unlinked = unlinkWorkflowField(s, targetField);
       return {
-        ...s,
-        links: [...filtered, { targetField, sourceStepId, sourceField, autoUnits: true }],
+        ...unlinked,
+        links: [...unlinked.links, { targetField, sourceStepId, sourceField, autoUnits: true }],
       };
     }));
     setLinkingTarget(null);
@@ -427,9 +417,9 @@ export default function WorkflowTab({ onRecord, restored }) {
     const piped = stepEval?.pipedFields?.[fieldKey];
     const sourceIdx = piped ? steps.findIndex((s) => s.id === piped.sourceStepId) : -1;
     const isLinkingThis = linkingTarget?.stepIndex === stepIndex && linkingTarget?.fieldKey === fieldKey;
-    const currentLink = (step.links ?? []).find((link) => link.targetField === fieldKey);
+    const currentLink = collectStepLinks(step).find((link) => link?.targetField === fieldKey);
     const targetPort = portFor(workflowPorts(step).inputs, fieldKey);
-    const upstreamOptions = targetPort ? steps.flatMap((up, upIdx) => up.id === step.id ? [] :
+    const upstreamOptions = isLinkingThis && targetPort ? steps.flatMap((up, upIdx) => up.id === step.id ? [] :
       Object.values(workflowPorts(up).outputs).map((port, index) => ({
         key: upIdx + ':' + index,
         sourceStepId: up.id,
@@ -496,7 +486,7 @@ export default function WorkflowTab({ onRecord, restored }) {
           step={opts.step}
           onChange={(raw) => updateStepInput(stepIndex, fieldKey, parseNumericInput(raw))}
         />
-        {!piped && upstreamOptions.length > 0 && !opts.noLink && (
+        {!piped && targetPort && steps.length > 1 && !opts.noLink && (
           <div style={{ marginTop: '-8px', marginBottom: 'var(--s2)' }}>
             {!isLinkingThis ? (
               <button

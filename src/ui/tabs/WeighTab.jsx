@@ -251,7 +251,10 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
               <div className={'lc-banner' + (actual.deviationSeverity === 'ok' ? '' : ' lc-banner--warn')}>
                 <div>{gravimetricAuditLines(audit, locale).map((line) => <div key={line}>{line}</div>)}</div>
               </div>
-              {actual.exceedsStandardFlask && <p className="lc-result-note">{t('weigh.flaskExceeded', { nearest: actual.nearestFlaskMl, delta: fmtSci(actual.volumeDeltaMl, 6) })}</p>}
+              {actual.exceedsStandardFlask && <>
+                <p className="lc-result-note">{t('weigh.flaskExceeded', { nearest: actual.nearestFlaskMl, delta: fmtSci(actual.volumeDeltaMl, 6) })}</p>
+                <button type="button" className="lc-btn lc-btn--sm" onClick={() => set('retargetMode')('lock-volume')}>{t('weigh.lockVolume')}</button>
+              </>}
             </section>}
             {(!retargetOpen || audit) && <StockDeduction allowed={canDeduct} bottle={selectedBottle} amount={audit?.actual.massG ?? correctedPlannedMassG ?? out.massG} unit="g" run={run} />}
             {onPrefill && live.res.inputs.molarity > 0 && (

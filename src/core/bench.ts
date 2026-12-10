@@ -220,8 +220,8 @@ export function workflowPorts(step: WorkflowStepInput): Pick<DagNode, 'inputs' |
       };
     }
     case 'buffer': return {
-      inputs: { ...pH('pKa targetPh'), ...molarity('totalConc totalMolarity'), ...volume('volumeMl') },
-      outputs: { ...pH('pKa targetPh'), ...molarity('totalConc totalMolarity acidConc baseConc'), ...volume('volumeMl'), ...fold('ratio') },
+      inputs: { ...pH('targetPh'), ...molarity('totalConc totalMolarity'), ...volume('volumeMl') },
+      outputs: { ...pH('targetPh'), ...molarity('totalConc totalMolarity acidConc baseConc'), ...volume('volumeMl'), ...fold('ratio') },
     };
     case 'series': return {
       inputs: { ...molarity('startConc stockConc'), ...fold('factor'), ...count('steps'), ...volume('stepVolumeMl volumeMl') },
@@ -448,7 +448,7 @@ function buildBenchStepsForStep(stepIndex: number, stepId: string, type: string,
 
 const TEMPLATE_REF_RE = /^\{\{\s*([A-Za-z0-9_-]+)\.([A-Za-z0-9_]+)\s*\}\}$/;
 
-function collectStepLinks(step: WorkflowStepInput, eff: Record<string, unknown>): WorkflowLink[] {
+export function collectStepLinks(step: WorkflowStepInput): WorkflowLink[] {
   const combined: WorkflowLink[] = [];
   if (Array.isArray(step.links)) combined.push(...step.links);
   if (Array.isArray(step.refs)) combined.push(...step.refs);
@@ -462,13 +462,25 @@ function collectStepLinks(step: WorkflowStepInput, eff: Record<string, unknown>)
       }
     }
   }
-  for (const [targetField, val] of Object.entries(eff)) {
+  for (const [targetField, val] of Object.entries(step.inputs ?? {})) {
     if (typeof val === 'string') {
       const m = TEMPLATE_REF_RE.exec(val.trim());
       if (m) combined.push({ targetField, sourceStepId: m[1]!, sourceField: m[2]!, scale: 1 });
     }
   }
   return combined;
+}
+
+export function unlinkWorkflowField(step: WorkflowStepInput, targetField: string, inheritedValue?: number): WorkflowStepInput {
+  const inputs = { ...step.inputs };
+  if (inheritedValue !== undefined) {
+    inputs[targetField] = inheritedValue;
+  } else if (typeof inputs[targetField] === 'string' && TEMPLATE_REF_RE.test(inputs[targetField].trim())) {
+    delete inputs[targetField];
+  }
+  const refs = Array.isArray(step.refs) ? step.refs.filter((ref) => ref?.targetField !== targetField)
+    : step.refs && Object.fromEntries(Object.entries(step.refs).filter(([key]) => key !== targetField));
+  return { ...step, inputs, refs, links: (step.links ?? []).filter((link) => link?.targetField !== targetField) };
 }
 
 export interface WorkflowStepResult {
@@ -516,7 +528,7 @@ export function evaluateWorkflow(steps: ReadonlyArray<WorkflowStepInput>, opts: 
     id: step.id ?? 'step-' + (index + 1), ...workflowPorts(step), revision: JSON.stringify(step),
   }));
   const byId = new Map(nodes.map((node, index) => [node.id, scaled[index]!]));
-  const edges = nodes.flatMap(({ id }, index) => collectStepLinks(scaled[index]!, scaled[index]!.inputs).map((link) => ({
+  const edges = nodes.flatMap(({ id }, index) => collectStepLinks(scaled[index]!).map((link) => ({
     fromStepId: link?.sourceStepId, fromPort: link?.sourceField, toStepId: id, toInput: link?.targetField,
     scale: link?.scale, autoUnits: link?.autoUnits,
   })));
@@ -528,7 +540,8 @@ export function evaluateWorkflow(steps: ReadonlyArray<WorkflowStepInput>, opts: 
     let error: WorkflowStepResult['error'] = null;
     let benchSteps: WorkflowBenchStep[] = [];
     try {
-      const blocked = warnings.find((item) => ['dimension-mismatch', 'sourceStepFailed', 'duplicateTarget', 'invalidLinkScale'].includes(item.reason));
+      const blocked = warnings.find((item) => ['dimension-mismatch', 'sourceStepFailed', 'duplicateTarget', 'invalidLinkScale'].includes(item.reason)
+        || links.some((link) => link.autoUnits && link.toInput === item.targetField));
       if (blocked) fail('workflowEdgeRejected', { field: blocked.targetField, reason: blocked.reason });
       if (!STEP_TYPE_SET.has(type)) fail('unknownWorkflowStepType', { type });
       output = STEP_RUNNERS[type as WorkflowStepType](eff);

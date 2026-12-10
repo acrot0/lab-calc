@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/icon-192.png" width="76" alt="Lab Calc Logo" />
   <h1>Lab Calc</h1>
-  <p><b>An offline laboratory workbench with a local calculation ledger.</b> · Recipe scaling · Scientific self-checks · Web, desktop, and Android</p>
+  <p><b>An offline laboratory workbench with a local calculation ledger.</b> · Balance-based recalculation · Unit-aware workflows · Publication figures · Web, desktop, and Android</p>
   <p>
     <a href="https://acrot0.github.io/lab-calc/"><b>Use Online</b></a> ·
     <a href="#installation"><b>Download</b></a> ·
@@ -44,7 +44,7 @@ The Web PWA, Tauri desktop app, and Android app share the calculation engine and
 | **Auto-ledger history** | Discarded on refresh | Project setup & forms required | **Every calculation saved locally; search, replay & scale** |
 | **Uncertainty budget** | Absent or manual-only | Plain text attachment | **Derived from ISO/ASTM/Eurachem glassware & balance tolerances** |
 | **Exact solvers** | Weak-acid approximations | External plugins needed | **Charge-balance titration, log-space Newton–Raphson, LM kinetics** |
-| **Journal SVG export** | Browser screenshots only | Re-plot in external tools | **Inline-styled SVG presets for Nature / ACS / RSC / Cell** |
+| **Publication figures** | Browser screenshots only | Re-plot in external tools | **Layered SVG and 300 / 600 DPI PNG for Nature / ACS / GB/T layouts** |
 | **Offline & privacy** | Ad-supported, online only | Server & account required | **Zero-account offline; data stays on device (PWA / 3.4 MiB native)** |
 
 ## Core Innovations

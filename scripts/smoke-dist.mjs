@@ -21,13 +21,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { JSDOM } from 'jsdom';
+import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = process.env.LAB_CALC_WEB_ROOT ? path.resolve(process.env.LAB_CALC_WEB_ROOT) : path.join(ROOT, 'dist');
 const INDEX_HTML = path.join(DIST, 'index.html');
 
 const errors = [];
+const INITIAL_JS_GZIP_BUDGET = 355_000;
 
 if (!fs.existsSync(INDEX_HTML)) {
   console.error('  FAIL  smoke-dist: dist/index.html not found (run `npm run build` first)');
@@ -111,7 +114,7 @@ if (fs.existsSync(swPath)) {
     for (const ref of [...scripts.map((entry) => entry.src), ...stylesheets, ...preloads]) {
       if (!manifest.includes('./' + ref.replace(/^\.\//, ''))) errors.push(`Shell asset missing from precache: ${ref}`);
     }
-    for (const name of ['pdf', 'qr', 'smiles', 'search']) {
+    for (const name of ['pdf', 'qr', 'smiles', 'search', 'publication']) {
       const matcher = new RegExp(`^bench-${name}-`);
       if (!fs.readdirSync(path.join(DIST, 'assets')).some((file) => matcher.test(file))) {
         errors.push(`Missing on-demand chunk: ${name}`);
@@ -121,6 +124,31 @@ if (fs.existsSync(swPath)) {
       }
     }
   }
+}
+
+// Measure each statically reachable JavaScript asset exactly once, excluding import().
+const initialScripts = new Map();
+const pending = [...scripts.map(({ src }) => resolveDistAsset(src)), ...preloads.map(resolveDistAsset)];
+while (pending.length) {
+  const file = pending.pop();
+  if (!file || initialScripts.has(file) || !fs.existsSync(file)) continue;
+  const bytes = fs.readFileSync(file);
+  initialScripts.set(file, gzipSync(bytes).length);
+  const parsed = ts.createSourceFile(file, bytes.toString('utf8'), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  for (const statement of parsed.statements) {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
+    const specifier = statement.moduleSpecifier;
+    if (specifier && ts.isStringLiteral(specifier) && specifier.text.startsWith('.')) {
+      pending.push(path.resolve(path.dirname(file), specifier.text));
+    }
+  }
+}
+const initialJsGzip = Array.from(initialScripts.values()).reduce((total, size) => total + size, 0);
+if (initialJsGzip > INITIAL_JS_GZIP_BUDGET) {
+  errors.push(`Initial static JS exceeds budget: ${initialJsGzip} > ${INITIAL_JS_GZIP_BUDGET} B gzip`);
+}
+if (Array.from(initialScripts.keys()).some((file) => /^bench-publication-/.test(path.basename(file)))) {
+  errors.push('Publication SVG renderer is reachable from the initial static JS');
 }
 
 // 3. IIFE bundle safety check (no raw import.meta outside module)
@@ -142,6 +170,7 @@ if (errors.length > 0) {
 console.log(
   `  ok    dist manifest: ${scripts.length} script(s), ${stylesheets.length} stylesheet(s), ${preloads.length} preload(s) verified on disk`,
 );
+console.log(`  ok    initial static JS: ${initialJsGzip} / ${INITIAL_JS_GZIP_BUDGET} B gzip`);
 
 // 4. Boot the built bundle inside jsdom and assert #root renders interactive UI
 const dom = new JSDOM(html, {

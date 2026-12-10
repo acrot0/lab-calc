@@ -76,6 +76,7 @@ export default defineConfig(({ mode }) => {
               { name: 'bench-search', test: /node_modules[\\/]minisearch[\\/]/, priority: 35 },
               { name: 'bench-pdf', test: /node_modules[\\/](?:pdf-lib|@pdf-lib)[\\/]/, priority: 35 },
               { name: 'bench-qr', test: /node_modules[\\/]qrcode[\\/]/, priority: 35 },
+              { name: 'bench-publication', test: /src[\\/]ui[\\/]primitives[\\/]publication-svg\.ts$/, priority: 35, includeDependenciesRecursively: false },
               { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
               { name: 'ui-vendor', test: /node_modules[\\/](@base-ui|@tanstack|@floating-ui)[\\/]/, priority: 25 },
               { name: 'icons', test: /node_modules[\\/]@phosphor-icons[\\/]/, priority: 20 },

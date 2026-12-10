@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-10
+
+- Recalculate stock preparations from balance readings, accounting for purity and hydrates. Compare planned and measured values in the ledger and A4 preparation record.
+- Connect workflow steps through unit-aware ports. Reject incompatible quantities and loops, and recalculate affected steps when an upstream measurement changes.
+- Export editable, layered SVGs and 300 or 600 DPI PNGs in four layouts, including a Chinese journal preset. The renderer loads on demand.
+- See the [Chinese release notes](docs/releases/v4.0.0.md).
+
 ## [3.3.0] - 2026-12-10
 
 - Align the installed Tauri JavaScript and Rust versions and check their lockfiles before a release. Cache npm downloads in CI and run macOS on Node 24.

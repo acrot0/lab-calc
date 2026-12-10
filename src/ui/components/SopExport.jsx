@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { GHS_CODES, GHS_REGISTRY } from '../assets/ghs';
 import { useI18n } from '../preferences-bindings.jsx';
+import { gravimetricAuditLines } from '../gravimetric-audit.mjs';
 import { AppDialog } from '../primitives/Overlays';
 import { SAVE_FAILED, saveFile } from '../../runtime/save-file';
 import { benchError } from './BenchToaster.jsx';
@@ -9,6 +10,7 @@ export default function SopExport({ entry, close }) {
   const { t, locale } = useI18n();
   const [hazards, setHazards] = useState([]);
   const [pending, setPending] = useState(false);
+  const audit = gravimetricAuditLines(entry.outputs?.gravimetricAudit, locale);
 
   async function download() {
     setPending(true);
@@ -29,6 +31,10 @@ export default function SopExport({ entry, close }) {
     <AppDialog open onOpenChange={(next) => { if (!next && !pending) close(); }}
       title={t('bench.sopTitle')} description={t('bench.sopHazardsHint')} closeLabel={t('label.close')}>
       <div className="modal-body">
+        {audit.length > 0 && <div className="lc-result-note">
+          <strong>{t('weigh.audit')}</strong>
+          {audit.map((line) => <div key={line}>{line}</div>)}
+        </div>}
         <fieldset className="bench-role-options">
           <legend>{t('bench.sopHazards')}</legend>
           {GHS_CODES.map((code) => <label key={code}>
