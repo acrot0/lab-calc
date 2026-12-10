@@ -166,6 +166,7 @@ export default function WorkflowTab({ onRecord, restored }) {
   const [benchOpen, setBenchOpen] = useState(false);
   const [linkingTarget, setLinkingTarget] = useState(null); // { stepIndex, fieldKey } | null
   const [drafts, persistDraft, draftReady] = useLedgerData('workflows');
+  const savedPacks = drafts.filter((item) => item?.id !== 'current' && typeof item?.name === 'string' && Array.isArray(item?.steps) && item.steps.length > 0);
   const [draftFailed, setDraftFailed] = useState(false);
   const syncDraft = useRef(null);
   const draft = useMemo(() => ({ id: 'current', presetId, scaleFactor, steps }), [presetId, scaleFactor, steps]);
@@ -245,6 +246,14 @@ export default function WorkflowTab({ onRecord, restored }) {
     setPresetId(preset.id);
     setScaleFactor(1);
     setSteps(cloneSteps(preset.steps));
+    setLinkingTarget(null);
+  };
+  const selectSavedPack = (id) => {
+    const draft = savedPacks.find((item) => item.id === id);
+    if (!draft) return;
+    setPresetId(null);
+    setScaleFactor(Number.isFinite(draft.scaleFactor) && draft.scaleFactor > 0 ? draft.scaleFactor : 1);
+    setSteps(cloneSteps(draft.steps));
     setLinkingTarget(null);
   };
 
@@ -771,6 +780,8 @@ export default function WorkflowTab({ onRecord, restored }) {
     <Workbench hasOutput>
       <WorkbenchForm>
       {draftFailed && <div className="lc-banner lc-banner--err" role="alert">{t('history.saveFailedTitle')}</div>}
+      {savedPacks.length > 0 && <FieldControl kind="select" label={t('labpack.workflows')} value="" onChange={selectSavedPack}
+        options={[{ value: '', label: t('labpack.chooseTemplate') }, ...savedPacks.map(({ id, name }) => ({ value: id, label: name }))]} />}
       {/* 1. Preset Selector Strip */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s2)', marginBottom: 'var(--s4)' }}>
         <span style={{ fontSize: 'var(--t-sm)', fontWeight: 600, color: 'var(--text-mid)' }}>

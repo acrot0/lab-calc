@@ -197,6 +197,59 @@ async function assertPlateStudio(page, capture, full) {
   }
 }
 
+async function assertHardwareAndLabPacks(page, capture) {
+  await page.goto(`${origin}/?tab=inventory`);
+  await page.getByLabel('Name', { exact: true }).fill('Smoke sodium chloride');
+  await page.getByLabel('Lot', { exact: true }).fill('LC-SMOKE-42');
+  await page.getByLabel('Purity (%)', { exact: true }).fill('95');
+  await page.getByRole('button', { name: 'Add to shelf', exact: true }).click();
+  await page.getByText('Smoke sodium chloride', { exact: true }).waitFor();
+  await page.goto(`${origin}/?tab=weigh`);
+  await page.getByRole('button', { name: 'Scan reagent label', exact: true }).click();
+  await page.getByLabel('Bottle ID, lot or name', { exact: true }).fill('LC-SMOKE-42');
+  await page.getByRole('button', { name: 'Find reagent', exact: true }).click();
+  assert.match(await page.locator('#weigh-shelf-picker').locator('option:checked').innerText(), /Smoke sodium chloride .*95%/);
+  await page.getByRole('switch', { name: 'Recalculate from actual mass' }).click();
+  await page.getByRole('button', { name: 'Serial instrument', exact: true }).click();
+  await page.getByRole('button', { name: 'Run instrument demo', exact: true }).click();
+  assert.equal(await page.getByLabel('Actual balance reading (g)', { exact: true }).inputValue(), '0.5142');
+  await page.getByRole('button', { name: 'Save to lab records', exact: true }).click();
+  const provenance = page.locator('.work-history summary').filter({ hasText: 'Instrument provenance' }).first();
+  await provenance.click();
+  await provenance.locator('..').getByText(/S S\s+0\.5142 g/).waitFor();
+
+  await page.goto(`${origin}/?tab=dashboard`);
+  await page.getByRole('button', { name: 'LabPack library', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'LabPack library', exact: true });
+  const official = () => dialog.locator('.lc-labpack-card').filter({ hasText: 'HPLC mobile phases' })
+    .getByRole('button', { name: 'Preview pack', exact: true }).click();
+  const apply = dialog.getByRole('button', { name: 'Apply reviewed import', exact: true });
+  await official();
+  await dialog.getByText('SHA-256 verified', { exact: true }).waitFor();
+  await apply.click();
+  await dialog.getByText('Pack imported into the local ledger.', { exact: true }).waitFor();
+  await official();
+  await dialog.getByText('0 new · 4 unchanged · 0 conflicts', { exact: true }).waitFor();
+  assert.ok(await apply.isDisabled());
+  await dialog.getByRole('button', { name: 'Export team pack', exact: true }).click();
+  await dialog.getByLabel('Pack name', { exact: true }).fill('HPLC handoff');
+  await dialog.getByLabel('10 mM ammonium acetate in water', { exact: true }).check();
+  const pending = page.waitForEvent('download', { timeout: 8000 });
+  await dialog.getByRole('button', { name: 'Download sealed pack', exact: true }).click();
+  const packDownload = await pending;
+  const pack = JSON.parse(await readFile(await packDownload.path(), 'utf8'));
+  assert.match(pack.integrity.digest, /^[0-9a-f]{64}$/);
+  if (capture) await packDownload.saveAs(path.join(capture, 'hardware-probe.labpack.json'));
+  await dialog.getByRole('button', { name: 'Import LabPack', exact: true }).click();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: 'altered.labpack.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...pack, payload: { ...pack.payload, name: 'Altered name' } })),
+  });
+  await dialog.getByText('The SHA-256 digest does not match the pack.', { exact: true }).waitFor();
+  console.log('Hardware and LabPack: stable simulation with provenance, manual barcode match, verified import, repeat-skip, sealed export and tamper rejection');
+}
+
 try {
   for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [844, 390], [1440, 1000]]) {
     const context = await browser.newContext({
@@ -420,6 +473,7 @@ try {
         await assertGravimetricRecord(page, capture);
         await assertWorkerTabs(page, capture);
         await assertPlateStudio(page, capture, true);
+        await assertHardwareAndLabPacks(page, capture);
       }
       if (width === 390) await assertPlateStudio(page, capture, false);
       assert.deepEqual(errors, [], label);

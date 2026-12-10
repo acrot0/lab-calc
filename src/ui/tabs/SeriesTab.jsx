@@ -28,6 +28,9 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
   const [submittedErr, setSubmittedErr] = useState(null);
   const [showDiagram, setShowDiagram] = useState(false);
   const [showPlate, setShowPlate] = useState(restored?.showPlate === true);
+  const [plateTemplate, setPlateTemplate] = useState(null);
+  const [savedWorkflows] = useLedgerData('workflows');
+  const savedPlates = savedWorkflows.filter((value) => value?.type === 'plate-template' && (value.format === 96 || value.format === 384));
   const [activePipettes] = useLedgerData('activePipettes', normalizeActivePipettes);
   const mountedRef = useRef(false);
   const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
@@ -54,6 +57,19 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
     replicates: n(f.replicates), blankWells: n(f.blankWells), direction: f.direction,
     overagePct: n(f.overagePct), activePipettes,
   }), [f, activePipettes]);
+
+  function applyPlateTemplate(id) {
+    const template = savedPlates.find((item) => item.id === id);
+    if (!template) return;
+    setF((current) => ({
+      ...current, stock: String(template.stockConc), factor: String(template.factor), steps: String(template.steps),
+      wellVolUl: String(template.wellVolumeUl), replicates: String(template.replicates), blankWells: String(template.blankWells),
+      overagePct: String(template.overagePct), direction: template.direction,
+    }));
+    setPlateTemplate(template);
+    setSubmittedErr(null);
+    setShowPlate(true);
+  }
 
   const worked = useMemo(() => {
     if (!out?.length) return [];
@@ -96,6 +112,9 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
           <FieldControl kind="number" label={t('series.factor')} value={f.factor} onChange={set('factor')} min="1" hint={t('series.factorHint')} />
           <FieldControl kind="number" label={t('series.steps')} value={f.steps} onChange={set('steps')} min="1" step="1" />
           <FieldControl kind="number" label={t('series.stepVolume')} value={f.vol} onChange={set('vol')} min="0" />
+          {savedPlates.length > 0 && <FieldControl kind="select" fullWidth label={t('labpack.plateTemplates')}
+            value={plateTemplate?.id ?? ''} onChange={applyPlateTemplate}
+            options={[{ value: '', label: t('labpack.chooseTemplate') }, ...savedPlates.map(({ id, name }) => ({ value: id, label: name }))]} />}
         </div>
       </WorkbenchForm>
       <WorkbenchOutput>
@@ -157,7 +176,8 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
                   <FieldControl kind="segmented" label={t('series.plateDirection')} value={f.direction} onChange={set('direction')} fullWidth options={[{ value: 'across', label: t('series.plateAcross') }, { value: 'down', label: t('series.plateDown') }]} />
                 </div>
                 <Suspense fallback={<p role="status">{t('plateStudio.loading')}</p>}>
-                  <PlateMap spec={plateSpec} theme={theme} onPrefill={onPrefill} timerLabel={restored?.title} />
+                  <PlateMap key={plateTemplate?.id ?? ''} spec={plateSpec} theme={theme} onPrefill={onPrefill}
+                    timerLabel={plateTemplate?.name ?? restored?.title} initialFormat={plateTemplate?.format ?? 96} />
                 </Suspense>
               </section>
             )}

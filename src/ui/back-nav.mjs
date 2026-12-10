@@ -33,7 +33,7 @@
  */
 /** @internal */
 export const LAYER_ORDER = [
-  'benchMode', 'notice', 'quickJump', 'calc', 'navEditor', 'settings', 'mobileHistory', 'mobileNavSheet',
+  'benchMode', 'notice', 'labPack', 'quickJump', 'calc', 'navEditor', 'settings', 'mobileHistory', 'mobileNavSheet',
 ];
 
 export const BENCH_LAYER_EVENT = 'lab-calc:bench-layer';

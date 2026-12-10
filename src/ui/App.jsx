@@ -20,6 +20,7 @@ import { tabDirection } from './tab-motion.mjs';
 import { useExitPresence } from './state/exit-presence.mjs';
 import { scenarioFor } from './scenarios.mjs';
 import SettingsMenu from './components/SettingsMenu.jsx';
+import { LAB_PACK_OPEN } from './components/LabPackButton.jsx';
 import NavRail from './components/NavRail.jsx';
 import MobileNav from './components/MobileNav.jsx';
 import BrandMark from './components/BrandMark.jsx';
@@ -50,6 +51,7 @@ const HistoryPanel = lazy(() => import('./components/HistoryPanel.jsx'));
 const NavEditor = lazy(() => import('./components/NavEditor.jsx'));
 const CalculatorDrawer = lazy(() => import('./components/CalculatorDrawer.jsx'));
 const QuickJump = lazy(() => import('./components/QuickJump.jsx'));
+const LabPackModal = lazy(() => import('./components/LabPackModal.jsx'));
 
 function CardSkeleton({ label }) {
   return (
@@ -141,6 +143,7 @@ export default function App({ store: storeProp, ledger = null }) {
   const [calcOpen, setCalcOpen] = useState(false);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [labPackOpen, setLabPackOpen] = useState(false);
   const [navEditorOpen, setNavEditorOpen] = useState(false);
   const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
@@ -227,7 +230,7 @@ export default function App({ store: storeProp, ledger = null }) {
   openRef.current = {
     benchMode: Boolean(benchLayer), notice: noticeOpen && ackd, quickJump: quickJumpOpen,
     calc: calcOpen, navEditor: navEditorOpen, settings: settingsOpen,
-    mobileHistory: mobileHistoryOpen, mobileNavSheet: mobileNavOpen,
+    mobileHistory: mobileHistoryOpen, mobileNavSheet: mobileNavOpen, labPack: labPackOpen,
   };
   const backNavRef = useRef(null);
   useEffect(() => {
@@ -242,6 +245,7 @@ export default function App({ store: storeProp, ledger = null }) {
         else if (layer === 'calc') setCalcOpen(false);
         else if (layer === 'navEditor') setNavEditorOpen(false);
         else if (layer === 'settings') setSettingsOpen(false);
+        else if (layer === 'labPack') setLabPackOpen(false);
         else if (layer === 'mobileHistory') setMobileHistoryOpen(false);
         else if (layer === 'mobileNavSheet') setMobileNavOpen(false);
       },
@@ -255,8 +259,13 @@ export default function App({ store: storeProp, ledger = null }) {
     };
   }, []);
   useEffect(() => { backNavRef.current?.resync(); }, [
-    benchLayer, noticeOpen, quickJumpOpen, calcOpen, navEditorOpen, settingsOpen, mobileHistoryOpen, mobileNavOpen, ackd,
+    benchLayer, noticeOpen, quickJumpOpen, calcOpen, navEditorOpen, settingsOpen, mobileHistoryOpen, mobileNavOpen, labPackOpen, ackd,
   ]);
+  useEffect(() => {
+    const open = () => { setSettingsOpen(false); setLabPackOpen(true); };
+    window.addEventListener(LAB_PACK_OPEN, open);
+    return () => window.removeEventListener(LAB_PACK_OPEN, open);
+  }, []);
 
   useEffect(() => {
     if (!ackd) setNoticeOpen(true);
@@ -621,6 +630,9 @@ export default function App({ store: storeProp, ledger = null }) {
           </Suspense>
         )}
 
+        {labPackOpen && <ToolLoadBoundary {...toolUnavailable} onClose={() => setLabPackOpen(false)}>
+          <Suspense fallback={null}><LabPackModal onClose={() => setLabPackOpen(false)} /></Suspense>
+        </ToolLoadBoundary>}
         {calcOpen && (
           <ToolLoadBoundary {...toolUnavailable} onClose={() => setCalcOpen(false)}>
             <Suspense fallback={null}>

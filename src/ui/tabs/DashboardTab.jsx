@@ -8,6 +8,7 @@ import { formatRemaining, normalizeTimers } from '../timers.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { uiFallback } from '../quick-jump.mjs';
 import { savedBenchRecipes } from '../../core/recipes';
+import LabPackButton from '../components/LabPackButton.jsx';
 
 const QUICK_TABS = ['weigh', 'dilute', 'buffer', 'curve'];
 const DAY_MS = 86400000;
@@ -145,6 +146,7 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
                 {Glyph && <Glyph size={ICON_SIZE.inline} aria-hidden="true" />}{t(`tabs.${id}`)}
               </button>;
             })}
+            <LabPackButton />
           </div>
         </section>
         <section>

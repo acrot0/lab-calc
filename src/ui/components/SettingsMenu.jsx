@@ -1,4 +1,5 @@
 import { useOverlayFocus } from '../use-overlay-focus.mjs';
+import LabPackButton from './LabPackButton.jsx';
 import { useExitPresence } from '../state/exit-presence.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
@@ -236,6 +237,7 @@ export default function SettingsMenu({ open, onOpenChange }) {
             <span className="settings-label">{t('app.setLang')}</span>
             <LocaleSelect />
           </div>
+          <div className="settings-row"><LabPackButton /></div>
           {isTauriRuntime() && (
             <div className="settings-row">
               <button type="button" className="control" aria-pressed={desktopShortcut && !shortcutError}

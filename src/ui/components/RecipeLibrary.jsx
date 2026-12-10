@@ -10,6 +10,7 @@ import { fmtSci } from '../format.mjs';
 import { offerBenchUndo } from './BenchToaster.jsx';
 import BottleLabelModal from './BottleLabelModal.jsx';
 import SopExport from './SopExport.jsx';
+import LabPackButton from './LabPackButton.jsx';
 
 const basisOptions = ['molar', 'mass', 'wv', 'stock', 'vv'];
 const templateIds = ['pbs_10x', 'tbe_5x', 'tae_50x', 'tris_1m', 'ripa_1x', 'lb_miller'];
@@ -124,6 +125,7 @@ export default function RecipeLibrary({ restored, onRecord }) {
         }} options={[{ value: 'mL', label: 'mL' }, { value: 'L', label: 'L' }]} />
       </div>
       <div className="lc-workbench-actions" role="group" aria-label={t('moat.volumeMultiplier')}>
+        <LabPackButton />
         {[1, 5, 10].map((factor) => <button type="button" key={factor} className="lc-btn lc-btn--ghost"
           aria-pressed={factor === multiplier} disabled={!Number.isFinite(baseVolumeMl) || baseVolumeMl <= 0} onClick={() => {
             setMultiplier(factor);

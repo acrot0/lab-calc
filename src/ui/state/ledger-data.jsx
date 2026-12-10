@@ -14,6 +14,10 @@ export function LedgerDataProvider({ ledger, legacy, children }) {
   return <Scope.Provider value={value}>{children}</Scope.Provider>;
 }
 
+export function useLabPackLedger() {
+  return useContext(Scope).ledger;
+}
+
 export function useLedgerData(id, normalize = keep) {
   const { ledger, legacy, hasPrimary } = useContext(Scope);
   const initial = useMemo(() => hasPrimary ? EMPTY : readLegacySnapshotBundle(legacy)[id] ?? EMPTY, [id, legacy, hasPrimary]);

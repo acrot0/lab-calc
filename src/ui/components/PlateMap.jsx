@@ -101,9 +101,9 @@ function matrixCsv(plate) {
   return [header, ...rows].join('\r\n') + '\r\n';
 }
 
-export default function PlateMap({ spec, theme, onPrefill, timerLabel }) {
+export default function PlateMap({ spec, theme, onPrefill, timerLabel, initialFormat = 96 }) {
   const { t } = useI18n();
-  const [format, setFormat] = useState(96);
+  const [format, setFormat] = useState(initialFormat);
   const [unit, setUnit] = useState('mM');
   const [channels, setChannels] = useState(8);
   const [allowPartial, setAllowPartial] = useState(false);

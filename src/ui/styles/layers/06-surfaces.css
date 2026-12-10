@@ -18,6 +18,17 @@
   .lc-instrument-panel label { display: grid; min-width: 0; gap: var(--s1); }
   .lc-instrument-panel p { margin: 0; flex-basis: 100%; }
   .history-note time { display: block; }
+  .lc-labpack-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+  .lc-labpack-actions [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .lc-labpack-list, .lc-labpack-picks, .lc-labpack-summary, .lc-labpack-name { display: grid; gap: var(--s2); min-width: 0; }
+  .lc-labpack-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .lc-labpack-card { padding: var(--s3); border: 1px solid var(--rule); border-radius: var(--r-md); overflow-wrap: anywhere; }
+  .lc-labpack-card p { color: var(--ink-soft); font-size: var(--t-sm); }
+  .lc-labpack-card pre { overflow-x: auto; font-size: var(--t-xs); }
+  .lc-labpack-picks { padding: var(--s2); border: 1px solid var(--rule); }
+  .lc-labpack-picks label { display: flex; align-items: start; gap: var(--s2); }
+  .lc-labpack-drop { display: grid; gap: var(--s3); padding: var(--s4); border: 1px dashed var(--rule-strong); }
+  .lc-labpack-drop input { width: 100%; }
   .moat-library { display: grid; min-width: 0; gap: var(--s4); }
   .moat-recipe-row {
     min-width: 0;
