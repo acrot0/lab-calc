@@ -142,6 +142,61 @@ async function assertWorkerTabs(page, capture) {
   console.log('Real Worker results rendered for kinetics, hrms, curveFit and monteCarlo');
 }
 
+async function assertPlateStudio(page, capture, full) {
+  await page.goto(`${origin}/?tab=series`);
+  await page.getByRole('button', { name: 'Plate studio', exact: true }).click();
+  const studio = page.getByRole('region', { name: 'Plate studio', exact: true });
+  await studio.getByRole('group', { name: '96-well plate map' }).waitFor();
+  const download = async (label, filename) => {
+    const pending = page.waitForEvent('download', { timeout: 8000 });
+    await studio.getByRole('button', { name: label, exact: true }).click();
+    const file = await pending;
+    assert.equal(file.suggestedFilename(), filename);
+    return file;
+  };
+  if (full) {
+    const python = await download('Opentrons Python', 'lab_calc_plate.py');
+    assert.match(await readFile(await python.path(), 'utf8'), /corning_96_wellplate_360ul_flat/);
+    if (capture) await python.saveAs(path.join(capture, 'lab-calc-plate-96.py'));
+  }
+  await studio.getByLabel('Final vol / well (µL)').fill('60');
+  await studio.getByRole('button', { name: '384', exact: true }).click();
+  const grid = studio.getByRole('group', { name: '384-well plate map' });
+  await grid.waitFor();
+  assert.equal(await grid.locator('[data-well]').count(), 384);
+  await assertFits(page, studio, '384-well studio', !full);
+  if (full) {
+    const a1 = grid.getByRole('button', { name: /^A1 ·/ });
+    await a1.focus();
+    await page.keyboard.press('Shift+ArrowRight');
+    assert.equal(await grid.locator('[aria-pressed="true"]').count(), 2);
+    await studio.locator('.lc-studio-inspector').getByText('Concentration at dialed volumes', { exact: false }).waitFor();
+    const csv = await download('Opentrons CSV', 'transfer_map.csv');
+    const rows = (await readFile(await csv.path(), 'utf8')).trimEnd().split('\r\n');
+    assert.equal(rows[0], 'source_well,destination_well,transfer_volume_ul,reagent,concentration,unit');
+    assert.equal(rows.length - 1, 30);
+    const python = await download('Opentrons Python', 'lab_calc_plate.py');
+    assert.match(await readFile(await python.path(), 'utf8'), /corning_384_wellplate_112ul_flat/);
+    if (capture) {
+      await csv.saveAs(path.join(capture, 'transfer_map.csv'));
+      await python.saveAs(path.join(capture, 'lab-calc-plate-384.py'));
+    }
+    await studio.getByLabel('Pipette channels').selectOption('12');
+    const trigger = studio.getByRole('button', { name: 'Multichannel bench guide' });
+    await trigger.click();
+    const guide = page.getByRole('dialog', { name: 'Multichannel bench guide' });
+    const markedWell = guide.locator('[data-well]:has(.lc-studio-well-selection)');
+    await markedWell.waitFor();
+    const first = await markedWell.getAttribute('data-well');
+    await page.keyboard.press('Space');
+    await guide.locator(`[data-well]:not([data-well="${first}"]):has(.lc-studio-well-selection)`).waitFor();
+    await page.keyboard.press('Escape');
+    await guide.waitFor({ state: 'hidden' });
+    assert.ok(await trigger.evaluate((button) => document.activeElement === button));
+    console.log('Plate Studio: 96/384 wells, range selection, CSV, Python and keyboard-guided transfers');
+  }
+}
+
 try {
   for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [844, 390], [1440, 1000]]) {
     const context = await browser.newContext({
@@ -191,6 +246,7 @@ try {
           client: document.documentElement.clientWidth,
           scroll: document.documentElement.scrollWidth,
           topbar: rect(document.querySelector('.topbar')),
+          search: rect(document.querySelector('.topbar-search')),
           topbarActions: [...document.querySelectorAll('.topbar-actions button.control')].filter(visible).map(rect),
           navigation: [...document.querySelectorAll('.rail, .mobile-nav')].filter(visible).map((node) => node.className),
           buttons: [...document.querySelectorAll('.mobile-nav button')].filter(visible).map(rect),
@@ -202,6 +258,10 @@ try {
       assert.ok(layout.scroll <= width, `${label}: document overflow`);
       assert.equal(layout.navigation.length, 1, `${label}: one primary navigation`);
       assert.ok(layout.inputs.length, `${label}: calculator inputs rendered`);
+      if (width >= 768) {
+        assert.ok(Math.abs((layout.search.x + layout.search.width / 2) - (layout.topbar.x + layout.topbar.width / 2)) <= 1,
+          `${label}: the search capsule is centered`);
+      }
       if (width < 1024) {
         assert.ok(layout.inputs.every((size) => size >= 16), `${label}: input size ${layout.inputs}`);
       }
@@ -359,7 +419,9 @@ try {
       if (width === 1440) {
         await assertGravimetricRecord(page, capture);
         await assertWorkerTabs(page, capture);
+        await assertPlateStudio(page, capture, true);
       }
+      if (width === 390) await assertPlateStudio(page, capture, false);
       assert.deepEqual(errors, [], label);
       console.log(`${label} passed`);
     } finally {

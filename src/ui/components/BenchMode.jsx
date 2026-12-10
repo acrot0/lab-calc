@@ -29,7 +29,7 @@ function formatStopwatch(ms) {
 /**
  * Fullscreen high-contrast Bench Mode overlay for gloved hands at the lab bench.
  */
-export default function BenchMode({ open, onClose, title, steps }) {
+export default function BenchMode({ open, onClose, title, steps, renderGuide }) {
   const { t } = useI18n();
   const safeSteps = Array.isArray(steps) ? steps : [];
 
@@ -45,9 +45,10 @@ export default function BenchMode({ open, onClose, title, steps }) {
   const [running, setRunning] = useState(false);
 
   const closeBtnRef = useRef(null);
+  const guideRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useOverlayFocus(open, closeBtnRef);
+  useOverlayFocus(open, renderGuide ? guideRef : closeBtnRef);
   const stepRefs = useRef([]);
   const lastTickRef = useRef(null);
 
@@ -164,9 +165,19 @@ export default function BenchMode({ open, onClose, title, steps }) {
       : t('bench.wakeOff');
 
   const wakeState = !wakeSupported ? 'unsupported' : wakeActive ? 'on' : 'off';
+  const nextGuideStep = () => {
+    if (activeIndex >= safeSteps.length) return;
+    setChecked((previous) => new Set([...previous, activeIndex]));
+    setActiveIndex(activeIndex + 1);
+  };
 
   return createPortal(
-    <div className="bench-overlay" role="dialog" aria-modal="true" aria-labelledby="bench-mode-title">
+    <div className="bench-overlay" role="dialog" aria-modal="true" aria-labelledby="bench-mode-title" onKeyDown={(event) => {
+      if (!renderGuide || event.code !== 'Space' || event.repeat || event.defaultPrevented
+        || event.target.closest('button, input, select, textarea, a')) return;
+      event.preventDefault();
+      nextGuideStep();
+    }}>
       <header className="bench-header">
         <div className="bench-heading">
           <h2 id="bench-mode-title">{title}</h2>
@@ -188,6 +199,13 @@ export default function BenchMode({ open, onClose, title, steps }) {
       </header>
 
       <section className="bench-checklist">
+        {renderGuide ? <>
+          <div tabIndex={-1} ref={guideRef} aria-live="polite">{activeIndex < safeSteps.length ? renderGuide(activeIndex) : t('plateStudio.completed')}</div>
+          <div className="bench-step-navigation">
+            <button type="button" className="control" disabled={activeIndex === 0} onClick={() => setActiveIndex((index) => index - 1)}>{t('bench.prev')}</button>
+            <button type="button" className="control primary" disabled={activeIndex >= safeSteps.length} onClick={nextGuideStep}>{t('bench.next')}</button>
+          </div>
+        </> : <>
         {safeSteps.map((step, idx) => {
           const isChecked = checked.has(idx);
           return (
@@ -222,6 +240,7 @@ export default function BenchMode({ open, onClose, title, steps }) {
             {t('bench.reset')}
           </button>
         </div>
+        </>}
       </section>
 
       <footer className="bench-timer" data-done={timerDone || undefined}>

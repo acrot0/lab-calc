@@ -1,449 +1,208 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import DiagramToolbar from './DiagramToolbar.jsx';
-import { fmt, fmtSci } from '../format.mjs';
+import { buildMultichannelGuide, exportOpentronsPythonProtocol, exportOpentronsTransferCsv, generateSerialPlatePlan } from '../../core/plate-studio';
+import { SAVE_FAILED, saveFile } from '../../runtime/save-file';
+import { errorMessage } from '../errors.mjs';
+import { fmtSci } from '../format.mjs';
 import { useI18n } from '../preferences-bindings.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
+import { FieldControl } from '../primitives/FieldControl';
+import BenchMode from './BenchMode.jsx';
+import DiagramToolbar from './DiagramToolbar.jsx';
 
-const ROW_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const COL_COUNT = 12;
+const wellId = (row, col) => String.fromCharCode(65 + row) + (col + 1);
+const volume = (n) => fmtSci(n, 8) + ' µL';
 
-// SBS 96-well plate geometry in viewBox units (1:1 square pitch between wells).
-const VIEW_W = 540;
-const VIEW_H = 368;
-const GRID_LEFT = 58;
-const GRID_TOP = 44;
-const PITCH = 37;
-const WELL_R = 13.5;
-
-const PLATE_X = 42;
-const PLATE_Y = 30;
-const PLATE_W = 476;
-const PLATE_H = 322;
-const NOTCH = 14;
-const CORNER_R = 8;
-
-function plateOutlinePath() {
-  const x0 = PLATE_X;
-  const y0 = PLATE_Y;
-  const x1 = PLATE_X + PLATE_W;
-  const y1 = PLATE_Y + PLATE_H;
-  const r = CORNER_R;
-  return [
-    `M ${x0 + NOTCH} ${y0}`,
-    `L ${x1 - r} ${y0}`,
-    `Q ${x1} ${y0} ${x1} ${y0 + r}`,
-    `L ${x1} ${y1 - r}`,
-    `Q ${x1} ${y1} ${x1 - r} ${y1}`,
-    `L ${x0 + r} ${y1}`,
-    `Q ${x0} ${y1} ${x0} ${y1 - r}`,
-    `L ${x0} ${y0 + NOTCH}`,
-    'Z',
-  ].join(' ');
+function reagentLabel(reagent, t) {
+  return reagent.startsWith('stock-dilution-') ? t('plateStudio.preparedStock') : t(`plateStudio.${reagent}`);
 }
 
-function PipetteBadge({ pip, t }) {
-  if (!pip) return null;
-  const decimals = pip.stepUl < 0.1 ? 2 : 1;
-  return (
-    <span
-      className={`pipette-badge is-${pip.status}`}
-      title={t(`pipette.status_${pip.status}`)}
-    >
-      {(pip.status === 'below_min' || pip.status === 'low_range') && (
-        <Icons.warning aria-hidden="true" />
-      )}
-      {pip.status === 'multi_dispense'
-        ? `${pip.pipette.label} ×${pip.splits} · ${pip.perSplitUl.toFixed(decimals)} µL`
-        : `${pip.pipette.label} · ${pip.dialedUl.toFixed(decimals)} µL`}
-    </span>
-  );
-}
-
-/**
- * Interactive 96-well microplate layout map for serial dilutions.
- *
- * Draws an SBS-proportioned 8x12 plate with a chamfered A1 corner,
- * log-scaled concentration intensity per sample well, live well inspector,
- * reagent/pipette budget summary, and SVG + CSV export controls.
- */
-export default function PlateMap({ plate, theme = 'light', onExportCsv }) {
-  const { t } = useI18n();
-  const svgRef = useRef(null);
+function PlateGrid({ plate, anchor, cursor, onSelect, svgRef, t }) {
   const titleId = useId();
-  const descId = useId();
-  const [activeWellId, setActiveWellId] = useState(null);
-
-  const concBounds = useMemo(() => {
-    if (!plate?.wells) return { min: 0, max: 0 };
-    let min = Infinity;
-    let max = -Infinity;
-    for (const w of plate.wells) {
-      if (w.role === 'sample' && typeof w.conc === 'number' && w.conc > 0) {
-        if (w.conc < min) min = w.conc;
-        if (w.conc > max) max = w.conc;
-      }
+  const pointer = useRef(null);
+  const gridRef = useRef(null);
+  const interactive = Boolean(onSelect);
+  const start = plate.wells.find((w) => w.id === anchor);
+  const end = plate.wells.find((w) => w.id === cursor) ?? start;
+  const left = 36, top = 36, pitch = 26;
+  const width = left + plate.cols * pitch + 16;
+  const height = top + plate.rows * pitch + 16;
+  const stop = () => { pointer.current = null; };
+  const pickByKey = (event, well) => {
+    const delta = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[event.key];
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      onSelect(well.id, event.shiftKey ? anchor : well.id);
     }
-    return Number.isFinite(min) && Number.isFinite(max)
-      ? { min, max }
-      : { min: 0, max: 0 };
-  }, [plate]);
-
-  const activeWell = useMemo(
-    () => plate?.wells?.find((w) => w.id === activeWellId) ?? null,
-    [plate, activeWellId],
+    if (!delta) return;
+    event.preventDefault();
+    const row = Math.max(0, Math.min(plate.rows - 1, well.row + delta[0]));
+    const col = Math.max(0, Math.min(plate.cols - 1, well.col + delta[1]));
+    const id = wellId(row, col);
+    onSelect(id, event.shiftKey ? anchor ?? well.id : id);
+    gridRef.current?.querySelector('[data-well="' + id + '"]')?.focus();
+  };
+  return (
+    <div ref={gridRef} className="lc-studio-grid" data-format={plate.format}>
+      <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} role={interactive ? 'group' : 'img'}
+        aria-labelledby={titleId} onPointerUp={stop} onPointerCancel={stop} onPointerLeave={stop}>
+        <title id={titleId}>{t('plateStudio.gridLabel', { count: plate.format })}</title>
+        <path d={`M28 9H${width - 7}V${height - 7}H9V28Z`} fill="var(--surface)" stroke="var(--rule-strong)" />
+        {Array.from({ length: plate.cols }, (_, col) => (
+          <text key={col} x={left + col * pitch} y="21" className="lc-studio-coordinate">{col + 1}</text>
+        ))}
+        {Array.from({ length: plate.rows }, (_, row) => (
+          <text key={row} x="20" y={top + row * pitch + 4} className="lc-studio-coordinate">{String.fromCharCode(65 + row)}</text>
+        ))}
+        {plate.wells.map((well) => {
+          const selected = Array.isArray(cursor) ? cursor.includes(well.id) : start && end
+            && well.row >= Math.min(start.row, end.row) && well.row <= Math.max(start.row, end.row)
+            && well.col >= Math.min(start.col, end.col) && well.col <= Math.max(start.col, end.col);
+          const label = well.id + ' · ' + t(`plateStudio.${well.role}`) + (well.conc == null ? '' : ' · ' + fmtSci(well.conc, 5) + ' ' + plate.concentrationUnit);
+          const marker = well.role === 'sample' ? well.stepIndex + 1 : { blank: 'B', positive: '+', negative: '−' }[well.role];
+          return (
+            <g key={well.id} className="lc-studio-well" data-well={well.id} data-role={well.role}
+              transform={`translate(${left + well.col * pitch} ${top + well.row * pitch})`}
+              role={interactive ? 'button' : undefined}
+              tabIndex={interactive ? (well.id === (cursor ?? 'A1') ? 0 : -1) : undefined}
+              aria-label={interactive ? label : undefined}
+              aria-pressed={interactive ? Boolean(selected) : undefined}
+              onKeyDown={interactive ? (event) => pickByKey(event, well) : undefined}
+              onClick={interactive ? (event) => {
+                if (event.nativeEvent.pointerType !== 'mouse' || event.detail === 0) onSelect(well.id, event.shiftKey ? anchor ?? well.id : well.id);
+              } : undefined}
+              onPointerDown={interactive ? (event) => {
+                if (event.pointerType !== 'mouse' || event.button !== 0) return;
+                const base = event.shiftKey ? anchor ?? well.id : well.id;
+                pointer.current = base;
+                onSelect(well.id, base);
+              } : undefined}
+              onPointerEnter={interactive ? (event) => {
+                if (event.buttons === 1 && pointer.current) onSelect(well.id, pointer.current);
+              } : undefined}>
+              <rect x="-13" y="-13" width="26" height="26" fill="transparent" data-export-ignore="true" />
+              <circle r="9.5" className="lc-studio-well-fill" />
+              {marker && <text y="3.5" className="lc-studio-coordinate">{marker}</text>}
+              {selected && <circle r="11.5" className="lc-studio-well-selection" data-export-ignore="true" />}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
+}
 
-  if (!plate || !Array.isArray(plate.wells)) return null;
+function matrixCsv(plate) {
+  const header = ['Row', ...Array.from({ length: plate.cols }, (_, i) => i + 1)].join(',');
+  const rows = Array.from({ length: plate.rows }, (_, row) => {
+    const cells = plate.wells.slice(row * plate.cols, (row + 1) * plate.cols)
+      .map((well) => well.role === 'blank' ? 'BLANK' : well.conc ?? '');
+    return [String.fromCharCode(65 + row), ...cells].join(',');
+  });
+  return [header, ...rows].join('\r\n') + '\r\n';
+}
 
-  const logMin = concBounds.min > 0 ? Math.log10(concBounds.min) : 0;
-  const logMax = concBounds.max > 0 ? Math.log10(concBounds.max) : 0;
-  const logSpan = logMax - logMin;
+export default function PlateMap({ spec, theme, onPrefill }) {
+  const { t } = useI18n();
+  const [format, setFormat] = useState(96);
+  const [unit, setUnit] = useState('mM');
+  const [channels, setChannels] = useState(8);
+  const [positive, setPositive] = useState('0');
+  const [negative, setNegative] = useState('0');
+  const [selection, setSelection] = useState({ anchor: 'A1', cursor: 'A1' });
+  const [guide, setGuide] = useState(null);
+  const [issue, setIssue] = useState(null);
+  const svgRef = useRef(null);
+  const state = useMemo(() => {
+    try {
+      return { plate: generateSerialPlatePlan({ ...spec, format, concentrationUnit: unit, positiveWells: Number(positive), negativeWells: Number(negative) }) };
+    } catch (error) { return { error }; }
+  }, [spec, format, unit, positive, negative]);
+  const plate = state.plate;
+  const selected = plate?.wells.find((well) => well.id === selection.cursor);
+  const stockTransfer = selected?.transfers.find((step) => step.reagent !== 'diluent');
+  const invalidManual = plate?.wells.some((well) => !well.manualExact);
+  const select = (cursor, anchor) => setSelection({ cursor, anchor });
 
-  const frameStroke = 'var(--rule-strong)';
-  const frameFill = 'var(--surface)';
-  const trayStroke = 'var(--rule)';
-  const labelColor = 'var(--ink-soft)';
-  const emptyFill = 'var(--surface-2)';
-  const emptyStroke = 'var(--rule)';
-  const blankFill = 'var(--surface-3)';
-  const blankStroke = 'var(--ink-muted)';
-  const blankText = 'var(--ink-soft)';
-  const focusRingColor = 'var(--accent)';
+  async function download(render, filename, mime) {
+    setIssue(null);
+    try {
+      const outcome = await saveFile({ content: render(plate), filename, mime });
+      if (outcome === SAVE_FAILED) setIssue(t('history.exportFailed'));
+    } catch (error) { setIssue(errorMessage(error, t)); }
+  }
 
-  function roleLabel(role) {
-    if (role === 'sample') return t('series.plateRoleSample');
-    if (role === 'blank') return t('series.plateRoleBlank');
-    return t('series.plateRoleEmpty');
+  function openGuide() {
+    const steps = buildMultichannelGuide(plate, channels);
+    setGuide({
+      steps, plate,
+      labels: steps.map((row) => volume(row.volumeUl) + ' · ' + reagentLabel(row.reagent, t) + ' · ' + row.wells.join(', ')),
+    });
   }
 
   return (
-    <div style={{ marginTop: 'var(--s4)' }}>
-      {!plate.fitsPlate && (
-        <div style={{ marginBottom: 'var(--s3)' }}>
-          <div className="lc-banner lc-banner--warn">
-            {t('series.plateOverflowWarn', {
-              steps: plate.steps,
-              blanks: plate.blankWells,
-              reps: plate.replicates,
-            })}
-          </div>
-        </div>
-      )}
-
-      <figure className="diagram" style={{ margin: 0 }}>
-        <svg
-          ref={svgRef}
-          viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-          className="diagram-svg"
-          role="img"
-          aria-labelledby={titleId}
-          aria-describedby={descId}
-          preserveAspectRatio="xMidYMid meet"
-        >
-          <title id={titleId}>{t('series.plateTitle')}</title>
-          <desc id={descId}>
-            {t('series.plateSvgDesc', {
-              steps: plate.steps,
-              reps: plate.replicates,
-              blanks: plate.blankWells,
-            })}
-          </desc>
-
-          {/* Outer SBS 96-well plate body with notched A1 corner */}
-          <path
-            d={plateOutlinePath()}
-            fill={frameFill}
-            stroke={frameStroke}
-            strokeWidth="1.25"
-          />
-
-          {/* Inner well field border */}
-          <rect
-            x={GRID_LEFT - 8}
-            y={GRID_TOP - 8}
-            width={COL_COUNT * PITCH + 16}
-            height={ROW_LABELS.length * PITCH + 16}
-            rx="5"
-            fill="none"
-            stroke={trayStroke}
-            strokeWidth="1"
-          />
-
-          {/* Column headers 1-12 */}
-          {Array.from({ length: COL_COUNT }, (_, c) => (
-            <text
-              key={`col-${c + 1}`}
-              x={GRID_LEFT + c * PITCH + PITCH / 2}
-              y={20}
-              textAnchor="middle"
-              fontSize="10"
-              fontWeight="600"
-              fill={labelColor}
-              style={{ fontVariantNumeric: 'tabular-nums' }}
-            >
-              {c + 1}
-            </text>
-          ))}
-
-          {/* Row headers A-H */}
-          {ROW_LABELS.map((row, r) => (
-            <text
-              key={`row-${row}`}
-              x={24}
-              y={GRID_TOP + r * PITCH + PITCH / 2}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontSize="10"
-              fontWeight="600"
-              fill={labelColor}
-            >
-              {row}
-            </text>
-          ))}
-
-          {/* 96 Wells */}
-          {plate.wells.map((well) => {
-            const rIdx = ROW_LABELS.indexOf(well.row);
-            const cIdx = well.col - 1;
-            const cx = GRID_LEFT + cIdx * PITCH + PITCH / 2;
-            const cy = GRID_TOP + rIdx * PITCH + PITCH / 2;
-            const isActive = activeWellId === well.id;
-
-            let fill = emptyFill;
-            let fillOpacity;
-            let stroke = emptyStroke;
-            let strokeOpacity;
-            let strokeDasharray;
-            let strokeWidth = '1';
-            let innerText = null;
-            let innerTextColor = labelColor;
-
-            if (well.role === 'sample') {
-              const rawLog = logSpan > 0 && well.conc > 0
-                ? (Math.log10(well.conc) - logMin) / logSpan
-                : 1;
-              const tLog = Math.max(0, Math.min(1, rawLog));
-              const isHighConc = tLog >= 0.5;
-              // Keep two WCAG-AA-safe opacity bands so step digits always clear >=4.5:1
-              // against both light and dark surfaces across all 11+ themes.
-              const alpha = isHighConc
-                ? 0.74 + 0.24 * ((tLog - 0.5) / 0.5)
-                : 0.14 + 0.22 * (tLog / 0.5);
-              const sAlpha = Math.min(1, 0.5 + tLog * 0.5);
-
-              fill = 'var(--accent)';
-              fillOpacity = alpha.toFixed(3);
-              stroke = 'var(--accent)';
-              strokeOpacity = sAlpha.toFixed(3);
-              strokeWidth = '1.2';
-
-              if (well.stepIndex !== null && well.stepIndex !== undefined) {
-                innerText = String(well.stepIndex + 1);
-                innerTextColor = isHighConc ? 'var(--accent-ink)' : 'var(--ink)';
-              }
-            } else if (well.role === 'blank') {
-              fill = blankFill;
-              stroke = blankStroke;
-              strokeDasharray = '3 2.5';
-              strokeWidth = '1.15';
-              innerText = 'B';
-              innerTextColor = blankText;
-            }
-
-            const ariaText = well.role === 'sample' && well.conc != null
-              ? `${well.id} · ${roleLabel(well.role)} · ${fmtSci(well.conc, 4)}`
-              : `${well.id} · ${roleLabel(well.role)}`;
-
-            return (
-              <g
-                key={well.id}
-                tabIndex={0}
-                role="button"
-                aria-label={ariaText}
-                onMouseEnter={() => setActiveWellId(well.id)}
-                onMouseLeave={() => setActiveWellId(null)}
-                onFocus={() => setActiveWellId(well.id)}
-                onBlur={() => setActiveWellId(null)}
-                style={{ cursor: 'pointer', outline: 'none' }}
-              >
-                <circle cx={cx} cy={cy} r={PITCH / 2} fill="transparent" data-export-ignore="true" />
-                {isActive && (
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={WELL_R + 2.8}
-                    fill="none"
-                    stroke={focusRingColor}
-                    strokeWidth="1.75"
-                    data-export-ignore="true"
-                  />
-                )}
-                {well.role === 'sample' && (
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={WELL_R}
-                    fill="var(--surface-2)"
-                    stroke="none"
-                  />
-                )}
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={WELL_R}
-                  fill={fill}
-                  fillOpacity={fillOpacity}
-                  stroke={stroke}
-                  strokeOpacity={strokeOpacity}
-                  strokeWidth={strokeWidth}
-                  strokeDasharray={strokeDasharray}
-                />
-                {innerText && (
-                  <text
-                    x={cx}
-                    y={cy}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize="8.5"
-                    fontWeight="600"
-                    fill={innerTextColor}
-                    style={{ fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }}
-                  >
-                    {innerText}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-
-        {/* Live well inspector bar */}
-        <div
-          aria-live="polite"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: 'var(--s2) var(--s4)',
-            minHeight: '42px',
-            marginTop: 'var(--s2)',
-            padding: 'var(--s2) var(--s3)',
-            border: '1px solid var(--rule)',
-            borderRadius: 'var(--r-sm)',
-            background: 'var(--surface-2)',
-            fontSize: 'var(--t-xs)',
-            fontVariantNumeric: 'tabular-nums',
-            color: 'var(--ink-soft)',
-          }}
-        >
-          {!activeWell ? (
-            <span style={{ color: 'var(--ink-muted)' }}>{t('series.plateInspectHint')}</span>
-          ) : (
-            <>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontWeight: 600,
-                  color: 'var(--ink)',
-                }}
-              >
-                <strong style={{ fontFamily: 'var(--font-num)', color: 'var(--accent)' }}>
-                  {activeWell.id}
-                </strong>
-                <span>· {roleLabel(activeWell.role)}</span>
-              </span>
-              <span>
-                {t('series.plateInspectConc')}:{' '}
-                <strong style={{ color: 'var(--ink)', fontFamily: 'var(--font-num)' }}>
-                  {activeWell.role === 'sample' && activeWell.conc != null
-                    ? fmtSci(activeWell.conc, 4)
-                    : '—'}
-                </strong>
-              </span>
-              <span>
-                {t('series.plateInspectDiluent')}:{' '}
-                <strong style={{ color: 'var(--ink)', fontFamily: 'var(--font-num)' }}>
-                  {fmt(activeWell.diluentUl, 1)} µL
-                </strong>
-              </span>
-              <span>
-                {t('series.plateInspectStock')}:{' '}
-                <strong style={{ color: 'var(--ink)', fontFamily: 'var(--font-num)' }}>
-                  {fmt(activeWell.initialStockUl, 1)} µL
-                </strong>
-              </span>
-              <span>
-                {t('series.plateInspectTransfer')}:{' '}
-                <strong style={{ color: 'var(--ink)', fontFamily: 'var(--font-num)' }}>
-                  {fmt(activeWell.transferOutUl, 1)} µL
-                </strong>
-              </span>
-            </>
-          )}
-        </div>
-
-        <DiagramToolbar
-          svgRef={svgRef}
-          filenameBase="plate-map-96"
-          title={t('series.plateTitle')}
-          theme={theme}
-        />
-      </figure>
-
-      {/* Summary bar: reagent budgets, per-well volumes, ISO 8655-2 pipette badges, CSV export */}
-      <div
-        style={{
-          marginTop: 'var(--s3)',
-          padding: 'var(--s3) var(--s4)',
-          border: '1px solid var(--rule-strong)',
-          borderRadius: 'var(--r-md)',
-          background: 'var(--surface-2)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--s3)',
-        }}
-      >
-        <div
-          className="result-grid"
-          style={{ marginTop: 0, paddingTop: 0, borderTop: 'none', gap: 'var(--s3)' }}
-        >
-          <div>
-            <span>{t('series.plateTotalStock', { pct: plate.overagePct })}</span>
-            <strong>{fmt(plate.totalStockUl, 1)} µL</strong>
-          </div>
-          <div>
-            <span>{t('series.plateTotalDiluent', { pct: plate.overagePct })}</span>
-            <strong>{fmt(plate.totalDiluentUl, 1)} µL</strong>
-          </div>
-          <div>
-            <span>{t('series.platePerWellTransfer')}</span>
-            <strong style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
-              <span>{fmt(plate.transferUl, 1)} µL</span>
-              <PipetteBadge pip={plate.transferPipette} t={t} />
-            </strong>
-          </div>
-          <div>
-            <span>{t('series.platePerWellDiluent')}</span>
-            <strong style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
-              <span>{fmt(plate.diluentPerWellUl, 1)} µL</span>
-              <PipetteBadge pip={plate.diluentPipette} t={t} />
-            </strong>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button
-            type="button"
-            className="diagram-export"
-            onClick={onExportCsv}
-          >
-            <Icons.csv size={ICON_SIZE.inline} aria-hidden="true" />
-            <span>{t('series.plateExportCsv')}</span>
-          </button>
-        </div>
+    <div className="lc-studio">
+      <div className="lc-form-grid">
+        <FieldControl kind="segmented" label={t('plateStudio.format')} value={String(format)}
+          onChange={(next) => { setFormat(Number(next)); select('A1', 'A1'); setIssue(null); }} options={[{ value: '96', label: '96' }, { value: '384', label: '384' }]} />
+        <FieldControl kind="select" label={t('plateStudio.concentrationUnit')} value={unit} onChange={setUnit}
+          options={['M', 'mM', 'µM', 'mg/mL'].map((key) => ({ value: key, label: key }))} />
+        <FieldControl kind="number" label={t('plateStudio.positive')} value={positive} onChange={setPositive} min="0" step="1" />
+        <FieldControl kind="number" label={t('plateStudio.negative')} value={negative} onChange={setNegative} min="0" step="1" />
       </div>
+      {state.error && <p className="lc-result-note" role="alert">{errorMessage(state.error, t)}</p>}
+      {plate && <>
+        <figure className="lc-studio-figure">
+          <PlateGrid plate={plate} t={t} {...selection} onSelect={select} svgRef={svgRef} />
+          <figcaption>{t('plateStudio.selectHelp')}</figcaption>
+        </figure>
+        {selected && <div className="lc-studio-inspector" aria-live="polite">
+          <div><strong>{selected.id}</strong> · {t(`plateStudio.${selected.role}`)}{selected.conc != null && ' · ' + fmtSci(selected.conc, 6) + ' ' + unit}</div>
+          {selected.transfers.map((step) => (
+            <div key={step.reagent}>
+              {reagentLabel(step.reagent, t)} · {step.sourceWell} · {volume(step.volumeUl)}
+              {step.dial.snappedUl != null ? ' → ' + volume(step.dial.snappedUl) + ' (' + step.dial.pipetteId + ')' : ' · ' + t('plateStudio.noDial')}
+            </div>
+          ))}
+          {!selected.manualExact && <div>{t('plateStudio.manualMismatch')}</div>}
+          {selected.manualExact && stockTransfer && selected.diluentUl > 0 && <div>
+            {t('plateStudio.dialConcentration')} · {fmtSci(stockTransfer.concentration * stockTransfer.dial.snappedUl / plate.wellVolumeUl, 6)} {unit}
+          </div>}
+        </div>}
+        <details className="lc-studio-sources">
+          <summary>{t('plateStudio.sources')} · {volume(plate.totalConsumptionUl)}</summary>
+          <ul>{plate.sources.map((source) => <li key={source.reagent}>
+            {reagentLabel(source.reagent, t)} · {t(`plateStudio.${source.sourceDeck}`)} {source.sourceWell} · {fmtSci(source.concentration, 6)} {unit} · {volume(source.volumeUl)}
+          </li>)}</ul>
+        </details>
+        <div className="lc-studio-actions">
+          <DiagramToolbar svgRef={svgRef} filenameBase={`plate-map-${format}`} theme={theme} />
+          <button type="button" className="lc-btn lc-btn--sm" onClick={() => void download(matrixCsv, `plate-map-${format}.csv`, 'text/csv;charset=utf-8')}>
+            <Icons.csv size={ICON_SIZE.inline} aria-hidden="true" /> {t('series.plateExportCsv')}
+          </button>
+          <button type="button" className="lc-btn lc-btn--sm" onClick={() => void download(exportOpentronsTransferCsv, 'transfer_map.csv', 'text/csv;charset=utf-8')}>Opentrons CSV</button>
+          <button type="button" className="lc-btn lc-btn--sm" onClick={() => void download(exportOpentronsPythonProtocol, 'lab_calc_plate.py', 'text/x-python;charset=utf-8')}>Opentrons Python</button>
+          {onPrefill && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('timers', { label: t('plateStudio.title') })}>{t('timers.usePlateLabel')}</button>}
+          {onPrefill && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('lab', { mode: 'mix', reactions: plate.steps * plate.replicates })}>{t('bench.mixFromPlate')}</button>}
+        </div>
+        <div className="lc-studio-actions">
+          <FieldControl kind="select" label={t('plateStudio.channels')} value={String(channels)} onChange={(key) => setChannels(Number(key))}
+            options={[{ value: '8', label: '8' }, { value: '12', label: '12' }]} />
+          <button type="button" className="lc-btn" disabled={invalidManual} onClick={openGuide}>{t('plateStudio.guide')}</button>
+          {invalidManual && <p className="lc-result-note">{t('plateStudio.manualMismatch')}</p>}
+        </div>
+      </>}
+      {issue && <p className="lc-result-note" role="alert">{issue}</p>}
+      {guide && <BenchMode open onClose={() => setGuide(null)} steps={guide.labels} title={t('plateStudio.guide')}
+        renderGuide={(index) => {
+          const step = guide.steps[index];
+          return <>
+            <div className="lc-studio-readout">
+              <strong>{volume(step.volumeUl)}</strong> · {reagentLabel(step.reagent, t)}
+              <div>{t(`plateStudio.${step.sourceDeck}`)} {step.sourceWell} → {step.wells.join(', ')} · {step.mode === 'multi' ? channels : t('plateStudio.singleChannel')}</div>
+            </div>
+            <PlateGrid plate={guide.plate} t={t} cursor={step.wells} />
+          </>;
+        }} />}
     </div>
   );
 }

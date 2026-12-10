@@ -1,18 +1,17 @@
 import { useLedgerData } from '../state/ledger-data.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { dilutionSeries, plateDilutionMap, plateMapToCsv } from '../../core/aqueous';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { dilutionSeries } from '../../core/aqueous';
 import { planPipetteTransfer, normalizeActivePipettes } from '../../core/bench';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import DilutionDiagram from '../components/diagrams/DilutionDiagram.jsx';
-import PlateMap from '../components/PlateMap.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import { Icons } from '../icons.jsx';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
 import { recordSummary } from '../summaries.mjs';
-import { saveFile } from '../../runtime/save-file';
+const PlateMap = lazy(() => import('../components/PlateMap.jsx'));
 
 const makeInitial = (r) => ({
   stock: r?.stockConc != null ? String(r.stockConc) : '1000',
@@ -50,19 +49,11 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
   const out = live.res?.outputs ?? null;
   const err = submittedErr ?? live.err;
 
-  const plateState = useMemo(() => {
-    if (!showPlate || !out) return { plate: null, error: null };
-    try {
-      return {
-        plate: plateDilutionMap({
-          stockConc: n(f.stock), factor: n(f.factor), steps: n(f.steps), wellVolumeUl: n(f.wellVolUl),
-          replicates: n(f.replicates), blankWells: n(f.blankWells), direction: f.direction,
-          overagePct: n(f.overagePct), activePipettes,
-        }),
-        error: null,
-      };
-    } catch (e) { return { plate: null, error: errorMessage(e, t) }; }
-  }, [showPlate, out, f, activePipettes, t]);
+  const plateSpec = useMemo(() => ({
+    stockConc: n(f.stock), factor: n(f.factor), steps: n(f.steps), wellVolumeUl: n(f.wellVolUl),
+    replicates: n(f.replicates), blankWells: n(f.blankWells), direction: f.direction,
+    overagePct: n(f.overagePct), activePipettes,
+  }), [f, activePipettes]);
 
   const worked = useMemo(() => {
     if (!out?.length) return [];
@@ -82,11 +73,6 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
       setSubmittedErr(null);
       saveRecord({ kind: 'dilutionSeries', inputs, outputs: { series: r }, summary: recordSummary({ kind: 'dilutionSeries', inputs, outputs: { series: r } }, t) });
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
-  }
-
-  function exportPlateCsv() {
-    if (!plateState.plate) return;
-    saveFile(new Blob([plateMapToCsv(plateState.plate)], { type: 'text/csv;charset=utf-8' }), 'plate-map-96.csv', 'text/csv;charset=utf-8');
   }
 
   const lastStep = out?.length ? out[out.length - 1] : null;
@@ -126,16 +112,6 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
               { label: t('series.colDiluent'), value: fmt(out[0].diluentVolumeMl, 2), unit: 'mL', raw: out[0].diluentVolumeMl },
             ]} locale={locale}
           >
-            {plateState.plate && onPrefill && (
-              <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('timers', {
-                label: restored?.title || t('series.showPlate'),
-              })}>{t('timers.usePlateLabel')}</button>
-            )}
-            {plateState.plate && onPrefill && (
-              <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('lab', {
-                mode: 'mix', reactions: plateState.plate.wells.filter((well) => well.role === 'sample').length,
-              })}>{t('bench.mixFromPlate')}</button>
-            )}
             <div className="result-note">{noteParts.map((part, i) => (i === 1 ? <em key={i}>{part}</em> : part))}</div>
             <div style={{ overflowX: 'auto' }}>
               <table className="series-table">
@@ -172,7 +148,7 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
               </table>
             </div>
             {showPlate && (
-              <section aria-label={t('series.plateTitle')} style={{ marginTop: 'var(--s4)', paddingTop: 'var(--s4)', borderTop: '1px solid var(--border)' }}>
+              <section aria-label={t('plateStudio.title')} className="lc-studio-section">
                 <div className="lc-form-grid">
                   <FieldControl kind="number" id="series-plate-replicates" label={t('series.plateReplicates')} value={f.replicates} onChange={set('replicates')} min="1" step="1" />
                   <FieldControl kind="number" id="series-plate-blanks" label={t('series.plateBlankWells')} value={f.blankWells} onChange={set('blankWells')} min="0" step="1" />
@@ -180,8 +156,9 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
                   <FieldControl kind="number" id="series-plate-overage" label={t('series.plateOverage')} value={f.overagePct} onChange={set('overagePct')} min="0" />
                   <FieldControl kind="segmented" label={t('series.plateDirection')} value={f.direction} onChange={set('direction')} fullWidth options={[{ value: 'across', label: t('series.plateAcross') }, { value: 'down', label: t('series.plateDown') }]} />
                 </div>
-                {plateState.error && <div className="lc-banner lc-banner--err msg-err" role="alert">{plateState.error}</div>}
-                {plateState.plate && <PlateMap plate={plateState.plate} theme={theme} onExportCsv={exportPlateCsv} />}
+                <Suspense fallback={<p role="status">{t('plateStudio.loading')}</p>}>
+                  <PlateMap spec={plateSpec} theme={theme} onPrefill={onPrefill} />
+                </Suspense>
               </section>
             )}
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />

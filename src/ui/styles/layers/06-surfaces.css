@@ -741,76 +741,51 @@
     color: var(--ink);
   }
 
-  /* ---- 96-Well PlateMap (100% Theme-Tokenized, Zero Hardcoded Hex) ---- */
-  .lc-plate-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s3);
-    padding: var(--s4);
-    background: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-lg);
-    overflow-x: auto;
-  }
-
-  .lc-plate-grid {
-    display: grid;
-    grid-template-columns: 24px repeat(12, minmax(26px, 1fr));
-    gap: 4px;
-    align-items: center;
-    min-width: 380px;
-  }
-
-  .lc-plate-hdr {
-    text-align: center;
-    font-family: var(--font-code);
-    font-size: var(--t-xs);
-    color: var(--ink-muted);
+  /* ---- Plate Studio ---- */
+  .lc-studio-section { padding-block-start: var(--s4); border-block-start: 1px solid var(--rule); }
+  .lc-studio { display: grid; gap: var(--s4); margin-block-start: var(--s4); min-width: 0; }
+  .lc-studio-figure { margin: 0; min-width: 0; }
+  .lc-studio-figure figcaption { color: var(--ink-soft); font-size: var(--t-sm); margin-block-start: var(--s2); }
+  .lc-studio-grid { max-inline-size: 100%; overflow-x: auto; }
+  .lc-studio-grid svg { width: 100%; min-width: 22rem; display: block; }
+  .lc-studio-grid[data-format="384"] svg { min-width: 40rem; }
+  .lc-studio-coordinate {
+    font: 600 10px var(--font-num);
+    text-anchor: middle;
+    fill: var(--ink);
     user-select: none;
   }
-
-  .lc-plate-well {
-    aspect-ratio: 1;
-    border-radius: 50%;
-    border: 1px solid var(--rule-strong);
-    background: var(--surface-2);
-    color: var(--ink);
-    font-family: var(--font-code);
-    font-size: 0.65rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  .lc-studio-well[role="button"] { cursor: pointer; }
+  .lc-studio-well-fill { fill: var(--surface-2); stroke: var(--rule-strong); }
+  .lc-studio-well[data-role="sample"] .lc-studio-well-fill { fill: var(--accent-soft); stroke: var(--accent-signal); }
+  .lc-studio-well[data-role="blank"] .lc-studio-well-fill { stroke-dasharray: 2 2; }
+  .lc-studio-well[data-role="positive"] .lc-studio-well-fill { fill: var(--ok-soft); stroke: var(--ok); }
+  .lc-studio-well[data-role="negative"] .lc-studio-well-fill { fill: var(--warn-soft); stroke: var(--warn); }
+  .lc-studio-well-selection, .lc-studio-well:focus-visible .lc-studio-well-fill {
+    stroke: var(--accent);
+    stroke-width: 2;
   }
-
-  .lc-plate-well:hover {
-    transform: scale(1.08);
-    border-color: var(--accent);
+  .lc-studio-well-selection { fill: none; }
+  .lc-studio-inspector {
+    display: grid;
+    gap: var(--s1);
+    padding: var(--s3);
+    border-block: 1px solid var(--rule);
+    color: var(--ink-soft);
+    font-size: var(--t-sm);
+    font-variant-numeric: tabular-nums;
   }
-
-  .lc-plate-well[data-role="sample"] {
-    background: var(--accent-soft);
-    border-color: var(--accent);
+  .lc-studio-inspector strong { color: var(--ink); }
+  .lc-studio-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: end; }
+  .lc-studio-sources summary { cursor: pointer; font-weight: 600; }
+  .lc-studio-sources li { color: var(--ink-soft); overflow-wrap: anywhere; }
+  .lc-studio-readout {
+    margin-block-end: var(--s4);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
-
-  .lc-plate-well[data-role="standard"] {
-    background: color-mix(in srgb, var(--chart-3) 22%, var(--surface));
-    border-color: var(--chart-3);
-  }
-
-  .lc-plate-well[data-role="blank"] {
-    background: var(--surface-3);
-    border-style: dashed;
-  }
-
-  .lc-plate-well[data-role="control"] {
-    background: color-mix(in srgb, var(--chart-5) 22%, var(--surface));
-    border-color: var(--chart-5);
-  }
-
-  .lc-plate-well[data-selected="true"] {
-    box-shadow: var(--focus-ring);
-  }
+  .lc-studio-readout strong { font-size: var(--t-display); color: var(--ink); }
+  .bench-overlay .lc-studio-grid { max-width: 58rem; margin-inline: auto; }
 
   /* ---- Empty State (Teaches the Interface, Uses ISO 128-2 Apparatus Asset) ---- */
   .lc-empty {

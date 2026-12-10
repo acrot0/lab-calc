@@ -114,7 +114,7 @@ if (fs.existsSync(swPath)) {
     for (const ref of [...scripts.map((entry) => entry.src), ...stylesheets, ...preloads]) {
       if (!manifest.includes('./' + ref.replace(/^\.\//, ''))) errors.push(`Shell asset missing from precache: ${ref}`);
     }
-    for (const name of ['pdf', 'qr', 'smiles', 'search', 'publication']) {
+    for (const name of ['pdf', 'qr', 'smiles', 'search', 'publication', 'plate-studio']) {
       const matcher = new RegExp(`^bench-${name}-`);
       if (!fs.readdirSync(path.join(DIST, 'assets')).some((file) => matcher.test(file))) {
         errors.push(`Missing on-demand chunk: ${name}`);
@@ -147,8 +147,8 @@ const initialJsGzip = Array.from(initialScripts.values()).reduce((total, size) =
 if (initialJsGzip > INITIAL_JS_GZIP_BUDGET) {
   errors.push(`Initial static JS exceeds budget: ${initialJsGzip} > ${INITIAL_JS_GZIP_BUDGET} B gzip`);
 }
-if (Array.from(initialScripts.keys()).some((file) => /^bench-publication-/.test(path.basename(file)))) {
-  errors.push('Publication SVG renderer is reachable from the initial static JS');
+if (Array.from(initialScripts.keys()).some((file) => /^bench-(?:publication|plate-studio)-/.test(path.basename(file)))) {
+  errors.push('An on-demand renderer is reachable from the initial static JS');
 }
 
 // 3. IIFE bundle safety check (no raw import.meta outside module)
