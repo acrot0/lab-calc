@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-12-10
+
+- Refine the dark and light surfaces, center desktop search, and give the Dashboard a flat metrics strip and equal-height panels.
+- Animate tab direction, panels, calculator feedback, and overlays with reduced-motion support.
+- Plan 96- and 384-well dilution layouts with controls and pipette settings. Export a transfer map or an OT-2 API v2.15 protocol, and follow the keyboard-operated guide at the bench.
+- Cancel superseded CI runs on the same ref.
+- See the [Chinese release notes](docs/releases/v4.1.0.md).
+
 ## [4.0.0] - 2026-12-10
 
 - Recalculate stock preparations from balance readings, accounting for purity and hydrates. Compare planned and measured values in the ledger and A4 preparation record.

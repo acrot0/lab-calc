@@ -81,5 +81,8 @@ describe('plate studio properties', () => {
       expect(guide.every((group) => group.mode === 'single' && group.wells.length === 1)).toBe(true);
       expect(guide.flatMap((group) => group.wells).sort()).toEqual(plan.transfers.map((step) => step.destinationWell).sort());
     }
+    const calibrated = buildMultichannelGuide(plan, 12, true);
+    expect(calibrated[0]).toMatchObject({ mode: 'multi', wells: ['A1', 'A3'], nozzles: [1, 2] });
+    expect(calibrated.flatMap((group) => group.wells).sort()).toEqual(plan.transfers.map((step) => step.destinationWell).sort());
   });
 });

@@ -845,6 +845,8 @@ export const en = {
     reservoir: 'Reservoir',
     dilution_rack: 'Dilution rack',
     channels: 'Pipette channels',
+    partialTips: 'My pipette supports partial tip loading',
+    nozzles: '{channels}-channel head, load tips {list}',
     guide: 'Multichannel bench guide',
     completed: 'Every planned transfer has been marked complete.',
     singleChannel: 'Single channel',

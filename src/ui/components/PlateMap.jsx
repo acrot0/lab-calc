@@ -106,6 +106,7 @@ export default function PlateMap({ spec, theme, onPrefill }) {
   const [format, setFormat] = useState(96);
   const [unit, setUnit] = useState('mM');
   const [channels, setChannels] = useState(8);
+  const [allowPartial, setAllowPartial] = useState(false);
   const [positive, setPositive] = useState('0');
   const [negative, setNegative] = useState('0');
   const [selection, setSelection] = useState({ anchor: 'A1', cursor: 'A1' });
@@ -132,7 +133,7 @@ export default function PlateMap({ spec, theme, onPrefill }) {
   }
 
   function openGuide() {
-    const steps = buildMultichannelGuide(plate, channels);
+    const steps = buildMultichannelGuide(plate, channels, allowPartial);
     setGuide({
       steps, plate,
       labels: steps.map((row) => volume(row.volumeUl) + ' · ' + reagentLabel(row.reagent, t) + ' · ' + row.wells.join(', ')),
@@ -187,6 +188,7 @@ export default function PlateMap({ spec, theme, onPrefill }) {
         <div className="lc-studio-actions">
           <FieldControl kind="select" label={t('plateStudio.channels')} value={String(channels)} onChange={(key) => setChannels(Number(key))}
             options={[{ value: '8', label: '8' }, { value: '12', label: '12' }]} />
+          <FieldControl kind="toggle" label={t('plateStudio.partialTips')} value={allowPartial} onChange={setAllowPartial} />
           <button type="button" className="lc-btn" disabled={invalidManual} onClick={openGuide}>{t('plateStudio.guide')}</button>
           {invalidManual && <p className="lc-result-note">{t('plateStudio.manualMismatch')}</p>}
         </div>
@@ -198,7 +200,8 @@ export default function PlateMap({ spec, theme, onPrefill }) {
           return <>
             <div className="lc-studio-readout">
               <strong>{volume(step.volumeUl)}</strong> · {reagentLabel(step.reagent, t)}
-              <div>{t(`plateStudio.${step.sourceDeck}`)} {step.sourceWell} → {step.wells.join(', ')} · {step.mode === 'multi' ? channels : t('plateStudio.singleChannel')}</div>
+              <div>{t(`plateStudio.${step.sourceDeck}`)} {step.sourceWell} → {step.wells.join(', ')} · {step.mode === 'multi'
+                ? t('plateStudio.nozzles', { list: step.nozzles.join(', '), channels }) : t('plateStudio.singleChannel')}</div>
             </div>
             <PlateGrid plate={guide.plate} t={t} cursor={step.wells} />
           </>;

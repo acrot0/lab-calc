@@ -839,6 +839,8 @@ export const zh = {
     reservoir: '储液槽',
     dilution_rack: '稀释液管架',
     channels: '移液器道数',
+    partialTips: '本移液器支持部分通道装吸头',
+    nozzles: '{channels} 道排枪，装吸头 {list}',
     guide: '排枪节拍导引',
     completed: '所有计划移液步骤已标记完成。',
     singleChannel: '单道移液',

@@ -231,8 +231,9 @@ def run(protocol: protocol_api.ProtocolContext):
 `;
 }
 
-export function buildMultichannelGuide(plan: PlatePlan, channels: 8 | 12) {
-  const groups = new Map<string, { wells: string[]; volumeUl: number; reagent: Reagent; sourceWell: string; sourceDeck: Transfer['sourceDeck']; mode: 'single' | 'multi' }>();
+export function buildMultichannelGuide(plan: PlatePlan, channels: 8 | 12, allowPartial = false) {
+  type Group = { wells: string[]; nozzles: number[]; volumeUl: number; reagent: Reagent; sourceWell: string; sourceDeck: Transfer['sourceDeck']; mode: 'single' | 'multi' };
+  const groups = new Map<string, Group>();
   const stride = plan.format === 384 ? 2 : 1;
   for (const well of plan.wells) {
     if (!well.manualExact) continue;
@@ -242,11 +243,12 @@ export function buildMultichannelGuide(plan: PlatePlan, channels: 8 | 12) {
     for (const step of well.transfers) {
       if (!step.dial.snappedUl) continue;
       const key = JSON.stringify([axis, segment, step.reagent, step.dial.snappedUl]);
-      const group = groups.get(key) ?? { wells: [], volumeUl: step.dial.snappedUl, reagent: step.reagent, sourceWell: step.sourceWell, sourceDeck: step.sourceDeck, mode: 'single' };
+      const group: Group = groups.get(key) ?? { wells: [], nozzles: [], volumeUl: step.dial.snappedUl, reagent: step.reagent, sourceWell: step.sourceWell, sourceDeck: step.sourceDeck, mode: 'single' };
       group.wells.push(well.id);
-      if (group.wells.length === channels) group.mode = 'multi';
+      group.nozzles.push(Math.floor(position / stride) % channels + 1);
+      if (group.wells.length === channels || (allowPartial && group.wells.length > 1)) group.mode = 'multi';
       groups.set(key, group);
     }
   }
-  return [...groups.values()].flatMap((group) => group.mode === 'multi' ? [group] : group.wells.map((id) => ({ ...group, wells: [id] })));
+  return [...groups.values()].flatMap((group) => group.mode === 'multi' ? [group] : group.wells.map((id) => ({ ...group, wells: [id], nozzles: [1] })));
 }
