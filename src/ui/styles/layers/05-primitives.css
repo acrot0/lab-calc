@@ -162,9 +162,9 @@
     align-items: start;
   }
 
-  @container workbench (min-width: 600px) {
+  @container workbench (min-width: 760px) {
     .lc-workbench[data-has-output="true"] {
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
     }
     .lc-workbench[data-has-output="true"] > .lc-workbench-output {
       position: sticky;
@@ -179,6 +179,8 @@
     flex-direction: column;
     gap: var(--s5);
   }
+
+  .lc-workbench-form { container: workbench / inline-size; }
 
   .lc-workbench-panel {
     background: var(--surface);
@@ -223,6 +225,9 @@
     padding-top: var(--s2);
   }
 
+  .lc-workbench-actions > .lc-btn--primary { order: -1; }
+  .lc-workbench-actions > .lc-btn--ghost { white-space: normal; }
+
   .lc-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -233,7 +238,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  @media (width >= 768px) {
+  @container workbench (width >= 440px) {
     @supports (grid-template-rows: subgrid) {
       .lc-form-grid > .lc-field:has(> .lc-field-head) {
         display: grid;
@@ -245,12 +250,13 @@
     }
   }
 
-  @media (width < 768px) {
+  @container workbench (width < 440px) {
     .lc-form-grid {
       grid-template-columns: minmax(0, 1fr);
     }
-    .lc-workbench-panel { padding: var(--s4); }
   }
+
+  @media (width < 768px) { .lc-workbench-panel { padding: var(--s4); } }
 
   /* ---- FieldControl (7 States: default, hover, focus, active, disabled, error, warning) ---- */
   .lc-field {
@@ -294,6 +300,10 @@
       border-color var(--dur-fast) var(--ease),
       background-color var(--dur-fast) var(--ease),
       box-shadow var(--dur-fast) var(--ease);
+  }
+
+  @media (pointer: coarse), (width < 768px) {
+    .lc-field-control { min-block-size: 44px; }
   }
 
   .lc-field-control:hover:not([data-disabled="true"]) {
@@ -565,13 +575,14 @@
 
   .lc-result-head {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--s2);
   }
 
   .lc-result-title {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     font-size: var(--t-sm);
     font-weight: 600;
     color: var(--ink-soft);
@@ -590,15 +601,23 @@
     flex-wrap: wrap;
     gap: var(--s2);
     padding: var(--s3) 0;
-    border-top: 1px solid var(--rule);
-    border-bottom: 1px solid var(--rule);
+    border-block: 1px solid var(--rule);
+  }
+
+  .lc-result-reading {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    column-gap: var(--s2);
   }
 
   .lc-result-value {
     overflow-wrap: anywhere;
-    font-size: var(--t-display);
-    font-weight: 600;
-    letter-spacing: -0.025em;
+    font-family: var(--font-num);
+    font-size: clamp(1.65rem, 2.4vw, 2.25rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
     line-height: 1.1;
     color: var(--ink);
     font-variant-numeric: tabular-nums;
@@ -612,31 +631,39 @@
   }
 
   .lc-result-unc {
+    max-inline-size: 100%;
+    padding: var(--s1) var(--s2);
+    border-radius: var(--r-full);
+    background: var(--surface-2);
+    overflow-wrap: anywhere;
     font-family: var(--font-code);
     font-size: var(--t-sm);
     color: var(--ink-soft);
   }
 
   .lc-result-rows {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s2) var(--s4);
+    margin: 0;
   }
 
   .lc-result-row {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--s3);
     padding: var(--s2) 0;
     border-bottom: 1px solid var(--rule);
   }
 
   .lc-result-row-label {
     font-size: var(--t-xs);
-    color: var(--ink-muted);
+    color: var(--ink-soft);
+    overflow-wrap: anywhere;
   }
 
   .lc-result-row-val {
+    margin: 0;
+    text-align: end;
+    overflow-wrap: anywhere;
     font-family: var(--font-code);
     font-size: var(--t-sm);
     font-weight: 500;
@@ -647,6 +674,14 @@
   .lc-result-note {
     font-size: var(--t-sm);
     color: var(--ink-soft);
+  }
+
+  .lc-result-support {
+    display: grid;
+    gap: var(--s3);
+    min-inline-size: 0;
+    padding-block-start: var(--s3);
+    border-block-start: 1px solid var(--rule);
   }
 
   .lc-banner {
@@ -1091,7 +1126,7 @@
     gap: var(--s3);
   }
 
-  @media (max-width: 639.98px) {
+  @media (width < 768px) {
     .row,
     .field-row,
     .grid-2,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
 import { createWakeLockController, isWakeLockSupported } from '../wake-lock.mjs';
@@ -161,383 +162,94 @@ export default function BenchMode({ open, onClose, title, steps }) {
       ? t('bench.wakeOn')
       : t('bench.wakeOff');
 
-  const wakeStyle = !wakeSupported
-    ? { background: 'var(--surface-2)', color: 'var(--text-dim)', borderColor: 'var(--border)' }
-    : wakeActive
-      ? { background: 'var(--ok-soft)', color: 'var(--ok)', borderColor: 'var(--ok)' }
-      : { background: 'var(--warn-soft)', color: 'var(--warn-ink)', borderColor: 'var(--warn-line)' };
+  const wakeState = !wakeSupported ? 'unsupported' : wakeActive ? 'on' : 'off';
 
-  return (
-    <div
-      className="bench-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="bench-mode-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 140,
-        display: 'flex',
-        flexDirection: 'column',
-        background: 'var(--bg)',
-        color: 'var(--text)',
-        paddingTop: 'calc(var(--s4) + var(--safe-top))',
-        paddingRight: 'calc(var(--s4) + var(--safe-right))',
-        paddingBottom: 'calc(var(--s4) + var(--safe-bottom))',
-        paddingLeft: 'calc(var(--s4) + var(--safe-left))',
-        overflowY: 'auto',
-      }}
-    >
-      {/* Top bar */}
-      <header
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 'var(--s3)',
-          paddingBottom: 'var(--s4)',
-          borderBottom: '1px solid var(--border-strong)',
-          maxWidth: '960px',
-          width: '100%',
-          margin: '0 auto',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s2)', minWidth: 0, flex: '1 1 280px' }}>
-          <h2
-            id="bench-mode-title"
-            style={{
-              margin: 0,
-              fontSize: 'clamp(1.25rem, 2.5vw, 1.65rem)',
-              fontWeight: 700,
-              lineHeight: 1.25,
-              letterSpacing: '-0.02em',
-              color: 'var(--text)',
-            }}
-          >
-            {title}
-          </h2>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--s2)' }}>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '4px 12px',
-                borderRadius: 'var(--r-full)',
-                border: '1px solid',
-                fontSize: 'var(--t-sm)',
-                fontWeight: 600,
-                ...wakeStyle,
-              }}
-            >
+  return createPortal(
+    <div className="bench-overlay" role="dialog" aria-modal="true" aria-labelledby="bench-mode-title">
+      <header className="bench-header">
+        <div className="bench-heading">
+          <h2 id="bench-mode-title">{title}</h2>
+          <div className="bench-controls">
+            <span className="bench-badge" data-wake={wakeState}>
               <Icons.electro size={ICON_SIZE.inline} aria-hidden="true" />
               {wakeLabel}
             </span>
-            <span
-              aria-label={t('bench.progress')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '4px 12px',
-                borderRadius: 'var(--r-full)',
-                background: 'var(--surface-2)',
-                border: '1px solid var(--border-strong)',
-                color: 'var(--text)',
-                fontSize: 'var(--t-sm)',
-                fontWeight: 700,
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
+            <span className="bench-badge" aria-label={t('bench.progress')}>
               <Icons.check size={ICON_SIZE.inline} aria-hidden="true" />
-              {`${checkedCount} / ${safeSteps.length}`}
+              {checkedCount} / {safeSteps.length}
             </span>
           </div>
         </div>
-
-        <button
-          ref={closeBtnRef}
-          type="button"
-          className="control"
-          onClick={onClose}
-          style={{
-            minHeight: '52px',
-            minWidth: '108px',
-            padding: '0 var(--s5)',
-            fontSize: 'var(--t-md)',
-            fontWeight: 700,
-            borderRadius: 'var(--r-md)',
-            borderColor: 'var(--border-strong)',
-            background: 'var(--surface-2)',
-            color: 'var(--text)',
-          }}
-        >
+        <button ref={closeBtnRef} type="button" className="control" onClick={onClose}>
           <Icons.close size={ICON_SIZE.control} aria-hidden="true" />
-          <span>{t('bench.exit')}</span>
+          {t('bench.exit')}
         </button>
       </header>
 
-      {/* Main step checklist */}
-      <main
-        style={{
-          flex: '1 1 auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--s3)',
-          maxWidth: '960px',
-          width: '100%',
-          margin: 'var(--s5) auto',
-        }}
-      >
+      <section className="bench-checklist">
         {safeSteps.map((step, idx) => {
           const isChecked = checked.has(idx);
-          const isFocused = activeIndex === idx;
           return (
             <button
               key={idx}
-              ref={(el) => { stepRefs.current[idx] = el; }}
+              ref={(element) => { stepRefs.current[idx] = element; }}
               type="button"
+              className="bench-step"
               aria-pressed={isChecked}
+              data-current={activeIndex === idx || undefined}
               onClick={() => toggleStep(idx)}
               onFocus={() => setActiveIndex(idx)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 'var(--s4)',
-                width: '100%',
-                minHeight: '76px',
-                padding: 'var(--s4) var(--s5)',
-                textAlign: 'left',
-                cursor: 'pointer',
-                borderRadius: 'var(--r-lg)',
-                border: `2px solid ${
-                  isChecked
-                    ? 'var(--ok)'
-                    : isFocused
-                      ? 'var(--accent)'
-                      : 'var(--border-strong)'
-                }`,
-                background: isChecked
-                  ? 'var(--ok-soft)'
-                  : isFocused
-                    ? 'var(--surface-2)'
-                    : 'var(--surface)',
-                color: 'var(--text)',
-                transition: 'border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease)',
-              }}
             >
-              <span
-                aria-hidden="true"
-                style={{
-                  display: 'grid',
-                  placeItems: 'center',
-                  width: '40px',
-                  height: '40px',
-                  flexShrink: 0,
-                  borderRadius: 'var(--r-full)',
-                  fontWeight: 700,
-                  fontSize: 'var(--t-md)',
-                  fontVariantNumeric: 'tabular-nums',
-                  background: isChecked ? 'var(--ok)' : 'var(--surface-3)',
-                  color: isChecked ? 'var(--accent-ink)' : 'var(--text)',
-                  border: isChecked ? 'none' : '1px solid var(--border-strong)',
-                }}
-              >
+              <span className="bench-step-number" aria-hidden="true">
                 {isChecked ? <Icons.check size={ICON_SIZE.display} weight="bold" /> : idx + 1}
               </span>
-
-              <span
-                style={{
-                  flex: '1 1 auto',
-                  fontSize: 'clamp(1.1rem, 2.2vw, 1.35rem)',
-                  fontWeight: 600,
-                  lineHeight: 1.45,
-                  textDecoration: isChecked ? 'line-through' : 'none',
-                  opacity: isChecked ? 0.78 : 1,
-                }}
-              >
-                {step}
-              </span>
+              <span className="bench-step-text">{step}</span>
             </button>
           );
         })}
-
-        {/* Step navigation & reset */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 'var(--s3)',
-            marginTop: 'var(--s2)',
-          }}
-        >
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--s2)' }}>
-            <button
-              type="button"
-              className="control"
-              disabled={safeSteps.length === 0 || activeIndex <= 0}
-              onClick={() => focusStep(activeIndex - 1)}
-              style={{
-                minHeight: '48px',
-                padding: '0 var(--s5)',
-                fontSize: 'var(--t-base)',
-                fontWeight: 600,
-                borderRadius: 'var(--r-md)',
-              }}
-            >
+        <div className="bench-step-navigation">
+          <div className="bench-controls">
+            <button type="button" className="control" disabled={activeIndex <= 0} onClick={() => focusStep(activeIndex - 1)}>
               {t('bench.prev')}
             </button>
-            <button
-              type="button"
-              className="control"
-              disabled={safeSteps.length === 0 || activeIndex >= safeSteps.length - 1}
-              onClick={() => focusStep(activeIndex + 1)}
-              style={{
-                minHeight: '48px',
-                padding: '0 var(--s5)',
-                fontSize: 'var(--t-base)',
-                fontWeight: 600,
-                borderRadius: 'var(--r-md)',
-              }}
-            >
+            <button type="button" className="control" disabled={activeIndex >= safeSteps.length - 1} onClick={() => focusStep(activeIndex + 1)}>
               {t('bench.next')}
             </button>
           </div>
-
-          <button
-            type="button"
-            className="control"
-            disabled={checkedCount === 0}
-            onClick={resetChecks}
-            style={{
-              minHeight: '48px',
-              padding: '0 var(--s5)',
-              fontSize: 'var(--t-base)',
-              fontWeight: 600,
-              borderRadius: 'var(--r-md)',
-            }}
-          >
+          <button type="button" className="control" disabled={checkedCount === 0} onClick={resetChecks}>
             <Icons.replay size={ICON_SIZE.control} aria-hidden="true" />
-            <span>{t('bench.reset')}</span>
+            {t('bench.reset')}
           </button>
         </div>
-      </main>
+      </section>
 
-      {/* Inline bench timer */}
-      <footer
-        style={{
-          maxWidth: '960px',
-          width: '100%',
-          margin: '0 auto',
-          padding: 'var(--s4) var(--s5)',
-          borderRadius: 'var(--r-lg)',
-          border: `1px solid ${timerDone ? 'var(--warn-line)' : 'var(--border-strong)'}`,
-          background: timerDone ? 'var(--warn-soft)' : 'var(--surface)',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 'var(--s3)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--s3)' }}>
+      <footer className="bench-timer" data-done={timerDone || undefined}>
+        <div className="bench-controls">
           <Icons.timers size={ICON_SIZE.display} aria-hidden="true" />
-          <span
-            style={{
-              fontSize: 'clamp(1.45rem, 3vw, 2rem)',
-              fontWeight: 700,
-              fontVariantNumeric: 'tabular-nums',
-              letterSpacing: '-0.02em',
-              color: timerDone ? 'var(--warn-ink)' : 'var(--text)',
-            }}
-          >
+          <span className="bench-timer-value">
             {timerMode === 'stopwatch' ? formatStopwatch(timerMs) : formatClock(timerMs)}
           </span>
-          {timerDone && (
-            <span
-              style={{
-                padding: '3px 10px',
-                borderRadius: 'var(--r-full)',
-                background: 'var(--warn)',
-                color: 'var(--accent-ink)',
-                fontSize: 'var(--t-xs)',
-                fontWeight: 700,
-              }}
-            >
-              {t('bench.timerDone')}
-            </span>
-          )}
+          {timerDone && <span className="bench-badge" role="status">{t('bench.timerDone')}</span>}
         </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--s2)' }}>
+        <div className="bench-controls">
           {PRESET_SECONDS.map((preset) => (
-            <button
-              key={preset.key}
-              type="button"
-              className="control"
-              onClick={() => startPreset(preset.ms)}
-              style={{
-                minHeight: '48px',
-                padding: '0 var(--s4)',
-                fontSize: 'var(--t-base)',
-                fontWeight: 600,
-                borderRadius: 'var(--r-md)',
-                borderColor: timerMode === 'countdown' && durationMs === preset.ms
-                  ? 'var(--accent)'
-                  : undefined,
-              }}
-            >
+            <button key={preset.key} type="button" className="control"
+              onClick={() => startPreset(preset.ms)} aria-pressed={timerMode === 'countdown' && durationMs === preset.ms}>
               {t(preset.key)}
             </button>
           ))}
-          <button
-            type="button"
-            className="control"
-            onClick={switchStopwatch}
-            style={{
-              minHeight: '48px',
-              padding: '0 var(--s4)',
-              fontSize: 'var(--t-base)',
-              fontWeight: 600,
-              borderRadius: 'var(--r-md)',
-              borderColor: timerMode === 'stopwatch' ? 'var(--accent)' : undefined,
-            }}
-          >
+          <button type="button" className="control" onClick={switchStopwatch} aria-pressed={timerMode === 'stopwatch'}>
             {t('bench.stopwatch')}
           </button>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setRunning((r) => !r)}
-            style={{
-              minHeight: '48px',
-              padding: '0 var(--s5)',
-              fontSize: 'var(--t-base)',
-              fontWeight: 700,
-              borderRadius: 'var(--r-md)',
-            }}
-          >
+          <button type="button" className="primary" onClick={() => setRunning((wasRunning) => !wasRunning)}>
             {running ? t('bench.pause') : t('bench.start')}
           </button>
-          <button
-            type="button"
-            className="control"
-            onClick={resetTimer}
-            style={{
-              minHeight: '48px',
-              padding: '0 var(--s4)',
-              fontSize: 'var(--t-base)',
-              fontWeight: 600,
-              borderRadius: 'var(--r-md)',
-            }}
-          >
+          <button type="button" className="control" onClick={resetTimer}>
             {t('bench.timerReset')}
           </button>
         </div>
       </footer>
-    </div>
+    </div>,
+    document.body,
   );
 }

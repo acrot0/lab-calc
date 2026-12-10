@@ -1404,6 +1404,19 @@ function runDesignCheck(parsed) {
   const warnings = [];
   const notes = [];
 
+  const templateFiles = new Set(['apparatus.tsx', 'SciPlot.tsx', 'BottleLabelModal.jsx']);
+  for (const { rel, sf } of parsed) {
+    if (!/^src\/ui\/(?:tabs|components)\//.test(rel) || templateFiles.has(path.basename(rel))) continue;
+    const visit = (node) => {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText(sf) === 'style') {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        errors.push(`${rel}:${line + 1}: JSX <style> bypasses CSS layers; use src/ui/styles/layers`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+
   const entryCssPath = path.join(ROOT, 'src/ui/styles.css');
   let scannedCount = 0;
   let totalLines = 0;
@@ -1481,6 +1494,14 @@ function runDesignCheck(parsed) {
     const uniqueCssFiles = [...new Set(allCssFiles.map((p) => path.resolve(p)))];
     for (const cssFile of uniqueCssFiles) {
       const css = fs.readFileSync(cssFile, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const viewports = /^(?:width\s*<\s*(?:400|768|1024)px|width\s*>=\s*(?:768|1024|1280)px|768px\s*<=\s*width\s*<\s*1024px)$/;
+      for (const [, query] of css.matchAll(/@media\s+([^{}]+)\{/g)) {
+        for (const [, feature] of query.matchAll(/\(([^()]*)\)/g)) {
+          if (/\b(?:min-|max-)?width\b/.test(feature) && !viewports.test(feature.trim())) {
+            errors.push(`${relPath(cssFile)}: nonstandard viewport width (${feature.trim()}); use a canonical viewport or @container workbench`);
+          }
+        }
+      }
       if (path.basename(cssFile).toLowerCase() === '04b-legacy.css'
         || /@import\s+[^;]*04b-legacy\.css\b/i.test(css)
         || /@layer\s+[^{};]*\blegacy\b/i.test(css)

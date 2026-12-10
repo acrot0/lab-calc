@@ -195,34 +195,14 @@ export function ResultCard({
             </span>
             {copyState === 'idle' ? labels.copy : labels[copyState]}
           </button>
-          {onSave && (
-            <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={onSave}>
-              {labels.save}
-            </button>
-          )}
-          {recipe && <RecipeShareButton draft={recipe} />}
-          {share && (
-            <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" disabled={sharing}
-              onClick={() => void handleShare().catch(() => setCopyState('failed'))}>
-              {labels.share}
-            </button>
-          )}
-          {onToggleUncertainty && (
-            <button
-              type="button"
-              className="lc-btn lc-btn--ghost lc-btn--sm"
-              aria-expanded={uncertaintyOpen}
-              onClick={onToggleUncertainty}
-            >
-              {labels.unc}
-            </button>
-          )}
         </div>
       </header>
 
       <div className="lc-result-primary" ref={primaryRef}>
-        <RevealValue text={formattedPrimary} />
-        {unit && <span className="lc-result-unit">{renderScientificText(unit)}</span>}
+        <div className="lc-result-reading">
+          <RevealValue text={formattedPrimary} />
+          {unit && <span className="lc-result-unit">{renderScientificText(unit)}</span>}
+        </div>
         {uncertainty && (
           <span className="lc-result-unc result-unc">
             <span className="result-unc-value">{formatTypographicMinus(uncertainty)}</span>
@@ -246,28 +226,46 @@ export function ResultCard({
       )}
 
       {rows.length > 0 && (
-        <div className="lc-result-rows">
+        <dl className="lc-result-rows">
           {rows.map((row) => {
             const vStr = formatTypographicMinus(
               typeof row.value === 'number' ? fmtSci(row.value, digits) : String(row.value),
             );
             return (
               <div key={row.label} className="lc-result-row">
-                <span className="lc-result-row-label">{row.label}</span>
-                <span className="lc-result-row-val">
+                <dt className="lc-result-row-label">{row.label}</dt>
+                <dd className="lc-result-row-val">
                   {renderScientificText(vStr)}
-                  {row.unit ? ` ${row.unit}` : ''}
-                </span>
+                  {row.unit ? <> {renderScientificText(row.unit)}</> : null}
+                </dd>
               </div>
             );
           })}
-        </div>
+        </dl>
       )}
 
       {note && <p className="lc-result-note">{renderScientificText(note)}</p>}
 
-      {children}
-      {provenance && <Provenance id={provenance} locale={locale} />}
+      {(onSave || recipe || share || onToggleUncertainty || children || provenance) && (
+        <div className="lc-result-support">
+          {(onSave || recipe || share || onToggleUncertainty) && (
+            <div className="lc-result-actions">
+              {onSave && <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={onSave}>{labels.save}</button>}
+              {recipe && <RecipeShareButton draft={recipe} />}
+              {share && (
+                <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" disabled={sharing}
+                  onClick={() => void handleShare().catch(() => setCopyState('failed'))}>{labels.share}</button>
+              )}
+              {onToggleUncertainty && (
+                <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm"
+                  aria-expanded={uncertaintyOpen} onClick={onToggleUncertainty}>{labels.unc}</button>
+              )}
+            </div>
+          )}
+          {children}
+          {provenance && <Provenance id={provenance} locale={locale} />}
+        </div>
+      )}
     </section>
   );
 }

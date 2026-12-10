@@ -98,6 +98,7 @@
     --z-drawer: 70;
     --z-modal-scrim: 80;
     --z-modal: 90;
+    --z-bench: 95;
     --z-toast: 100;
 
     /* Okabe-Ito colorblind-safe categorical palette (Nature standard) */

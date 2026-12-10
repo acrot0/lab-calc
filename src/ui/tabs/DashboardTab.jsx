@@ -15,140 +15,6 @@ const DAY_MS = 86400000;
 const RING_R = 9;
 const RING_CIRC = 2 * Math.PI * RING_R;
 
-const COCKPIT_CSS = `
-.dash-cockpit {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s4);
-}
-@media (min-width: 720px) {
-  .dash-cockpit {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.dash-cell {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  padding: var(--s4);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-}
-.dash-cell-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-  flex-wrap: wrap;
-}
-.dash-cell-head h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: 0;
-  font-size: var(--t-sm);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--text);
-}
-.dash-cell-head h2 > svg { color: var(--text-dim); flex: none; }
-.dash-head-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  flex-wrap: wrap;
-}
-.dash-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: var(--r-full);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-mid);
-  font: inherit;
-  font-size: var(--t-xs);
-  font-weight: 500;
-  line-height: 1.5;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-.dash-pill:hover {
-  border-color: var(--accent-line, var(--accent));
-  background: var(--accent-soft);
-  color: var(--text);
-}
-.dash-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border-radius: var(--r-full);
-  font-size: var(--t-xs);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.dash-badge.is-expired {
-  background: var(--err-soft);
-  border: 1px solid var(--err-line);
-  color: var(--err-ink);
-}
-.dash-badge.is-expiring {
-  background: var(--warn-soft);
-  border: 1px solid var(--warn-line);
-  color: var(--warn-ink);
-}
-.dash-timer-ring {
-  flex: none;
-  display: block;
-}
-.dash-pulse-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s2);
-}
-.dash-stat {
-  min-width: 0;
-  padding: var(--s2) var(--s3);
-  border-radius: var(--r-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-.dash-stat-label {
-  display: block;
-  font-size: var(--t-xs);
-  color: var(--text-dim);
-}
-.dash-stat-val {
-  display: block;
-  margin-top: 2px;
-  font-size: var(--t-lg);
-  font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-.dash-subhead {
-  font-size: var(--t-xs);
-  font-weight: 500;
-  color: var(--text-dim);
-  margin: 0 0 var(--s1);
-}
-.dash-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-}
-.dash-chip-count {
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-`;
-
 function TimerRing({ leftMs, totalMs }) {
   const ratio = totalMs > 0 ? Math.max(0, Math.min(1, leftMs / totalMs)) : 0;
   const offset = RING_CIRC * (1 - ratio);
@@ -189,7 +55,7 @@ function TimerRing({ leftMs, totalMs }) {
  * The home screen: a 2x2 bench cockpit covering recent calculations,
  * reagent expiry alerts, active bench timers, and weekly pulse.
  */
-export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill, recentTabs = [] }) {
+export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill, recentTabs = [], onQuickJump }) {
   const { t, locale } = useI18n();
   const tx = (key, params) => uiFallback(t, locale, key, params);
   const [now, setNow] = useState(() => Date.now());
@@ -209,11 +75,11 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
   const shelfWarnings = useMemo(
     () => sortForDisplay(inventory.filter(
       (x) => ['expired', 'expiring'].includes(expiryStatus(x, now)),
-    ), now).slice(0, 5),
+    ), now),
     [inventory, now],
   );
   const running = useMemo(
-    () => timers.filter((x) => x.endAt > now).slice(0, 4),
+    () => timers.filter((x) => x.endAt > now),
     [timers, now],
   );
 
@@ -262,7 +128,16 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
 
   return (
     <WorkbenchPanel className="dash-card">
-      <style>{COCKPIT_CSS}</style>
+      <div className="dash-pulse-strip">
+        <div><span>{tx('dash.todayCount')}</span><strong>{pulse.todayCount}</strong></div>
+        <div><span>{t('dash.shelf')}</span><strong>{shelfWarnings.length}</strong></div>
+        <div><span>{t('dash.timers')}</span><strong>{running.length}</strong></div>
+        <button type="button" className="control dash-search" onClick={onQuickJump} aria-haspopup="dialog">
+          <Icons.search size={ICON_SIZE.inline} aria-hidden="true" />
+          {t('quickJump.title')}
+          <kbd>Ctrl+K</kbd>
+        </button>
+      </div>
       <div className="moat-launch">
         <section>
           <h2>{tx('dash.quickJump')}</h2>
@@ -340,7 +215,7 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
             <p className="dash-empty">{t('dash.shelfOk')}</p>
           ) : (
             <ul className="dash-list">
-              {shelfWarnings.map((item) => {
+              {shelfWarnings.slice(0, 5).map((item) => {
                 const status = expiryStatus(item, now);
                 const d = daysLeft(item.expiry, now);
                 const StatusIcon = status === 'expired' ? Icons.warning : Icons.notice;
@@ -382,7 +257,7 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
             <p className="dash-empty">{t('dash.timersEmpty')}</p>
           ) : (
             <ul className="dash-list">
-              {running.map((timer) => {
+              {running.slice(0, 4).map((timer) => {
                 const left = timer.endAt - now;
                 return (
                   <li key={timer.id}>

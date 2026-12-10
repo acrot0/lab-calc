@@ -537,7 +537,8 @@ export default function App({ store: storeProp, ledger = null }) {
               )}
               <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
                 {active.id === 'dashboard'
-                  ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} onPrefill={prefill} recentTabs={recentTabs} resetSignal={resetSignal} />
+                  ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} onPrefill={prefill} recentTabs={recentTabs}
+                      onQuickJump={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} />
                   : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} canDeduct={ready && ledger?.status === 'idb_primary'} restored={restored} resetSignal={resetSignal} theme={resolved} />}
               </Suspense>
             </div>

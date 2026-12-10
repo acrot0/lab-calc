@@ -338,7 +338,7 @@
   color: var(--text);
 }
 
-@media (max-width: 560px) {
+@media (width < 768px) {
   .primer-tm-row {
       grid-template-columns: minmax(0, 1fr);
     }
