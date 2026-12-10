@@ -247,6 +247,14 @@ async function assertHardwareAndLabPacks(page, capture) {
     buffer: Buffer.from(JSON.stringify({ ...pack, payload: { ...pack.payload, name: 'Altered name' } })),
   });
   await dialog.getByText('The SHA-256 digest does not match the pack.', { exact: true }).waitFor();
+  await dialog.getByRole('button', { name: 'Official packs', exact: true }).click();
+  await dialog.locator('.lc-labpack-card').filter({ hasText: 'ELISA standards and buffers' })
+    .getByRole('button', { name: 'Preview pack', exact: true }).click();
+  await apply.click();
+  await dialog.getByText('Pack imported into the local ledger.', { exact: true }).waitFor();
+  await page.goto(`${origin}/?tab=series`);
+  await page.getByLabel('Saved plate templates', { exact: true }).selectOption('labpack-plate:official-elisa-96');
+  await page.getByRole('group', { name: '96-well plate map', exact: true }).waitFor();
   console.log('Hardware and LabPack: stable simulation with provenance, manual barcode match, verified import, repeat-skip, sealed export and tamper rejection');
 }
 

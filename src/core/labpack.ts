@@ -63,7 +63,7 @@ const plain = (value: unknown): value is Row => value !== null && typeof value =
 const text = (value: unknown, limit: number): value is string => typeof value === 'string'
   && value.trim().length > 0 && value.length <= limit && !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value);
 const id = (value: unknown): value is string => typeof value === 'string'
-  && /^[\w-][\w.:-]{0,99}$/.test(value) && value !== 'current';
+  && /^[\w-][\w.:-]{0,99}$/.test(value) && value !== 'current' && !value.startsWith('labpack-plate:');
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const integer = (value: unknown, min: number, max: number) => finite(value) && Number.isInteger(value) && value >= min && value <= max;
 const folded = (value: string) => value.normalize('NFKC').trim().toLowerCase();

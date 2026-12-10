@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/icon-192.png" width="76" alt="Lab Calc Logo" />
   <h1>Lab Calc</h1>
-  <p><b>An offline laboratory workbench with a local calculation ledger.</b> · Balance-based recalculation · Unit-aware workflows · Publication figures · Web, desktop, and Android</p>
+  <p><b>An offline laboratory workbench with a local calculation ledger.</b> · Stable serial readings · Balance-based recalculation · Offline LabPacks · Web, desktop, and Android</p>
   <p>
     <a href="https://acrot0.github.io/lab-calc/"><b>Use Online</b></a> ·
     <a href="#installation"><b>Download</b></a> ·
@@ -30,6 +30,8 @@
 </details>
 
 ## From recipe to lab record
+
+Capture stable serial readings in the Weigh and pH workbenches, or identify a reagent by scanning or typing its label. Open the LabPack library to exchange recipes, workflows, and plate templates with a local import preview. [v4.2.0 release notes](docs/releases/v4.2.0.md)
 
 1. Open the web app and choose the recipe library in the Buffer workbench. Start from a template or build a mixture, then enter its final volume and measured stock concentrations.
 2. Keep the recipe and its calculation in the local ledger. Export an A4 preparation sheet or QR bottle label, or send a recipe link that opens a local preview.

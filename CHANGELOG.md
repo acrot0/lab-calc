@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] - 2026-12-10
+
+- Capture stable serial readings in the matching mass or pH field and record the raw frame with its timestamp. Try both flows with the built-in instrument simulator.
+- Identify inventory by scanning a supported barcode or typing a bottle ID, lot, or name.
+- Exchange SHA-256 sealed recipe, workflow, and plate collections. Preview conflicts and commit the reviewed changes together.
+- Add five optional starter packs for qPCR standards, Western Blot, ELISA, HPLC, and CCK-8 optical controls.
+- See the [Chinese release notes](docs/releases/v4.2.0.md).
+
 ## [4.1.0] - 2026-12-10
 
 - Refine the dark and light surfaces, center desktop search, and give the Dashboard a flat metrics strip and equal-height panels.

@@ -10,10 +10,12 @@ import { AppDialog } from '../primitives/Overlays';
 const MAX_FILE = 512 * 1024;
 const TABS = ['official', 'export', 'import'];
 const DOMAINS = ['recipes', 'workflows', 'plateTemplates'];
+const PLATE_PREFIX = 'labpack-plate:';
 const entries = (rows) => Array.isArray(rows) ? rows : [];
 const snapshotData = (recipes, drafts) => ({
   recipes: entries(recipes), workflows: entries(drafts).filter((row) => row?.type !== 'plate-template'),
-  plateTemplates: entries(drafts).filter((row) => row?.type === 'plate-template'),
+  plateTemplates: entries(drafts).filter((row) => row?.type === 'plate-template').map((row) =>
+    typeof row.id === 'string' && row.id.startsWith(PLATE_PREFIX) ? { ...row, id: row.id.slice(PLATE_PREFIX.length) } : row),
 });
 
 export default function LabPackModal({ onClose }) {
@@ -93,7 +95,8 @@ export default function LabPackModal({ onClose }) {
         const existing = snapshotData(domains.customRecipes, domains.workflows);
         if (canonicalizeJcs(existing) !== preview.stamp) throw new Error('labpack-stale');
         const next = applyLabPackImport(preview.pack, existing, choices);
-        return { customRecipes: next.recipes, workflows: [...next.workflows, ...next.plateTemplates] };
+        return { customRecipes: next.recipes, workflows: [...next.workflows, ...next.plateTemplates.map((row) =>
+          typeof row?.id === 'string' ? { ...row, id: PLATE_PREFIX + row.id } : row)] };
       });
       setNotice({ error: false, key: 'labpack.imported' });
       setPreview(null);
@@ -111,7 +114,7 @@ export default function LabPackModal({ onClose }) {
   const exportable = {
     recipes: savedBenchRecipes(recipes),
     workflows: [...drafts.filter(isPackWorkflow), ...(isPackWorkflow(currentDraft) ? [currentDraft] : [])],
-    plateTemplates: drafts.filter(isPlateTemplate),
+    plateTemplates: snapshotData([], drafts).plateTemplates.filter(isPlateTemplate),
   };
   const selection = Object.fromEntries(DOMAINS.map((domain) => [
     domain, exportable[domain].filter((row, index) => selected[domain + ':' + row.id + ':' + index] === true),
