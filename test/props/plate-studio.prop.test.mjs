@@ -50,7 +50,7 @@ describe('plate studio properties', () => {
       expect(csv).toHaveLength(plan.transfers.length);
       expect(csv.every((row) => Number(row.split(',')[2]) > 0)).toBe(true);
     }), { numRuns: 500 });
-  });
+  }, 30_000);
 
   it('quantizes hand settings without crossing the instrument range', () => {
     expect(quantizePipetteVolume(18.37, activePipettes)).toMatchObject({ snappedUl: 18.4, pipetteId: 'P20', outOfRange: false });

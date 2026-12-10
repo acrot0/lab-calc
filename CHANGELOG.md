@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.1] - 2026-12-10
+
+- Give the 500-run fast-check property suites for Plate Studio, Serial Protocol, and LabPack an explicit 30 s timeout so CI runners never time out at Vitest's 5 s default.
+- Complete the full tri-platform release (Web PWA, Windows NSIS installer + updater manifest, signed Android APK) covering all v4.1 aesthetic/motion/plate and v4.2 hardware-bridge/LabPack upgrades.
+- See the [Chinese release notes](docs/releases/v4.2.1.md).
+
 ## [4.2.0] - 2026-12-10
 
 - Capture stable serial readings in the matching mass or pH field and record the raw frame with its timestamp. Try both flows with the built-in instrument simulator.

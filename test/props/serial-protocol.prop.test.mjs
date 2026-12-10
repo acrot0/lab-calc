@@ -20,7 +20,7 @@ describe('instrument frames', () => {
         expect(expected.map(({ raw }) => raw)).toEqual(lines.map(([line]) => line));
       },
     ), { numRuns: 500 });
-  });
+  }, 30_000);
 
   it('only identifies valid declared stable readings and normalizes decimal commas and units', () => {
     const decoder = createSerialFrameDecoder();
@@ -44,5 +44,5 @@ describe('instrument frames', () => {
       decoder.reset();
       expect(decoder.push('0.7 g\n')[0].protocol).toBe('generic-ascii');
     }), { numRuns: 500 });
-  });
+  }, 30_000);
 });

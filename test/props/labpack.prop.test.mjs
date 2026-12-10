@@ -33,7 +33,7 @@ describe('portable LabPack contracts', () => {
       expect(adopted.recipes).toEqual([{ ...source.recipes[0], id: original.id, favorite: true }]);
       expect(planLabPackImport(pack, adopted)).toMatchObject({ added: 0, conflict: 0, unchanged: 1 });
     }), { numRuns: 500 });
-  });
+  }, 30_000);
 
   it('withholds destructive replacements when identifiers and names match different local entries', async () => {
     const pack = await sealLabPack(payload([recipe('a', 'Second bottle', 3)]));
