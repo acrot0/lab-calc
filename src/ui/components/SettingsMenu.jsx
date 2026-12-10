@@ -157,8 +157,9 @@ export default function SettingsMenu({ open, onOpenChange }) {
       setOpen(false);
     };
     const onKey = (e) => {
+      const target = e.target instanceof Element ? e.target : document.activeElement;
       if (e.key === 'Escape' && !e.defaultPrevented
-        && (panelRef.current?.contains(e.target) || wrapRef.current?.contains(e.target))) setOpen(false);
+        && (panelRef.current?.contains(target) || wrapRef.current?.contains(target))) setOpen(false);
     };
     document.addEventListener('mousedown', onDown, true);
     document.addEventListener('keydown', onKey);

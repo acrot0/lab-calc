@@ -71,8 +71,9 @@ export default function NavEditor({ tabs, onClose }) {
   heldRef.current = held;
   useEffect(() => {
     const onKey = (e) => {
+      const target = e.target instanceof Element ? e.target : document.activeElement;
       if (e.key === 'Escape' && !e.defaultPrevented && heldRef.current == null
-        && closeRef.current?.closest('[role="dialog"]')?.contains(e.target)) onClose();
+        && closeRef.current?.closest('[role="dialog"]')?.contains(target)) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

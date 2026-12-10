@@ -79,8 +79,9 @@ export default function BenchMode({ open, onClose, title, steps }) {
     const layer = { close: () => onCloseRef.current?.() };
     window.dispatchEvent(new CustomEvent(BENCH_LAYER_EVENT, { detail: layer }));
     const onKeyDown = (e) => {
+      const target = e.target instanceof Element ? e.target : document.activeElement;
       if (e.key === 'Escape' && !e.defaultPrevented
-        && closeBtnRef.current?.closest('[role="dialog"]')?.contains(e.target)) onCloseRef.current?.();
+        && closeBtnRef.current?.closest('[role="dialog"]')?.contains(target)) onCloseRef.current?.();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {

@@ -175,11 +175,18 @@ describe('the shortcut list', () => {
       matchShortcut(key('ArrowRight', { ctrlKey: true })),
       matchShortcut(key('ArrowLeft', { ctrlKey: true })),
       matchShortcut(key('j', { ctrlKey: true })),
+      matchShortcut(key('Enter', { ctrlKey: true })),
       matchShortcut(key('?')),
     ]);
     for (const s of SHORTCUTS) {
       expect(reachable.has(s.action), `${s.action} is listed but unreachable`).toBe(true);
     }
+  });
+
+  it('supports the same save action on macOS', () => {
+    const save = key('Enter', { metaKey: true });
+    expect(shouldIgnore(save)).toBe(false);
+    expect(matchShortcut(save)).toBe('saveResult');
   });
 
   it('should give every row keys and a label', () => {

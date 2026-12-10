@@ -429,7 +429,8 @@ export default function CalculatorDrawer({ open, onClose, store }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && winRef.current?.contains(e.target)) onClose();
+      const target = e.target instanceof Element ? e.target : document.activeElement;
+      if (e.key === 'Escape' && !e.defaultPrevented && winRef.current?.contains(target)) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

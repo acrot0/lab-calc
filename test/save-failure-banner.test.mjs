@@ -279,7 +279,7 @@ describe('the banner clears when writes work again', () => {
       const weighBtn = click(/称量配制|Weigh out/);
       if (weighBtn) await act(async () => { weighBtn.click(); });
       await settle();
-      const calc = click(/^Calculate$|^计算$/);
+      const calc = document.querySelector('.work .lc-workbench-actions .lc-btn--primary');
       expect(calc).toBeTruthy();
       await act(async () => { calc.click(); });
       await settle();
