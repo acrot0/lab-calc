@@ -143,7 +143,7 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, canDeduct, rest
         title={t('tabs.dilute')} headerAction={<ApparatusArt tab="dilute" size={36} />}
         actions={
           <>
-            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.saveResult')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>
             {out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setLabelOpen(true)}><Icons.meta aria-hidden="true" /> {t('label.button')}</button>}
             <ProcedureFlow kind="dilution" inputs={{ stockConc: n(f.stock), targetConc: n(f.target), targetVolumeMl: n(f.volume) }} outputs={out} theme={theme} />
@@ -183,8 +183,7 @@ export default function DiluteTab({ onRecord, onSave, onPrefill, canDeduct, rest
               { label: t('dilute.stockVolume'), value: fmt(out.stockVolumeMl, 3), unit: 'mL', raw: out.stockVolumeMl },
               { label: t('dilute.diluentVolume'), value: fmt(out.diluentVolumeMl, 3), unit: 'mL', raw: out.diluentVolumeMl },
               { label: t('dilute.fold'), value: out.foldDilution ? `${fmt(out.foldDilution, 2)}×` : '—', raw: out.foldDilution ?? undefined },
-            ]}
-            onSave={run} locale={locale}
+            ]} locale={locale}
           >
             <StockDeduction allowed={canDeduct} bottle={selectedBottle} amount={out.stockVolumeMl} unit="mL" run={run} />
             {onPrefill && live.res.inputs.targetConc > 0 && (

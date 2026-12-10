@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { DISCLAIMER_POINTS } from '../disclaimer.mjs';
 import { useI18n } from '../preferences-bindings.jsx';
+import { useOverlayFocus } from '../use-overlay-focus.mjs';
 
 /**
  * The educational-use notice.
@@ -15,14 +16,14 @@ import { useI18n } from '../preferences-bindings.jsx';
 export default function NoticeModal({ open, onAcknowledge, onClose, mustAcknowledge }) {
   const { t, locale } = useI18n();
   const primaryRef = useRef(null);
+  useOverlayFocus(open, primaryRef);
 
   useEffect(() => {
     if (!open) return;
-    primaryRef.current?.focus();
     const onKey = (e) => {
       // First-run has no close affordance, so Escape must not dismiss it —
       // otherwise the notice is trivially skippable and means nothing.
-      if (e.key === 'Escape' && !mustAcknowledge) onClose();
+      if (e.key === 'Escape' && !e.defaultPrevented && !mustAcknowledge) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

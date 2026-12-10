@@ -1,3 +1,4 @@
+import { useOverlayFocus } from '../use-overlay-focus.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
@@ -46,6 +47,7 @@ export default function QuickJump({
   const [selected, setSelected] = useState(0);
   const [copied, setCopied] = useState(false);
   const inputRef = useRef(null);
+  useOverlayFocus(open, inputRef);
   const listRef = useRef(null);
   const copyTimerRef = useRef(null);
 
@@ -108,8 +110,6 @@ export default function QuickJump({
     setQuery('');
     setSelected(0);
     setCopied(false);
-    const id = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => cancelAnimationFrame(id);
   }, [open]);
 
   useEffect(() => () => {
@@ -165,6 +165,7 @@ export default function QuickJump({
   }
 
   function onKeyDown(e) {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelected((i) => moveSelection(i, 1, rows.length + offset));

@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import { useOverlayFocus } from '../use-overlay-focus.mjs';
 import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
@@ -36,7 +37,7 @@ import { resolveTabs } from '../nav-order.mjs';
  * the viewport, for the same reason: a JS breakpoint misses a resize, and this
  * app is installed as a PWA where a rotate is a resize. CSS decides.
  */
-export default function MobileNav({ tabs, current, onSelect, onEditNav }) {
+export default function MobileNav({ tabs, current, onSelect, onEditNav, open, onOpenChange }) {
   const { t } = useI18n();
   const { order, size } = useNavOrder();
 
@@ -53,8 +54,9 @@ export default function MobileNav({ tabs, current, onSelect, onEditNav }) {
     const short = t(`tabsShort.${id}`);
     return short === `tabsShort.${id}` ? t(`tabs.${id}`) : short;
   }
-  const [open, setOpen] = useState(false);
-  const sheetRef = useRef(null);
+  const moreRef = useRef(null);
+  const closeRef = useRef(null);
+  useOverlayFocus(open, closeRef, moreRef);
 
   /*
    * The bar is the head of the user's order; the sheet is the rest.
@@ -69,20 +71,12 @@ export default function MobileNav({ tabs, current, onSelect, onEditNav }) {
   // nothing is selected.
   const currentIsSecondary = !primary.some((tab) => tab.id === current);
 
-  // Escape closes the sheet, which is what every overlay in this app does.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
-
   // A tap anywhere outside closes it. On the scrim rather than on the document,
   // so a tap on a tab does not also register as an outside tap and fight the
   // selection.
   function choose(id) {
     onSelect(id);
-    setOpen(false);
+    onOpenChange(false);
   }
 
   return (
@@ -90,23 +84,24 @@ export default function MobileNav({ tabs, current, onSelect, onEditNav }) {
       {open && (
         <div
           className="nav-sheet-scrim"
-          onClick={() => setOpen(false)}
+          onClick={() => onOpenChange(false)}
           role="presentation"
         >
           <div
-            ref={sheetRef}
             className="nav-sheet"
             role="dialog"
             aria-modal="true"
             aria-label={t('app.moreTabs')}
             onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === 'Escape') onOpenChange(false); }}
           >
             <div className="nav-sheet-head">
               <h2>{t('app.moreTabs')}</h2>
               <button
                 type="button"
+                ref={closeRef}
                 className="icon-btn"
-                onClick={() => setOpen(false)}
+                onClick={() => onOpenChange(false)}
                 aria-label={t('convert.calcClose')}
               >
                 <Icons.close size={ICON_SIZE.control} aria-hidden="true" />
@@ -139,7 +134,7 @@ export default function MobileNav({ tabs, current, onSelect, onEditNav }) {
             <button
               type="button"
               className="nav-sheet-edit"
-              onClick={() => { setOpen(false); onEditNav?.(); }}
+              onClick={() => { moreRef.current?.focus(); onOpenChange(false); onEditNav?.(); }}
             >
               <Icons.drag size={ICON_SIZE.control} aria-hidden="true" />
               <span>{t('app.editNav')}</span>
@@ -163,10 +158,11 @@ export default function MobileNav({ tabs, current, onSelect, onEditNav }) {
           </button>
         ))}
         <button
+          ref={moreRef}
           type="button"
           className={`mobile-nav-item${currentIsSecondary || open ? ' is-current' : ''}`}
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={(e) => { e.currentTarget.focus(); onOpenChange(!open); }}
         >
           <Icons.more size={ICON_SIZE.display} aria-hidden="true" />
           <span>{t('app.more')}</span>

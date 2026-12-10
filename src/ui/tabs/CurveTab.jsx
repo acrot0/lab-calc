@@ -237,9 +237,9 @@ export default function CurveTab({ onRecord, onSave, restored }) {
       <WorkbenchForm
         title={t('tabs.curve')} headerAction={<ApparatusArt tab="curve" size={36} />}
         actions={
-          mode === 'model' ? (<><button type="button" className="lc-btn lc-btn--primary primary" onClick={runModel}>{t('curve.run')}</button>{out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}</>)
+          mode === 'model' ? (<><button type="button" className="lc-btn lc-btn--primary primary" onClick={runModel} disabled={modelPending}>{t('curve.run')}</button>{out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}</>)
           : mode === 'measured' ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={runMeasured}>{t('curve.locate')}</button>
-          : eqOutcome?.point ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={() => saveRecord({ kind: 'titrationCurve', inputs: { mode: 'speciation', presetId, eqPh: n(eqPh), activityModel, temperatureC: n(eqTempC) }, outputs: { ionicStrength: eqOutcome.point.ionicStrength, activityModel }, summary: `${locale === 'zh' ? activePreset.label.zh : activePreset.label.en} @ pH ${fmt(n(eqPh), 2)} (${activityModel}, I=${fmtSci(eqOutcome.point.ionicStrength, 3)} M)` })}>{t('common.save')}</button> : null
+          : eqOutcome?.point ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={() => saveRecord({ kind: 'titrationCurve', inputs: { mode: 'speciation', presetId, eqPh: n(eqPh), activityModel, temperatureC: n(eqTempC) }, outputs: { ionicStrength: eqOutcome.point.ionicStrength, activityModel }, summary: `${locale === 'zh' ? activePreset.label.zh : activePreset.label.en} @ pH ${fmt(n(eqPh), 2)} (${activityModel}, I=${fmtSci(eqOutcome.point.ionicStrength, 3)} M)` })}>{t('common.saveResult')}</button> : null
         }
       >
         <div className="lc-form-grid">
@@ -284,8 +284,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
                 { label: t('curve.equivalenceVolume'), value: fmt(out.first.volumeMl, 3), unit: 'mL', raw: out.first.volumeMl },
                 { label: t('curve.equivalencePh'), value: fmt(out.first.ph, 3), raw: out.first.ph },
                 ...(out.eqVolumes.length > 1 ? [{ label: t('curve.allEquivalence'), value: `${out.eqVolumes.map((v) => fmt(v, 1)).join(' / ')} mL` }] : [{ label: t('curve.halfEquivalence'), value: t('curve.halfEquivalenceValue', { pka: acidType === 'polyprotic' ? (parsePkaList(pkaList) ?? [])[0] : fmt(n(pka), 2) }) }]),
-              ]}
-              onSave={runModel} onToggleUncertainty={() => setUncOpen((v) => !v)} uncertaintyOpen={uncOpen} locale={locale}
+              ]} onToggleUncertainty={() => setUncOpen((v) => !v)} uncertaintyOpen={uncOpen} locale={locale}
             >
               <WorkedSteps label={t('common.worked')} locale={locale} steps={[
                 { term: 'n', value: t('common.worked_EquivMoles', { conc: fmtSci(n(conc), 4), volume: fmt(n(volume) / 1000, 4), moles: fmtSci(n(conc) * (n(volume) / 1000), 4) }) },
@@ -315,8 +314,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
                 { label: t('curve.byGran'), value: located.gran.volumeMl != null ? fmt(located.gran.volumeMl, 3) : '—', unit: located.gran.volumeMl != null ? 'mL' : '', raw: located.gran.volumeMl ?? undefined },
                 { label: t('curve.agree'), value: located.agree ? t('curve.agreeYes') : t('curve.agreeNo') },
                 { label: t('curve.granFit'), value: located.gran.r2 != null ? fmt(located.gran.r2, 5) : '—', raw: located.gran.r2 ?? undefined },
-              ]}
-              onSave={runMeasured} locale={locale}
+              ]} locale={locale}
             >
               <WorkedSteps label={t('common.worked')} locale={locale} steps={[
                 { term: t('curve.byDerivativeTerm'), value: t('curve.worked_Derivative', { n: located.rows.length, volume: fmt(located.derivative.sampledVolumeMl, 3), slope: fmtSci(located.derivative.maxSlope, 4), refined: fmt(located.derivative.volumeMl, 3) }) },

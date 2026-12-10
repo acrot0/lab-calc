@@ -25,7 +25,7 @@ import BrandMark from './components/BrandMark.jsx';
 import { mergeDomainRows } from '../runtime/ledger';
 import { useLedgerData } from './state/ledger-data.jsx';
 import InstallPrompt from './components/InstallPrompt.jsx';
-import { installBackNav } from './back-nav.mjs';
+import { BENCH_LAYER_EVENT, installBackNav } from './back-nav.mjs';
 import {
   cycleTab, isTyping, matchShortcut, shouldIgnore, worksWhileTyping,
 } from './shortcuts.mjs';
@@ -123,20 +123,22 @@ export default function App({ store: storeProp, ledger = null }) {
   const [navEditorOpen, setNavEditorOpen] = useState(false);
   const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
-  const mobileHistoryTrigger = useRef(null);
-
-  const closeMobileHistory = useCallback(() => {
-    setMobileHistoryOpen(false);
-    mobileHistoryTrigger.current?.focus();
-  }, []);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [benchLayer, setBenchLayer] = useState(null);
+  const workRef = useRef(null);
+  const closeMobileHistory = useCallback(() => setMobileHistoryOpen(false), []);
 
   useEffect(() => {
-    if (!mobileHistoryOpen) return undefined;
+    if (!mobileHistoryOpen && !mobileNavOpen) return undefined;
     const mobile = globalThis.matchMedia?.('(width < 768px)');
-    const onResize = () => { if (mobile && !mobile.matches) setMobileHistoryOpen(false); };
+    const onResize = () => {
+      if (mobile?.matches) return;
+      setMobileHistoryOpen(false);
+      setMobileNavOpen(false);
+    };
     mobile?.addEventListener?.('change', onResize);
     return () => mobile?.removeEventListener?.('change', onResize);
-  }, [mobileHistoryOpen]);
+  }, [mobileHistoryOpen, mobileNavOpen]);
   const [pulseKey, setPulseKey] = useState(0);
   const [exportFailed, setExportFailed] = useState(false);
   const [persistence, setPersistence] = useState(PERSIST_UNKNOWN);
@@ -145,7 +147,12 @@ export default function App({ store: storeProp, ledger = null }) {
   tabRef.current = tab;
 
   const goTo = useCallback((next) => {
-    if (next !== tabRef.current) setRestored(null);
+    if (next !== tabRef.current) {
+      setRestored(null);
+      setMobileHistoryOpen(false);
+      if (workRef.current) workRef.current.scrollTop = 0;
+      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+    }
     setRecentTabs((recent) => [next, ...recent.filter((id) => id !== next)].slice(0, 8));
     setTab((prev) => {
       setTabDir(tabDirection(prev, next, TAB_IDS));
@@ -159,9 +166,9 @@ export default function App({ store: storeProp, ledger = null }) {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKey = (e) => {
-      if (shouldIgnore(e)) return;
+      if (e.defaultPrevented || shouldIgnore(e)) return;
       const action = matchShortcut(e);
-      if (!action) return;
+      if (!action || action === 'saveResult') return;
       if (isTyping(document.activeElement) && !worksWhileTyping(action)) return;
       e.preventDefault();
       switch (action) {
@@ -191,22 +198,41 @@ export default function App({ store: storeProp, ledger = null }) {
 
   // System back-gesture layer stack
   const openRef = useRef({});
-  openRef.current = { notice: noticeOpen && ackd, quickJump: quickJumpOpen, calc: calcOpen };
+  const benchLayerRef = useRef(benchLayer);
+  benchLayerRef.current = benchLayer;
+  openRef.current = {
+    benchMode: Boolean(benchLayer), notice: noticeOpen && ackd, quickJump: quickJumpOpen,
+    calc: calcOpen, navEditor: navEditorOpen, settings: settingsOpen,
+    mobileHistory: mobileHistoryOpen, mobileNavSheet: mobileNavOpen,
+  };
   const backNavRef = useRef(null);
   useEffect(() => {
+    const onBenchLayer = ({ detail }) => setBenchLayer(detail);
     const nav = installBackNav({
       win: typeof window !== 'undefined' ? window : globalThis,
       getOpen: () => openRef.current,
       close: (layer) => {
-        if (layer === 'notice') setNoticeOpen(false);
+        if (layer === 'benchMode') benchLayerRef.current?.close();
+        else if (layer === 'notice') setNoticeOpen(false);
         else if (layer === 'quickJump') setQuickJumpOpen(false);
         else if (layer === 'calc') setCalcOpen(false);
+        else if (layer === 'navEditor') setNavEditorOpen(false);
+        else if (layer === 'settings') setSettingsOpen(false);
+        else if (layer === 'mobileHistory') setMobileHistoryOpen(false);
+        else if (layer === 'mobileNavSheet') setMobileNavOpen(false);
       },
     });
+    window.addEventListener(BENCH_LAYER_EVENT, onBenchLayer);
     backNavRef.current = nav;
-    return () => { nav.stop(); backNavRef.current = null; };
+    return () => {
+      nav.stop();
+      backNavRef.current = null;
+      window.removeEventListener(BENCH_LAYER_EVENT, onBenchLayer);
+    };
   }, []);
-  useEffect(() => { backNavRef.current?.resync(); }, [noticeOpen, quickJumpOpen, calcOpen, ackd]);
+  useEffect(() => { backNavRef.current?.resync(); }, [
+    benchLayer, noticeOpen, quickJumpOpen, calcOpen, navEditorOpen, settingsOpen, mobileHistoryOpen, mobileNavOpen, ackd,
+  ]);
 
   useEffect(() => {
     if (!ackd) setNoticeOpen(true);
@@ -436,7 +462,13 @@ export default function App({ store: storeProp, ledger = null }) {
             <span className="topbar-crumb-tab">{t(`tabs.${active.id}`)}</span>
           </nav>
           <div className="topbar-actions">
-            <button type="button" className="control icon-control" onClick={() => setQuickJumpOpen(true)} aria-haspopup="dialog" title={`${t('quickJump.title')} (Ctrl+K)`}>
+            {pending > 0 && !saveFailed && (
+              <span className="topbar-save-status" role="status" aria-live="polite">
+                <span className="topbar-save-dot" aria-hidden="true" />
+                <span className="topbar-save-label">{t('history.savingRecords')}</span>
+              </span>
+            )}
+            <button type="button" className="control icon-control" onClick={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} aria-haspopup="dialog" title={`${t('quickJump.title')} (Ctrl+K)`}>
               <Icons.search size={ICON_SIZE.control} aria-hidden="true" />
               <span className="sr-only">{t('quickJump.title')}</span>
             </button>
@@ -447,7 +479,7 @@ export default function App({ store: storeProp, ledger = null }) {
               </button>
             )}
             {active.id !== 'dashboard' && (
-              <button ref={mobileHistoryTrigger} type="button" className="control icon-control mobile-history-toggle" aria-label={t('app.showHistory')} aria-haspopup="dialog" aria-expanded={mobileHistoryOpen} onClick={() => setMobileHistoryOpen(true)}>
+              <button type="button" className="control icon-control mobile-history-toggle" aria-label={t('app.showHistory')} aria-haspopup="dialog" aria-expanded={mobileHistoryOpen} onClick={(e) => { e.currentTarget.focus(); setMobileHistoryOpen(true); }}>
                 <Icons.history size={ICON_SIZE.control} aria-hidden="true" />
               </button>
             )}
@@ -457,7 +489,7 @@ export default function App({ store: storeProp, ledger = null }) {
                 <span className="control-label">{t('app.example')}</span>
               </button>
             )}
-            <button type="button" className="control" onClick={() => setCalcOpen((v) => !v)} aria-label={t('convert.calcOpen')} aria-expanded={calcOpen} title={`${t('convert.calcOpen')} (Ctrl+\\)`}>
+            <button type="button" className="control" onClick={(e) => { e.currentTarget.focus(); setCalcOpen((v) => !v); }} aria-label={t('convert.calcOpen')} aria-expanded={calcOpen} title={`${t('convert.calcOpen')} (Ctrl+\\)`}>
               <Icons.calc size={ICON_SIZE.control} aria-hidden="true" />
               <span className="control-label">{t('convert.calcOpen')}</span>
             </button>
@@ -474,7 +506,6 @@ export default function App({ store: storeProp, ledger = null }) {
           </div>
         )}
 
-        {pending > 0 && !saveFailed && <span role="status">{t('history.savingRecords')}</span>}
         {saveFailed && (
           <div className="save-failed" role="alert">
             <Icons.warning size={ICON_SIZE.inline} aria-hidden="true" />
@@ -494,12 +525,13 @@ export default function App({ store: storeProp, ledger = null }) {
           </div>
         )}
 
-        <MobileNav tabs={TABS} current={tab} onSelect={goTo} onEditNav={() => setNavEditorOpen(true)} />
+        <MobileNav tabs={TABS} current={tab} onSelect={goTo} onEditNav={() => setNavEditorOpen(true)}
+          open={mobileNavOpen} onOpenChange={setMobileNavOpen} />
 
         <div className="shell">
           <NavRail tabs={TABS} current={tab} onSelect={goTo} onEditNav={() => setNavEditorOpen(true)} />
           <main className={`split${active.id === 'elements' || hideHistory ? ' is-wide' : ''}`}>
-            <div className="work" data-dir={tabDir}>
+            <div ref={workRef} className="work" data-dir={tabDir}>
               {active.id === 'dashboard' && ready && ackd && entries.length === 0 && !onboardingDone && (
                 <BenchOnboarding onChoose={finishOnboarding} />
               )}
@@ -538,7 +570,7 @@ export default function App({ store: storeProp, ledger = null }) {
           <Icons.notice size={ICON_SIZE.inline} aria-hidden="true" />
           <span>{t('disclaimer.footer')}</span>
           <span className="sep">·</span>
-          <button className="link-btn" onClick={() => setNoticeOpen(true)}>{t('disclaimer.footerLink')}</button>
+          <button className="link-btn" onClick={(e) => { e.currentTarget.focus(); setNoticeOpen(true); }}>{t('disclaimer.footerLink')}</button>
           <span className="grow" />
           <span>{t('app.footerVersion')}</span>
         </footer>

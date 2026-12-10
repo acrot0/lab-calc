@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { usePreferenceSelector, usePreferencesStore } from '../state/preferences-store';
 import { ActiveIndicator } from '../primitives/ActiveIndicator';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
@@ -34,7 +34,8 @@ import { NAV_GROUPS, groupOf } from '../nav-groups.mjs';
  */
 export default function NavRail({ tabs, current, onSelect, onEditNav }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const open = usePreferenceSelector((state) => state.railOpen);
+  const preferences = usePreferencesStore();
   const { order } = useNavOrder();
 
   /*
@@ -87,7 +88,7 @@ export default function NavRail({ tabs, current, onSelect, onEditNav }) {
         type="button"
         className="rail-item rail-toggle"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => preferences.update({ railOpen: !open })}
         title={open ? t('app.collapseNav') : t('app.expandNav')}
       >
         <span className="rail-icon" aria-hidden="true">
@@ -141,7 +142,7 @@ export default function NavRail({ tabs, current, onSelect, onEditNav }) {
       <button
         type="button"
         className="rail-item rail-edit"
-        onClick={onEditNav}
+        onClick={(e) => { e.currentTarget.focus(); onEditNav(); }}
         title={t('app.editNav')}
       >
         <span className="rail-icon" aria-hidden="true">

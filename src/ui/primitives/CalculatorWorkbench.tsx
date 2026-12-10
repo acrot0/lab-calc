@@ -4,6 +4,7 @@ import { FieldControl, type FieldOption } from './FieldControl';
 import { ResultCard } from './ResultCard';
 import { UncertaintyBudget } from './UncertaintyBudget';
 import { WorkedSteps } from './WorkedSteps';
+import { matchShortcut, shouldIgnore } from '../shortcuts.mjs';
 import {
   createInitialValues,
   evaluateTabSchema,
@@ -47,6 +48,35 @@ export function WorkbenchPanel({ children, className = '' }: {
   return <section className={`lc-workbench-panel${className ? ` ${className}` : ''}`}>{children}</section>;
 }
 
+const formControlSelector = 'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)';
+
+function canFocus(control: HTMLElement) {
+  return !control.closest('[hidden], [inert]') && control.checkVisibility?.({ visibilityProperty: true }) !== false;
+}
+
+function handleWorkbenchKey(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== 'Enter' || event.defaultPrevented || shouldIgnore(event.nativeEvent) || event.repeat) return;
+  const form = event.currentTarget;
+  const primary = [...form.querySelectorAll<HTMLButtonElement>('.lc-workbench-actions .lc-btn--primary:not(:disabled)')].find(canFocus);
+  if (matchShortcut(event.nativeEvent) === 'saveResult' && primary) {
+    event.preventDefault();
+    primary.click();
+    return;
+  }
+
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement) || event.ctrlKey || event.shiftKey || event.metaKey
+    || ['button', 'submit', 'checkbox', 'radio'].includes(field.type)) return;
+  const controls = [...form.querySelectorAll<HTMLElement>(formControlSelector)].filter(canFocus);
+  const at = controls.indexOf(field);
+  if (at < 0) return;
+  const next = controls[at + 1] ?? primary;
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+  if (next instanceof HTMLInputElement && ['text', 'search', 'tel', 'url', 'password'].includes(next.type)) next.select();
+}
+
 export function WorkbenchForm({
   title,
   subtitle,
@@ -57,7 +87,7 @@ export function WorkbenchForm({
   className = '',
 }: WorkbenchFormProps): React.ReactElement {
   return (
-    <div className={`lc-workbench-form${className ? ` ${className}` : ''}`}>
+    <div className={`lc-workbench-form${className ? ` ${className}` : ''}`} onKeyDown={handleWorkbenchKey}>
       <WorkbenchPanel>
         {(title || subtitle || headerAction) && (
           <header className="lc-workbench-header">
@@ -277,7 +307,6 @@ export function CalculatorWorkbench<
                 rows={presentation.rows}
                 note={presentation.note ? resolveText(presentation.note, locale) : undefined}
                 warning={presentation.warning ? resolveText(presentation.warning, locale) : null}
-                onSave={onSaveRecord ? handleManualSave : undefined}
                 onToggleUncertainty={
                   presentation.uncertaintyBudget ? () => setUncOpen((v) => !v) : undefined
                 }

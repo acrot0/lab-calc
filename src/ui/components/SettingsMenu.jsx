@@ -1,3 +1,4 @@
+import { useOverlayFocus } from '../use-overlay-focus.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
@@ -112,6 +113,7 @@ export default function SettingsMenu({ open, onOpenChange }) {
   const isControlled = onOpenChange !== undefined;
   const openState = isControlled ? open : selfOpen;
   const setOpen = isControlled ? onOpenChange : setSelfOpen;
+  useOverlayFocus(openState, panelRef, btnRef, 'select, button');
 
   /*
    * Where to put the panel on a wide screen.
@@ -154,7 +156,10 @@ export default function SettingsMenu({ open, onOpenChange }) {
       if (panelRef.current?.contains(target)) return;
       setOpen(false);
     };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented
+        && (panelRef.current?.contains(e.target) || wrapRef.current?.contains(e.target))) setOpen(false);
+    };
     document.addEventListener('mousedown', onDown, true);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -190,7 +195,7 @@ export default function SettingsMenu({ open, onOpenChange }) {
         ref={btnRef}
         type="button"
         className={`control${openState ? ' is-on' : ''}`}
-        onClick={() => setOpen(!openState)}
+        onClick={(e) => { e.currentTarget.focus(); setOpen(!openState); }}
         aria-expanded={openState}
         aria-haspopup="dialog"
         title={t('app.settings')}

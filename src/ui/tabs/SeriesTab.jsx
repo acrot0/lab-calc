@@ -98,7 +98,7 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
         title={t('tabs.series')} headerAction={<ApparatusArt tab="series" size={36} />}
         actions={
           <>
-            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.saveResult')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setShowDiagram((v) => !v)}>{showDiagram ? t('diagram.hide') : t('diagram.show')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" aria-expanded={showPlate} onClick={() => setShowPlate((v) => !v)}>{showPlate ? t('series.hidePlate') : t('series.showPlate')}</button>
             <ProcedureFlow kind="dilutionSeries" inputs={{ stockConc: n(f.stock), factor: n(f.factor), steps: n(f.steps), stepVolumeMl: n(f.vol) }} outputs={out ? { series: out } : null} theme={theme} />
@@ -124,8 +124,7 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
               { label: `${t('series.colTube')} ${lastStep.step}`, value: fmtSci(lastStep.conc, 4), raw: lastStep.conc },
               { label: t('series.colTake'), value: fmt(out[0].stockVolumeMl, 2), unit: 'mL', raw: out[0].stockVolumeMl },
               { label: t('series.colDiluent'), value: fmt(out[0].diluentVolumeMl, 2), unit: 'mL', raw: out[0].diluentVolumeMl },
-            ]}
-            onSave={run} locale={locale}
+            ]} locale={locale}
           >
             {plateState.plate && onPrefill && (
               <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('timers', {

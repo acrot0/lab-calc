@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
 import { createWakeLockController, isWakeLockSupported } from '../wake-lock.mjs';
+import { BENCH_LAYER_EVENT } from '../back-nav.mjs';
+import { useOverlayFocus } from '../use-overlay-focus.mjs';
 
 const PRESET_SECONDS = [
   { key: 'bench.preset1m', ms: 60_000 },
@@ -42,6 +44,9 @@ export default function BenchMode({ open, onClose, title, steps }) {
   const [running, setRunning] = useState(false);
 
   const closeBtnRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useOverlayFocus(open, closeBtnRef);
   const stepRefs = useRef([]);
   const lastTickRef = useRef(null);
 
@@ -52,7 +57,6 @@ export default function BenchMode({ open, onClose, title, steps }) {
       return;
     }
     setActiveIndex(0);
-    closeBtnRef.current?.focus();
   }, [open]);
 
   // Keep wake lock active while Bench Mode is open.
@@ -71,12 +75,18 @@ export default function BenchMode({ open, onClose, title, steps }) {
   // Close on Escape.
   useEffect(() => {
     if (!open) return undefined;
+    const layer = { close: () => onCloseRef.current?.() };
+    window.dispatchEvent(new CustomEvent(BENCH_LAYER_EVENT, { detail: layer }));
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape' && !e.defaultPrevented
+        && closeBtnRef.current?.closest('[role="dialog"]')?.contains(e.target)) onCloseRef.current?.();
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      window.dispatchEvent(new CustomEvent(BENCH_LAYER_EVENT, { detail: null }));
+    };
+  }, [open]);
 
   // Drift-free timer loop.
   useEffect(() => {

@@ -4,6 +4,7 @@ import { useI18n, useNavOrder } from '../preferences-bindings.jsx';
 
 import { BAR_SIZE, MIN_BAR, resolveTabs } from '../nav-order.mjs';
 import { useDragReorder } from '../use-drag-reorder.mjs';
+import { useOverlayFocus } from '../use-overlay-focus.mjs';
 
 /**
  * The editor for the tab order.
@@ -35,6 +36,8 @@ export default function NavEditor({ tabs, onClose }) {
   const { order, size, move, setSize, reset } = useNavOrder();
   const [announce, setAnnounce] = useState('');
   const [resetDone, setResetDone] = useState(false);
+  const closeRef = useRef(null);
+  useOverlayFocus(true, closeRef);
 
   // The order as tab entries, so the list renders icons and labels without the
   // caller having to pass a lookup. The editor shows every tab, so it takes
@@ -68,7 +71,8 @@ export default function NavEditor({ tabs, onClose }) {
   heldRef.current = held;
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape' && heldRef.current == null) onClose();
+      if (e.key === 'Escape' && !e.defaultPrevented && heldRef.current == null
+        && closeRef.current?.closest('[role="dialog"]')?.contains(e.target)) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -92,6 +96,7 @@ export default function NavEditor({ tabs, onClose }) {
         <div className="nav-sheet-head">
           <h2>{current}</h2>
           <button
+            ref={closeRef}
             type="button"
             className="icon-btn"
             onClick={onClose}

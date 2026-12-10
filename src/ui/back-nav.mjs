@@ -32,13 +32,17 @@
  * A single press closing both would make a two-step stack feel like one.
  */
 /** @internal */
-export const LAYER_ORDER = ['notice', 'quickJump', 'calc'];
+export const LAYER_ORDER = [
+  'benchMode', 'notice', 'quickJump', 'calc', 'navEditor', 'settings', 'mobileHistory', 'mobileNavSheet',
+];
+
+export const BENCH_LAYER_EVENT = 'lab-calc:bench-layer';
 
 /**
  * Which layer a back press should close, or `null` if the app should exit.
  *
  * @internal
- * @param {{ notice?: boolean, calc?: boolean }} open
+ * @param {Record<string, boolean>} open
  * @returns {string|null}
  */
 export function topLayer(open) {
@@ -99,27 +103,28 @@ export function installBackNav({ win, getOpen, close }) {
    * So a programmatic close pops its own entry, and the popstate that results
    * is ours to ignore rather than a user gesture to act on.
    */
-  let selfPops = 0;
+  let selfPop = false;
 
   // Keep the pushed entries in step with the open flags.
   const sync = () => {
+    if (selfPop) return;
     const want = ownedEntries(getOpen());
     if (want > owned) {
       for (let i = owned; i < want; i++) target.history.pushState({ labCalcLayer: i + 1 }, '');
       owned = want;
     } else if (want < owned) {
-      const drop = owned - want;
-      owned = want;
-      // One `back()` per stranded entry walks the stack back to where we were.
-      for (let i = 0; i < drop; i++) {
-        selfPops++;
-        target.history.back();
-      }
+      selfPop = true;
+      target.history.back();
     }
   };
 
   const onPop = (event) => {
-    if (selfPops > 0) { selfPops--; return; }
+    if (selfPop) {
+      selfPop = false;
+      owned--;
+      sync();
+      return;
+    }
 
     /*
      * A popstate with no state of ours is the user navigating away from the

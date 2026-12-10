@@ -105,7 +105,7 @@ export default function PhTab({ onRecord, onSave, restored }) {
     <Workbench hasOutput={Boolean(shown || real || err)}>
       <WorkbenchForm
         title={t('tabs.ph')} headerAction={<ApparatusArt tab="ph" size={36} />}
-        actions={<><button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>{speciation && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setShowCurve((v) => !v)}>{showCurve ? t('diagram.hide') : t('ph.showSpeciation')}</button>}</>}
+        actions={<><button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.saveResult')}</button>{speciation && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setShowCurve((v) => !v)}>{showCurve ? t('diagram.hide') : t('ph.showSpeciation')}</button>}</>}
       >
         <div className="lc-form-grid">
           <FieldControl kind="select" id="ph-kind" label={t('ph.kind')} value={f.kind} onChange={set('kind')} options={[{ value: 'acid', label: t('ph.acidOption') }, { value: 'base', label: t('ph.baseOption') }]} />
@@ -122,8 +122,7 @@ export default function PhTab({ onRecord, onSave, restored }) {
           <ResultCard
             title={shown.kind === 'acid' ? t('ph.weakAcid') : t('ph.weakBase')} value={fmt(shown.ph, 3)} raw={shown.ph} unit="pH" warning={t('ph.warning')}
             note={t('ph.note', { kind: shown.kind === 'acid' ? t('ph.weakAcid') : t('ph.weakBase'), pk: shown.pk })}
-            rows={[{ label: 'pH', value: fmt(shown.ph, 3), raw: shown.ph }, { label: 'pOH', value: fmt(shown.pOH, 3), raw: shown.pOH }, { label: t('common.concentration'), value: shown.conc, unit: 'mol/L', raw: shown.conc }]}
-            onSave={run} locale={locale}
+            rows={[{ label: 'pH', value: fmt(shown.ph, 3), raw: shown.ph }, { label: 'pOH', value: fmt(shown.pOH, 3), raw: shown.pOH }, { label: t('common.concentration'), value: shown.conc, unit: 'mol/L', raw: shown.conc }]} locale={locale}
           >
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
           </ResultCard>

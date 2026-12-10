@@ -48,7 +48,7 @@ export default function ProcedureFlow({ kind, inputs, outputs, theme }) {
       <button className="link-btn" onClick={() => setShow((v) => !v)}>
         {show ? t('procedure.hide') : t('procedure.show')}
       </button>
-      <button type="button" className="link-btn" onClick={() => setBenchOpen(true)}>
+      <button type="button" className="link-btn" onClick={(e) => { e.currentTarget.focus(); setBenchOpen(true); }}>
         <Icons.scale size={ICON_SIZE.inline} aria-hidden="true" />
         {t('bench.open')}
       </button>

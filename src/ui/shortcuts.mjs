@@ -52,9 +52,8 @@ export function shouldIgnore(event) {
   if (event.isComposing || event.keyCode === 229) return true;
   if (event.altKey) return true;
   if (event.metaKey) {
-    // Allow Cmd+K (macOS quick-jump palette); leave every other Cmd+* chord to the OS/browser.
     const key = String(event.key ?? '').toLowerCase();
-    if (!event.shiftKey && !event.ctrlKey && key === 'k') return false;
+    if (!event.shiftKey && !event.ctrlKey && (key === 'k' || key === 'enter')) return false;
     return true;
   }
   return false;
@@ -74,6 +73,7 @@ export function matchShortcut(event) {
   if (!event) return null;
   const key = String(event.key ?? '');
   const lower = key.toLowerCase();
+  if (key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) return 'saveResult';
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && lower === 'k') return 'quickJump';
   if (event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && lower === 'p') return 'quickJump';
   if (event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && key === '\\') return 'calc';
@@ -101,6 +101,7 @@ export const SHORTCUTS = [
   { action: 'quickJump', keys: ['Ctrl', 'K'], label: 'app.scQuickJump' },
   { action: 'calc', keys: ['Ctrl', '\\'], label: 'app.scCalc' },
   { action: 'focusWork', keys: ['Ctrl', 'J'], label: 'app.scFocus' },
+  { action: 'saveResult', keys: ['Ctrl', 'Enter'], label: 'app.scSave' },
   { action: 'toggleHistory', keys: [']'], label: 'app.scHistory', typing: true },
   { action: 'nextTab', keys: ['Ctrl', '→'], label: 'app.scTabs', typing: true },
   { action: 'prevTab', keys: ['Ctrl', '←'], label: 'app.scTabs', typing: true },

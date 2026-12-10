@@ -184,6 +184,7 @@ export function FieldControl({
             onChange={handleNumberChange}
             onBlur={() => setDraft(null)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
               if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
               event.preventDefault();
               changeByStep(event.key === 'ArrowUp' ? 1 : -1);

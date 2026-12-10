@@ -257,7 +257,7 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
         title={t('tabs.bio')} headerAction={<ApparatusArt tab="bio" size={36} />}
         actions={
           <>
-            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.saveResult')}</button>
             {f.mode === 'nucleic' && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}
           </>
         }
@@ -319,7 +319,7 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
       <WorkbenchOutput>
         {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
         {shown?.mode === 'nucleic' && (
-          <ResultCard title={t('bio.mode_nucleic')} value={fmtSci(shown.concNgPerUl, 4)} raw={shown.concNgPerUl} unit="ng/µL" uncertainty={measured?.uncText || undefined} note={t('bio.nucleicNote', { k: shown.coefficient, type: t(`bio.na_${f.naType}`) })} rows={[{ label: t('bio.concUgMl'), value: fmtSci(shown.concUgPerMl, 4), unit: 'µg/mL', raw: shown.concUgPerMl }, { label: t('bio.coefficient'), value: `${shown.coefficient} µg/mL per A260`, raw: shown.coefficient }]} onSave={run} locale={locale}>
+          <ResultCard title={t('bio.mode_nucleic')} value={fmtSci(shown.concNgPerUl, 4)} raw={shown.concNgPerUl} unit="ng/µL" uncertainty={measured?.uncText || undefined} note={t('bio.nucleicNote', { k: shown.coefficient, type: t(`bio.na_${f.naType}`) })} rows={[{ label: t('bio.concUgMl'), value: fmtSci(shown.concUgPerMl, 4), unit: 'µg/mL', raw: shown.concUgPerMl }, { label: t('bio.coefficient'), value: `${shown.coefficient} µg/mL per A260`, raw: shown.coefficient }]} locale={locale}>
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
             {uncOpen && (
               <UncertaintyBudget
@@ -330,25 +330,24 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
             )}
           </ResultCard>
         )}
-        {shown?.mode === 'purity' && <ResultCard title={t('bio.mode_purity')} value={shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3)} raw={shown.ratio260280 ?? undefined} unit="A260/A280" note={t(`bio.verdict_${shown.verdict}`)} rows={[{ label: t('bio.ratio260230'), value: shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3), raw: shown.ratio260230 ?? undefined }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'purity' && <ResultCard title={t('bio.mode_purity')} value={shown.ratio260280 === null ? '—' : fmt(shown.ratio260280, 3)} raw={shown.ratio260280 ?? undefined} unit="A260/A280" note={t(`bio.verdict_${shown.verdict}`)} rows={[{ label: t('bio.ratio260230'), value: shown.ratio260230 === null ? '—' : fmt(shown.ratio260230, 3), raw: shown.ratio260230 ?? undefined }]} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'dilution' && (
           <ResultCard title={t('bio.mode_dilution')} value={fmtSci(shown.sampleUl, 4)} raw={shown.sampleUl} unit="µL"
             note={t('bio.dilutionNote', { diluent: fmtSci(shown.diluentUl, 4), total: fmtSci(shown.totalUl, 4) })}
             rows={[
               { label: t('bio.diluent'), value: fmtSci(shown.diluentUl, 4), unit: 'µL', raw: shown.diluentUl },
               { label: t('bio.fold'), value: `1 : ${fmtSci(shown.fold, 4)}`, raw: shown.fold },
-            ]}
-            onSave={run} locale={locale}>
+            ]} locale={locale}>
             <StockDeduction allowed={canDeduct && Boolean(selectedBottle?.stockConc)} bottle={selectedBottle} amount={shown.sampleUl / 1000} unit="mL" run={run} />
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
           </ResultCard>
         )}
-        {shown?.mode === 'oligo' && <ResultCard title={t('bio.mode_oligo')} value={fmt(shown.nmolPerUl, 4)} raw={shown.nmolPerUl} unit="nmol/µL" note={t('bio.oligoNote', { m: fmt(shown.molarMass, 2) })} rows={[{ label: t('bio.concUgMl'), value: fmtSci(shown.ugPerMl, 4), unit: 'µg/mL', raw: shown.ugPerMl }, { label: t('bio.gc'), value: `${fmt(shown.gc * 100, 1)} %`, raw: shown.gc * 100 }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
-        {shown?.mode === 'seeding' && <ResultCard title={t('bio.mode_seeding')} value={fmt(shown.volumeUl, 4)} raw={shown.volumeUl} unit="µL" note={t('bio.seedingNote', { cells: fmtSci(shown.cellsNeeded, 4), vol: fmt(n(f.cultureVol), 3) })} rows={[{ label: t('bio.dilutionFold'), value: `1 : ${fmt(shown.dilution, 4)}`, raw: shown.dilution }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
-        {shown?.mode === 'doubling' && <ResultCard title={t('bio.mode_doubling')} value={shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3)} raw={Number.isFinite(shown.doublingTimeH) ? shown.doublingTimeH : undefined} unit="h" note={t('bio.doublingNote', { n: fmt(shown.doublings, 3) })} rows={[{ label: t('bio.doublings'), value: fmt(shown.doublings, 3), raw: shown.doublings }, { label: t('bio.ratePerH'), value: `${fmt(shown.ratePerH, 4)} /h`, raw: shown.ratePerH }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
-        {shown?.mode === 'centrifuge' && <ResultCard title={t('bio.mode_centrifuge')} value={fmtSci(shown.rcf, 4)} raw={shown.rcf} unit="× g" note={t('bio.rcfNote', { rpm: fmt(n(f.rpm), 0), radius: fmt(n(f.radius), 3) })} rows={[{ label: t('bio.kFactor'), value: fmt(shown.k, 0), raw: shown.k }, { label: t('bio.timeAtRcf'), value: `${fmt(shown.k / 10000, 3)} min @ 10 000 × g` }]} onSave={run} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'oligo' && <ResultCard title={t('bio.mode_oligo')} value={fmt(shown.nmolPerUl, 4)} raw={shown.nmolPerUl} unit="nmol/µL" note={t('bio.oligoNote', { m: fmt(shown.molarMass, 2) })} rows={[{ label: t('bio.concUgMl'), value: fmtSci(shown.ugPerMl, 4), unit: 'µg/mL', raw: shown.ugPerMl }, { label: t('bio.gc'), value: `${fmt(shown.gc * 100, 1)} %`, raw: shown.gc * 100 }]} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'seeding' && <ResultCard title={t('bio.mode_seeding')} value={fmt(shown.volumeUl, 4)} raw={shown.volumeUl} unit="µL" note={t('bio.seedingNote', { cells: fmtSci(shown.cellsNeeded, 4), vol: fmt(n(f.cultureVol), 3) })} rows={[{ label: t('bio.dilutionFold'), value: `1 : ${fmt(shown.dilution, 4)}`, raw: shown.dilution }]} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'doubling' && <ResultCard title={t('bio.mode_doubling')} value={shown.doublingTimeH === Infinity ? '∞' : fmt(shown.doublingTimeH, 3)} raw={Number.isFinite(shown.doublingTimeH) ? shown.doublingTimeH : undefined} unit="h" note={t('bio.doublingNote', { n: fmt(shown.doublings, 3) })} rows={[{ label: t('bio.doublings'), value: fmt(shown.doublings, 3), raw: shown.doublings }, { label: t('bio.ratePerH'), value: `${fmt(shown.ratePerH, 4)} /h`, raw: shown.ratePerH }]} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
+        {shown?.mode === 'centrifuge' && <ResultCard title={t('bio.mode_centrifuge')} value={fmtSci(shown.rcf, 4)} raw={shown.rcf} unit="× g" note={t('bio.rcfNote', { rpm: fmt(n(f.rpm), 0), radius: fmt(n(f.radius), 3) })} rows={[{ label: t('bio.kFactor'), value: fmt(shown.k, 0), raw: shown.k }, { label: t('bio.timeAtRcf'), value: `${fmt(shown.k / 10000, 3)} min @ 10 000 × g` }]} locale={locale}><WorkedSteps steps={worked} label={t('common.worked')} locale={locale} /></ResultCard>}
         {shown?.mode === 'kinetics' && (
-          <ResultCard title={t('bio.mode_kinetics')} value={fmt(shown.vmax, 4)} raw={shown.vmax} unit="Vmax" warning={shown.diffusionLimited ? t('bio.diffusionLimited') : null} note={t('bio.kineticsNote', { n: shown.points, r2: fmt(shown.r2, 4) })} rows={[{ label: t('bio.km'), value: fmt(shown.km, 4), raw: shown.km }, { label: t('bio.kcatOverKm'), value: `${fmtSci(shown.efficiency, 4)} M⁻¹s⁻¹`, raw: shown.efficiency }, { label: t('bio.r2'), value: fmt(shown.r2, 4), raw: shown.r2 }]} onSave={run} locale={locale}>
+          <ResultCard title={t('bio.mode_kinetics')} value={fmt(shown.vmax, 4)} raw={shown.vmax} unit="Vmax" warning={shown.diffusionLimited ? t('bio.diffusionLimited') : null} note={t('bio.kineticsNote', { n: shown.points, r2: fmt(shown.r2, 4) })} rows={[{ label: t('bio.km'), value: fmt(shown.km, 4), raw: shown.km }, { label: t('bio.kcatOverKm'), value: `${fmtSci(shown.efficiency, 4)} M⁻¹s⁻¹`, raw: shown.efficiency }, { label: t('bio.r2'), value: fmt(shown.r2, 4), raw: shown.r2 }]} locale={locale}>
             <InstrumentPlot spec={kineticsPlotSpec(parsePoints(f.pointsText), shown, t)} locale={locale} />
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
           </ResultCard>
@@ -366,7 +365,6 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
                 { label: t('bio.ligationInsertBp'), value: `${fmt(shown.insertBp, 0)} bp`, raw: shown.insertBp },
                 ...(hasV ? [{ label: t('bio.ligationVectorVol'), value: fmtSci(shown.rows[0].vectorUl, 2), unit: 'µL', raw: shown.rows[0].vectorUl }] : []),
               ]}
-              onSave={run}
               locale={locale}
             >
               <FieldControl kind="chips" label={t('bio.ligationColRatio')} value={f.ratioPreset} onChange={set('ratioPreset')}
@@ -394,8 +392,7 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
             title={t('bio.mode_hemo')} value={fmtSci(shown.livePerMl, 4)} raw={shown.livePerMl} unit="cells/mL"
             warning={shown.viabilityPct < 70 ? t('bio.hemoLowViability', { pct: fmt(shown.viabilityPct, 1) }) : null}
             note={t('bio.hemoNote', { viability: fmt(shown.viabilityPct, 1), counted: fmt(shown.totalCounted, 0) })}
-            rows={[{ label: t('bio.hemoTotalPerMl'), value: fmtSci(shown.totalPerMl, 4), unit: 'cells/mL', raw: shown.totalPerMl }, { label: t('bio.hemoDeadPerMl'), value: fmtSci(shown.deadPerMl, 4), unit: 'cells/mL', raw: shown.deadPerMl }, { label: t('bio.hemoViability'), value: `${fmt(shown.viabilityPct, 1)}%`, raw: shown.viabilityPct }, ...(shown.totalLiveCells != null ? [{ label: t('bio.hemoTotalLive'), value: fmtSci(shown.totalLiveCells, 4), unit: 'cells', raw: shown.totalLiveCells }] : [])]}
-            onSave={run} locale={locale}
+            rows={[{ label: t('bio.hemoTotalPerMl'), value: fmtSci(shown.totalPerMl, 4), unit: 'cells/mL', raw: shown.totalPerMl }, { label: t('bio.hemoDeadPerMl'), value: fmtSci(shown.deadPerMl, 4), unit: 'cells/mL', raw: shown.deadPerMl }, { label: t('bio.hemoViability'), value: `${fmt(shown.viabilityPct, 1)}%`, raw: shown.viabilityPct }, ...(shown.totalLiveCells != null ? [{ label: t('bio.hemoTotalLive'), value: fmtSci(shown.totalLiveCells, 4), unit: 'cells', raw: shown.totalLiveCells }] : [])]} locale={locale}
           >
             <div><span className={`inv-badge ${shown.viabilityPct >= 90 ? 'is-ok' : shown.viabilityPct >= 70 ? 'is-expiring' : 'is-expired'}`}>{shown.viabilityPct >= 90 ? <Icons.check /> : <Icons.warning />}<span>{t(shown.viabilityPct >= 90 ? 'bio.hemoStatusHealthy' : shown.viabilityPct >= 70 ? 'bio.hemoStatusFair' : 'bio.hemoStatusPoor')}</span></span></div>
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
@@ -407,10 +404,10 @@ export default function BioTab({ onRecord, onSave, canDeduct, restored, resetSig
             const outputs = { ...live.entry.outputs, plate };
             saveRecord({ kind: 'bio', inputs, outputs, summary: recordSummary({ kind: 'bio', inputs, outputs }, t) });
           }} />}
-        {shown?.mode === 'primerTm' && <BioPrimerResults shown={shown} onSave={run} />}
-        {shown?.mode === 'protein' && <BioProteinResults shown={shown} protSeq={f.protSeq} protPath={f.protPath} protDil={f.protDil} onSave={run} theme={theme} />}
-        {shown?.mode === 'qpcr' && <BioQpcrResults shown={shown} onSave={run} theme={theme} />}
-        {shown?.mode === 'gibson' && <BioGibsonResults shown={shown} onSave={run} theme={theme} />}
+        {shown?.mode === 'primerTm' && <BioPrimerResults shown={shown} />}
+        {shown?.mode === 'protein' && <BioProteinResults shown={shown} protSeq={f.protSeq} protPath={f.protPath} protDil={f.protDil} theme={theme} />}
+        {shown?.mode === 'qpcr' && <BioQpcrResults shown={shown} theme={theme} />}
+        {shown?.mode === 'gibson' && <BioGibsonResults shown={shown} theme={theme} />}
         {!shown && !err && <div className="lc-empty"><ApparatusArt tab="bio" size={56} /></div>}
       </WorkbenchOutput>
     </Workbench>

@@ -1,3 +1,4 @@
+import { useOverlayFocus } from '../use-overlay-focus.mjs';
 import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
@@ -281,11 +282,9 @@ export default function CalculatorDrawer({ open, onClose, store }) {
    * have got to it anyway. Restoring focus on close is left to the browser: the
    * window is opened by a shortcut or a button, and both keep their own focus.
    */
-  useEffect(() => {
-    if (!open) return;
-    if (globalThis.matchMedia?.('(pointer: coarse)')?.matches) return;
-    inputRef.current?.focus();
-  }, [open]);
+  const closeRef = useRef(null);
+  const isTouch = globalThis.matchMedia?.('(pointer: coarse)')?.matches;
+  useOverlayFocus(open, isTouch ? closeRef : inputRef);
 
   /*
    * Degrees are a conversion at the edge, not a parser mode.
@@ -429,7 +428,9 @@ export default function CalculatorDrawer({ open, onClose, store }) {
   // Escape closes, which is what every overlay in this app does.
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && winRef.current?.contains(e.target)) onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
@@ -533,6 +534,7 @@ export default function CalculatorDrawer({ open, onClose, store }) {
             <button
               type="button"
               className="icon-btn"
+              ref={closeRef}
               onClick={onClose}
               aria-label={t('convert.calcClose')}
               title={t('convert.calcClose')}

@@ -170,7 +170,7 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
         title={t('tabs.buffer')} headerAction={<ApparatusArt tab="buffer" size={36} />}
         actions={tabMode === 'calc' ? (
           <>
-            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.saveResult')}</button>
             {capacityPlotSpec && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setShowCurve((v) => !v)}>{showCurve ? t('diagram.hide') : t('diagram.show')}</button>}
             {out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setLabelInitial(calcLabelInitial)}><Icons.meta size={ICON_SIZE.inline} aria-hidden="true" /> {t('label.button')}</button>}
             <ProcedureFlow kind="bufferRecipe" inputs={{ pKa: n(pka), targetPh: n(ph), totalConc: n(total), tempC: n(tempC), backgroundSalt: n(salt) }} outputs={out} theme={theme} />
@@ -239,7 +239,7 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
             {out && (
               <ResultCard
                 provenance="buffer"
-                title={t('buffer.ratioUnit')} value={fmt(out.ratio, 3)} raw={out.ratio} unit={t('buffer.ratioUnit')} onSave={run} locale={locale}
+                title={t('buffer.ratioUnit')} value={fmt(out.ratio, 3)} raw={out.ratio} unit={t('buffer.ratioUnit')} locale={locale}
                 recipe={{ kind: 'bufferRecipe', inputs: liveResult.inputs }}
                 note={t('buffer.equation', { pka: fmt(out.pKa, 2), log: fmt(Math.log10(out.ratio), 3) })}
                 warning={[!out.inRange && t('buffer.warning'), real && !real.inDaviesRange && t('buffer.tooSalty')].filter(Boolean).join(' · ') || null}

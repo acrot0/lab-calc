@@ -157,7 +157,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
         }))}
         actions={
           <>
-            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M}>{t('common.calc')}</button>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M}>{t('common.saveResult')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" aria-expanded={showHydrate} onClick={() => setShowHydrate((v) => !v)}>{t('weigh.hydrateTitle')}</button>
             {out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setLabelOpen(true)}><Icons.meta aria-hidden="true" /> {t('label.button')}</button>}
@@ -199,8 +199,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
               { label: t('common.molarMass'), value: fmt(out.molarMass, 3), unit: 'g/mol', raw: out.molarMass },
               { label: t('weigh.amount'), value: fmtSci(out.moles, 4), unit: 'mol', raw: out.moles },
               { label: t('weigh.finalVolume'), value: out.finalVolumeMl, unit: 'mL', raw: out.finalVolumeMl },
-            ]}
-            onSave={run} locale={locale}
+            ]} locale={locale}
           >
             <StockDeduction allowed={canDeduct} bottle={selectedBottle} amount={actualMassG ?? out.massG} unit="g" run={run} />
             {onPrefill && live.res.inputs.molarity > 0 && (

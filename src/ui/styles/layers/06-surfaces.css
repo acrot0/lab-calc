@@ -532,11 +532,45 @@
   }
 
   .topbar-actions {
+    position: relative;
     margin-left: auto;
     display: flex;
     align-items: center;
     gap: var(--s2);
     flex-shrink: 0;
+  }
+
+  .topbar-save-status {
+    position: absolute;
+    inset-inline-end: 100%;
+    inset-block-start: 50%;
+    translate: 0 -50%;
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    padding: var(--s1) var(--s2);
+    border-radius: var(--r-full);
+    background: var(--surface);
+    color: var(--ink-soft);
+    font-size: var(--fs-2xs);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .topbar-save-dot {
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .topbar-save-dot { animation: save-pulse 1.2s ease-in-out infinite alternate; }
+    @keyframes save-pulse { to { opacity: 0.4; } }
+  }
+
+  @media (width < 1024px) {
+    .topbar-save-label { position: absolute; clip-path: inset(50%); }
   }
 
   .nav-group-dot {

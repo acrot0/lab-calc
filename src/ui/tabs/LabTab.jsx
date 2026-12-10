@@ -219,7 +219,7 @@ export default function LabTab({ onRecord, onSave, restored, resetSignal, theme 
         actions={
           <>
             <button type="button" className="lc-btn lc-btn--primary primary" onClick={run}>{t('common.calc')}</button>
-            {benchData && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setBenchOpen(true)}><Icons.scale size={ICON_SIZE.inline} aria-hidden="true" /> {t('bench.open')}</button>}
+            {benchData && <button type="button" className="lc-btn lc-btn--ghost" onClick={(e) => { e.currentTarget.focus(); setBenchOpen(true); }}><Icons.scale size={ICON_SIZE.inline} aria-hidden="true" /> {t('bench.open')}</button>}
             {shown?.mode === 'equalizer' && <button type="button" className="lc-btn lc-btn--ghost" onClick={exportEqCsv}>{t('uiV3.labEqExportCsv')}</button>}
           </>
         }

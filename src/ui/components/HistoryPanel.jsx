@@ -1,3 +1,4 @@
+import { useOverlayFocus } from '../use-overlay-focus.mjs';
 import { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -108,30 +109,56 @@ const Report = lazy(() => import('./Report.jsx'));
 function ScaleMenu({ entry, summary, onScale }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  const firstItemRef = useRef(null);
+  useOverlayFocus(open, firstItemRef, triggerRef);
+  const close = () => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (!open) return undefined;
+    const onOutside = (event) => {
+      if (!rootRef.current?.contains(event.target)) {
+        setOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [open]);
   const preserved = preservedKeys(replayInputs(entry));
   return (
-    <span className="scale-wrap">
+    <span className="scale-wrap" ref={rootRef} onKeyDown={(e) => {
+      if (open && e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    }}>
       <button
+        ref={triggerRef}
         type="button"
         className="icon-btn"
         title={t('history.scaleHint')}
         aria-label={`${t('history.scale')}: ${summary}`}
         aria-expanded={open}
         aria-haspopup="menu"
-        onClick={() => setOpen((v) => !v)}
+        onClick={(e) => { e.currentTarget.focus(); setOpen((v) => !v); }}
       >
         <Icons.scale size={ICON_SIZE.inline} aria-hidden="true" />
       </button>
       {open && (
         <div className="scale-menu" role="menu">
           <div className="scale-menu-hint">{t('history.scaleHint')}</div>
-          {SCALE_FACTORS.map((factor) => (
+          {SCALE_FACTORS.map((factor, index) => (
             <button
+              ref={index === 0 ? firstItemRef : undefined}
               key={factor}
               type="button"
               role="menuitem"
               className="scale-menu-item"
-              onClick={() => { setOpen(false); onScale(entry, factor); }}
+              onClick={() => { close(); onScale(entry, factor); }}
             >
               {t('history.scaleFactor', { factor })}
             </button>
@@ -162,7 +189,7 @@ export default function HistoryPanel({
 }) {
   const { t, locale } = useI18n();
   const closeMobileRef = useRef(null);
-  useEffect(() => { if (onCloseMobile) closeMobileRef.current?.focus(); }, [onCloseMobile]);
+  useOverlayFocus(Boolean(onCloseMobile), closeMobileRef);
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState(null);
