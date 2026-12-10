@@ -552,6 +552,15 @@ export const zh = {
     worked_bioGibsonMix: '总体积 = {total} µL = {mm} µL (2× 预混液) + {dna} µL (DNA) + {water} µL (水)',
   },
   weigh: {
+    audit: '计划与实称',
+    retarget: '实称反推',
+    balanceReading: '天平实称质量（g）',
+    purityInput: '试剂纯度（%）',
+    anchor: '锁定条件',
+    lockConcentration: '锁浓度 · 改定容体积',
+    lockVolume: '锁容量瓶 · 算实得浓度',
+    retargetResult: '定容 {volume} mL · {concentration} mol/L',
+    flaskExceeded: '修正后体积比原计划多 {delta} mL，原容量瓶无法容纳。请用合适的校准量器定容，或锁定原体积查看实得浓度。最接近的标准容量瓶为 {nearest} mL。',
     title: '称量配制',
     targetMolarity: '目标浓度 (mol/L)',
     finalVolume: '定容体积 (mL)',
@@ -2166,6 +2175,9 @@ export const zh = {
     err_unknown: '更新失败，原因不明。可以稍后重试。',
   },
   fields: {
+    actualMassG: '实称质量（g）',
+    retargetMode: '锁定配液条件',
+    massDeltaPct: '质量偏差（%）',
     livePerMl: '活细胞密度',
     cellsPerWell: '每孔活细胞数',
     volumePerWellMl: '每孔终体积',
@@ -3004,6 +3016,7 @@ export const zh = {
   },
 
   errors: {
+    retargetInvalidMode: '请选择锁定浓度或锁定定容体积。',
     bench: {
       stockTooDilute: '母液浓度过低，无法配到所选终体积。',
       mixOverfill: '试剂体积之和超过每管总体积。',

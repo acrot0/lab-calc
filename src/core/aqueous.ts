@@ -11,7 +11,7 @@
  */
 
 import { planPipetteTransfer, type PipetteTransferPlan } from './bench';
-import { fail, requireFinite, requireNonNegative, requirePositive } from './errors';
+import { fail, requireFinite, requireNonNegative, requirePositive, requireRange } from './errors';
 import { molarMass } from './formula';
 import { brentRoot } from './linalg-opt';
 
@@ -109,6 +109,71 @@ export function stockFromSolid({
 }): StockFromSolidResult {
   const { massG, molarMass: M, moles } = massForMolarity({ formula, molarity, volumeMl });
   return { massG, molarMass: M, moles, finalVolumeMl: volumeMl };
+}
+
+export type RetargetMode = 'lock-concentration' | 'lock-volume';
+
+export interface GravimetricRetargetInput {
+  readonly formula: string;
+  readonly plannedMolarity: number;
+  readonly plannedVolumeMl: number;
+  readonly actualMassG: number;
+  readonly purityPct?: number;
+  readonly mode: RetargetMode;
+}
+
+export interface GravimetricRetargetResult {
+  readonly mode: RetargetMode;
+  readonly molarMass: number;
+  readonly purityPct: number;
+  readonly effectiveMassG: number;
+  readonly plannedMassG: number;
+  readonly massDeltaG: number;
+  readonly massDeltaPct: number;
+  readonly actualMoles: number;
+  readonly actualVolumeMl: number;
+  readonly actualMolarity: number;
+  readonly volumeDeltaMl: number;
+  readonly nearestFlaskMl: number;
+  readonly exceedsStandardFlask: boolean;
+  readonly deviationSeverity: 'ok' | 'warn' | 'high';
+}
+
+const STANDARD_FLASKS_ML = [5, 10, 25, 50, 100, 250, 500, 1000, 2000];
+
+/** Close the mass balance for the specified hydrate, purity and constraint. */
+export function retargetFromActualMass(input: GravimetricRetargetInput): GravimetricRetargetResult {
+  const { formula, plannedMolarity, plannedVolumeMl, actualMassG, purityPct = 100, mode } = input;
+  requirePositive(plannedMolarity, 'molarity');
+  requirePositive(plannedVolumeMl, 'volumeMl');
+  requirePositive(actualMassG, 'actualMassG');
+  requireRange(purityPct, 'purityPct', 0, 100, { minInclusive: false });
+  if (mode !== 'lock-concentration' && mode !== 'lock-volume') fail('retargetInvalidMode');
+  const M = molarMass(formula);
+  const purity = purityPct / 100;
+  const plannedMassG = plannedMolarity * (plannedVolumeMl / 1000) * M / purity;
+  const effectiveMassG = actualMassG * purity;
+  const actualMoles = effectiveMassG / M;
+  requirePositive(plannedMassG, 'massG');
+  requirePositive(actualMoles, 'moles');
+  const massDeltaG = actualMassG - plannedMassG;
+  const massDeltaPct = (massDeltaG / plannedMassG) * 100;
+  requireFinite(massDeltaPct, 'massDeltaPct');
+  const ratio = actualMassG / plannedMassG;
+  const lockConcentration = mode === 'lock-concentration';
+  const actualVolumeMl = lockConcentration ? plannedVolumeMl * ratio : plannedVolumeMl;
+  const actualMolarity = lockConcentration ? plannedMolarity : plannedMolarity * ratio;
+  requirePositive(actualVolumeMl, 'volumeMl');
+  requirePositive(actualMolarity, 'molarity');
+  const nearestFlaskMl = STANDARD_FLASKS_ML.reduce((nearest, candidate) =>
+    Math.abs(candidate - actualVolumeMl) < Math.abs(nearest - actualVolumeMl) ? candidate : nearest);
+  const deviation = Math.abs(massDeltaPct);
+  return {
+    mode, molarMass: M, purityPct, effectiveMassG, plannedMassG, massDeltaG, massDeltaPct,
+    actualMoles, actualVolumeMl, actualMolarity, volumeDeltaMl: actualVolumeMl - plannedVolumeMl,
+    nearestFlaskMl, exceedsStandardFlask: lockConcentration && actualVolumeMl > plannedVolumeMl,
+    deviationSeverity: deviation <= 2 ? 'ok' : deviation <= 10 ? 'warn' : 'high',
+  };
 }
 
 export interface HydrateConvertInput {

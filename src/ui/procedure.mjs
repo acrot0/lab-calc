@@ -210,6 +210,23 @@ export function procedureFor(record, locale = 'zh') {
   const recipe = RECIPES[record?.kind];
   if (!recipe) return null;
   const values = valuesFor(record);
+  const audit = record.outputs?.gravimetricAudit;
+  const measured = audit?.actual;
+  if (record.kind === 'stockFromSolid' && values.formula && measured
+      && [measured.massG, measured.molarity, measured.volumeMl].every((value) => Number.isFinite(value) && value > 0)) {
+    const mass = `${fmtSci(measured.massG, 6)} g`;
+    const volume = `${fmtSci(measured.volumeMl, 6)} mL`;
+    const concentration = `${fmtSci(measured.molarity, 6)} mol/L`;
+    return locale === 'en' ? {
+      title: `Prepare ${volume} of ${concentration} ${values.formula} from actual mass`,
+      steps: [`Verify the recorded ${mass} of ${values.formula} and transfer it quantitatively.`,
+        `Dissolve and make up to a final volume of ${volume} using suitable calibrated glassware, then mix.`],
+    } : {
+      title: `按实称质量配制 ${volume} ${concentration} ${values.formula} 溶液`,
+      steps: [`核对已记录的 ${mass} ${values.formula}，定量转移。`,
+        `溶解后用合适的校准量器定容至 ${volume}，再混匀。`],
+    };
+  }
   /*
    * A serial dilution has no single "final volume" — each tube holds the same
    * volume, and it is that per-step volume the steps name. Aliased here rather

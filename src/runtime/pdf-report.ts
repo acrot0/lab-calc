@@ -5,6 +5,7 @@ import { svgMarkupToPngBlob } from './svg-raster';
 import { GHS_CODES, GHS_REGISTRY } from '../ui/assets/ghs';
 import { fieldLabel } from '../ui/field-labels.mjs';
 import { procedureFor } from '../ui/procedure.mjs';
+import { gravimetricAuditLines } from '../ui/gravimetric-audit.mjs';
 
 type ReportSections = {
   title: string; inputs: string; outputs: string; checks: string; hazards: string; hazardsUnmarked: string;
@@ -123,7 +124,18 @@ export async function makeSopPdf(entry: Entry, locale: 'en' | 'zh', sections: Re
     }
   } else {
     await table(sections.inputs, { ...copy.inputs, ...copy.meta });
-    await table(sections.outputs, copy.outputs ?? {});
+    const { gravimetricAudit, ...outputs } = copy.outputs ?? {};
+    if ((copy.kind === 'stockFromSolid' || copy.kind === 'massForMolarity') && typeof outputs.actualMassG === 'number') {
+      const { actualMassG: purityAdjustedPlan, ...remaining } = outputs;
+      await table(sections.outputs, remaining);
+      await write(`${locale === 'zh' ? '纯度修正后的计划称量' : 'Purity-adjusted planned mass'}  ${purityAdjustedPlan} g`);
+    } else await table(sections.outputs, outputs);
+    const audit = gravimetricAuditLines(gravimetricAudit, locale);
+    if (audit.length) {
+      await write(locale === 'zh' ? '计划与实称' : 'Planned vs actual', true);
+      for (const line of audit) await write(line);
+      y += 8;
+    }
   }
   await write(sections.checks, true);
   const steps = scalableRecipe && Array.isArray(copy.outputs?.steps) ? copy.outputs.steps : procedureFor(copy, locale)?.steps ?? [];

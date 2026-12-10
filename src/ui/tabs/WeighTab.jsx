@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { stockFromSolid, hydrateConvert } from '../../core/aqueous';
+import { stockFromSolid, hydrateConvert, retargetFromActualMass } from '../../core/aqueous';
 import { formatFormulaNotation, molarMass, molarMassBreakdown } from '../../core/formula';
 import { molarMassUncertainty, productUncertainty, glasswareUncertainty, weighingUncertainty } from '../../core/uncertainty';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
@@ -12,6 +12,7 @@ import { normalizeInventory, expiryStatus, daysLeft } from '../inventory.mjs';
 import { fmt, fmtSci, fmtMeasured, n } from '../format.mjs';
 import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
+import { gravimetricAuditLines } from '../gravimetric-audit.mjs';
 import { recordSummary } from '../summaries.mjs';
 
 import { useLedgerData } from '../state/ledger-data.jsx';
@@ -39,6 +40,9 @@ const makeInitial = (r) => ({
   formula: r?.formula ?? 'NaCl',
   molarity: r?.molarity != null ? String(r.molarity) : '0.5',
   volume: r?.volumeMl != null ? String(r.volumeMl) : '500',
+  actualMass: r?.actualMassG == null ? '' : String(r.actualMassG),
+  purity: r?.purityPct == null ? '100' : String(r.purityPct),
+  retargetMode: r?.retargetMode === 'lock-volume' ? 'lock-volume' : 'lock-concentration',
   flaskMl: '500', flaskGrade: 'A', tempC: '20', readabilityG: '0.0001', linearityG: '0.0002',
   hydFormula: 'MgCl2', hydWaters: '6', hydMassG: '1.000',
 });
@@ -48,18 +52,21 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => makeInitial(restored));
   const [submittedErr, setSubmittedErr] = useState(null);
+  const [retargetOpen, setRetargetOpen] = useState(restored?.actualMassG != null);
   const [uncOpen, setUncOpen] = useState(false);
   const [showHydrate, setShowHydrate] = useState(false);
   const [labelOpen, setLabelOpen] = useState(false);
   const [shelfItems] = useLedgerData('inventory', normalizeInventory);
   const [selectedBottleId, setSelectedBottleId] = useState(restored?.inventoryId ?? '');
-  const mountedRef = useRef(false);
+  const lastReset = useRef(resetSignal);
   const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
 
   useEffect(() => {
-    if (!mountedRef.current) { mountedRef.current = true; return; }
-    setF(makeInitial(null));
-    setSelectedBottleId('');
+    if (lastReset.current === resetSignal) return;
+    lastReset.current = resetSignal;
+    setF(makeInitial(restored));
+    setRetargetOpen(restored?.actualMassG != null);
+    setSelectedBottleId(restored?.inventoryId ?? '');
     setSubmittedErr(null);
   }, [resetSignal]);
 
@@ -79,13 +86,35 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   }, [f.formula, f.molarity, f.volume, M, t]);
 
   const out = live.res?.outputs ?? null;
-  const err = submittedErr ?? live.err;
 
   const selectedBottle = useMemo(() => shelfItems.find((i) => i.id === selectedBottleId) ?? null, [shelfItems, selectedBottleId]);
   const bottleStatus = selectedBottle ? expiryStatus(selectedBottle) : 'none';
   const bottleDays = selectedBottle?.expiry ? daysLeft(selectedBottle.expiry) : null;
-  const purityPct = selectedBottle?.purity ? Number(selectedBottle.purity) : NaN;
-  const actualMassG = out && Number.isFinite(purityPct) && purityPct > 0 && purityPct < 100 ? out.massG / (purityPct / 100) : null;
+  const plannedBottlePurity = selectedBottle?.purity ? Number(selectedBottle.purity) : NaN;
+  const purityPct = selectedBottle?.purity ? plannedBottlePurity : n(f.purity);
+  const correctedPlannedMassG = out && plannedBottlePurity > 0 && plannedBottlePurity < 100 ? out.massG / (plannedBottlePurity / 100) : null;
+  const retarget = useMemo(() => {
+    if (!retargetOpen || !live.res || f.actualMass.trim() === '') return { result: null, error: null };
+    try {
+      return { result: retargetFromActualMass({
+        formula: f.formula, plannedMolarity: live.res.inputs.molarity,
+        plannedVolumeMl: live.res.inputs.volumeMl, actualMassG: n(f.actualMass),
+        purityPct, mode: f.retargetMode,
+      }), error: null };
+    } catch (error) { return { result: null, error: errorMessage(error, t) }; }
+  }, [retargetOpen, live.res, f.formula, f.actualMass, f.retargetMode, purityPct, t]);
+  const actual = retarget.result;
+  const audit = actual ? {
+    planned: { massG: actual.plannedMassG, molarity: live.res.inputs.molarity, volumeMl: live.res.inputs.volumeMl },
+    actual: { massG: n(f.actualMass), molarity: actual.actualMolarity, volumeMl: actual.actualVolumeMl },
+    massDeltaPct: actual.massDeltaPct, retargetMode: actual.mode,
+  } : null;
+  const prepInputs = actual
+    ? { ...live.res.inputs, molarity: actual.actualMolarity, volumeMl: actual.actualVolumeMl }
+    : live.res?.inputs;
+  const prepOut = actual ? { ...out, gravimetricAudit: audit } : out;
+  const err = submittedErr ?? live.err;
+
   const bottleMeta = useMemo(() => (selectedBottle ? { reagentName: selectedBottle.name, reagentLot: selectedBottle.lot, reagentLocation: selectedBottle.location, reagentPurity: selectedBottle.purity || undefined } : null), [selectedBottle]);
 
   const budget = useMemo(() => {
@@ -115,9 +144,9 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   const labelInitial = useMemo(() => {
     if (!out) return null;
     const title = selectedBottle?.name ? (f.formula && !selectedBottle.name.includes(f.formula) ? `${selectedBottle.name} (${f.formula})` : selectedBottle.name) : f.formula;
-    const massText = actualMassG !== null ? `${fmtSci(actualMassG, 4)} ${t('weigh.unit')} (${selectedBottle.purity}%)` : `${fmtSci(out.massG, 3)} ${t('weigh.unit')}`;
-    return { title, concentration: `${fmtSci(n(f.molarity), 4)} mol/L · ${out.finalVolumeMl} mL`, summary: `${massText} · ${t('weigh.note', { volume: out.finalVolumeMl })}`, bottleId: selectedBottle?.id, expiry: selectedBottle?.expiry, lot: selectedBottle?.lot ?? '', location: selectedBottle?.location ?? '', storage: 'RT' };
-  }, [out, selectedBottle, f.formula, actualMassG, f.molarity, t]);
+    const massText = `${fmtSci(audit?.actual.massG ?? correctedPlannedMassG ?? out.massG, 4)} ${t('weigh.unit')}`;
+    return { title, concentration: `${fmtSci(prepInputs.molarity, 4)} mol/L · ${fmtSci(prepInputs.volumeMl, 6)} mL`, summary: `${massText} · ${t('weigh.note', { volume: fmtSci(prepInputs.volumeMl, 6) })}`, bottleId: selectedBottle?.id, expiry: selectedBottle?.expiry, lot: selectedBottle?.lot ?? '', location: selectedBottle?.location ?? '', storage: 'RT' };
+  }, [out, selectedBottle, f.formula, audit, correctedPlannedMassG, prepInputs, t]);
 
   function handlePickBottle(id) { setSelectedBottleId(id); const b = shelfItems.find((i) => i.id === id); if (b?.formula) set('formula')(b.formula); }
   function handleFormulaChange(next) { set('formula')(next); if (selectedBottle?.formula && next.trim() !== selectedBottle.formula.trim()) setSelectedBottleId(''); }
@@ -131,7 +160,10 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
     try {
       const inputs = { formula: f.formula, molarity: n(f.molarity), volumeMl: n(f.volume) };
       const calculated = stockFromSolid(inputs);
-      const r = { ...calculated, ...(actualMassG == null ? {} : { actualMassG }),
+      if (retargetOpen && !actual) return;
+      if (audit) Object.assign(inputs, { actualMassG: audit.actual.massG, purityPct, retargetMode: actual.mode });
+      const r = { ...calculated, ...(correctedPlannedMassG == null ? {} : { actualMassG: correctedPlannedMassG }),
+        ...(audit ? { gravimetricAudit: audit } : {}),
         ...(budget ? { standardUncertaintyG: budget.balance.unc } : {}) };
       setSubmittedErr(null);
       const entry = { kind: 'stockFromSolid', inputs, outputs: r, summary: recordSummary({ kind: 'stockFromSolid', inputs, outputs: r }, t) };
@@ -142,6 +174,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   }
 
   const measured = out && uncOpen && budget ? fmtMeasured(out.massG, budget.balance.unc, { unit: ` ${t('weigh.unit')}` }) : null;
+  const retargetValue = actual?.mode === 'lock-concentration' ? actual.actualVolumeMl : actual?.actualMolarity;
 
   return (
     <Workbench hasOutput={Boolean(out || err || showHydrate)}>
@@ -152,16 +185,16 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
           apply: () => {
             setSelectedBottleId('');
             setSubmittedErr(null);
-            setF((state) => ({ ...state, formula, molarity: '0.1', volume: '100' }));
+            setF((state) => ({ ...state, formula, molarity: '0.1', volume: '100', actualMass: '' }));
           },
         }))}
         actions={
           <>
-            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M}>{t('common.saveResult')}</button>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M || (retargetOpen && !actual)}>{t('common.saveResult')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" aria-expanded={showHydrate} onClick={() => setShowHydrate((v) => !v)}>{t('weigh.hydrateTitle')}</button>
             {out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setLabelOpen(true)}><Icons.meta aria-hidden="true" /> {t('label.button')}</button>}
-            <ProcedureFlow kind="stockFromSolid" inputs={{ formula: f.formula, molarity: n(f.molarity), volumeMl: n(f.volume) }} outputs={out} theme={theme} />
+            <ProcedureFlow kind="stockFromSolid" inputs={live.res?.inputs} outputs={prepOut} theme={theme} />
           </>
         }
       >
@@ -181,6 +214,15 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
           <FieldControl kind="text" label={t('common.formula')} value={f.formula} onChange={handleFormulaChange} placeholder={t('common.formulaPlaceholder')} hint={M ? `${t('common.molarMass')} ${M.toFixed(3)} g/mol` : t('common.formulaPlaceholder')} error={parsed.error} fullWidth />
           <FieldControl kind="number" label={t('weigh.targetMolarity')} value={f.molarity} onChange={set('molarity')} min="0" />
           <FieldControl kind="number" label={t('weigh.finalVolume')} value={f.volume} onChange={set('volume')} min="0" />
+          {out && <FieldControl kind="toggle" fullWidth label={t('weigh.retarget')} value={retargetOpen} onChange={setRetargetOpen} />}
+          {out && retargetOpen && <>
+            <FieldControl kind="number" label={t('weigh.balanceReading')} value={f.actualMass} min="0" error={retarget.error} onChange={set('actualMass')} />
+            <FieldControl kind="number" label={t('weigh.purityInput')} value={selectedBottle?.purity || f.purity} min="0" max="100" disabled={Boolean(selectedBottle?.purity)} onChange={set('purity')} />
+            <FieldControl kind="segmented" fullWidth label={t('weigh.anchor')} value={f.retargetMode} onChange={set('retargetMode')} options={[
+              { value: 'lock-concentration', label: t('weigh.lockConcentration') },
+              { value: 'lock-volume', label: t('weigh.lockVolume') },
+            ]} />
+          </>}
           <div className="lc-field--full"><NormalityDisclosure onApply={set('molarity')} /></div>
         </div>
       </WorkbenchForm>
@@ -189,22 +231,32 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
         {out ? (
           <ResultCard
             provenance="atomic"
-            title={t('tabs.weigh')} value={measured?.value ?? fmtSci(out.massG, 3)} raw={out.massG} unit={t('weigh.unit')}
-            recipe={{ kind: 'stockFromSolid', inputs: live.res.inputs }}
-            uncertainty={measured?.uncText || undefined}
-            uncertaintyDetail={uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
-            note={t('weigh.note', { volume: out.finalVolumeMl })}
+            title={t(actual ? 'weigh.retarget' : 'tabs.weigh')}
+            value={actual ? fmtSci(retargetValue, 6) : measured?.value ?? fmtSci(out.massG, 3)}
+            raw={retargetValue ?? out.massG}
+            unit={actual ? (actual.mode === 'lock-concentration' ? 'mL' : 'mol/L') : t('weigh.unit')}
+            recipe={{ kind: 'stockFromSolid', inputs: prepInputs }}
+            uncertainty={actual ? undefined : measured?.uncText || undefined}
+            uncertaintyDetail={!actual && uncOpen && budget ? `${t('unc.uncRelative')} ${fmtSci(budget.relative * 100, 3)}%` : undefined}
+            note={actual ? undefined : t('weigh.note', { volume: out.finalVolumeMl })}
             rows={[
-              ...(actualMassG !== null ? [{ label: t('weigh.actualMass', { purity: selectedBottle.purity }), value: fmtSci(actualMassG, 4), unit: t('weigh.unit'), raw: actualMassG }] : []),
+              ...(correctedPlannedMassG !== null && !audit ? [{ label: t('weigh.actualMass', { purity: selectedBottle.purity }), value: fmtSci(correctedPlannedMassG, 4), unit: t('weigh.unit'), raw: correctedPlannedMassG }] : []),
               { label: t('common.molarMass'), value: fmt(out.molarMass, 3), unit: 'g/mol', raw: out.molarMass },
-              { label: t('weigh.amount'), value: fmtSci(out.moles, 4), unit: 'mol', raw: out.moles },
-              { label: t('weigh.finalVolume'), value: out.finalVolumeMl, unit: 'mL', raw: out.finalVolumeMl },
+              { label: t('weigh.amount'), value: fmtSci(actual?.actualMoles ?? out.moles, 4), unit: 'mol', raw: actual?.actualMoles ?? out.moles },
+              { label: t('weigh.finalVolume'), value: fmtSci(prepInputs.volumeMl, 6), unit: 'mL', raw: prepInputs.volumeMl },
             ]} locale={locale}
           >
-            <StockDeduction allowed={canDeduct} bottle={selectedBottle} amount={actualMassG ?? out.massG} unit="g" run={run} />
+            {audit && <section className="lc-result-support" aria-label={t('weigh.retarget')}>
+              <strong>{t('weigh.retargetResult', { volume: fmtSci(actual.actualVolumeMl, 6), concentration: fmtSci(actual.actualMolarity, 6) })}</strong>
+              <div className={'lc-banner' + (actual.deviationSeverity === 'ok' ? '' : ' lc-banner--warn')}>
+                <div>{gravimetricAuditLines(audit, locale).map((line) => <div key={line}>{line}</div>)}</div>
+              </div>
+              {actual.exceedsStandardFlask && <p className="lc-result-note">{t('weigh.flaskExceeded', { nearest: actual.nearestFlaskMl, delta: fmtSci(actual.volumeDeltaMl, 6) })}</p>}
+            </section>}
+            {(!retargetOpen || audit) && <StockDeduction allowed={canDeduct} bottle={selectedBottle} amount={audit?.actual.massG ?? correctedPlannedMassG ?? out.massG} unit="g" run={run} />}
             {onPrefill && live.res.inputs.molarity > 0 && (
               <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('dilute', {
-                stockConc: live.res.inputs.molarity, title: live.res.inputs.formula,
+                stockConc: prepInputs.molarity, title: prepInputs.formula,
                 targetConc: '', targetVolumeMl: '',
               })}>{t('dilute.useWeighedStock')}</button>
             )}

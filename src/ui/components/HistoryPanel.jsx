@@ -1,4 +1,5 @@
 import { useOverlayFocus } from '../use-overlay-focus.mjs';
+import { gravimetricAuditLines } from '../gravimetric-audit.mjs';
 import { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -1046,6 +1047,7 @@ export default function HistoryPanel({
               const e = shown[virtualRow.index];
               if (!e) return null;
               const summary = recordSummary(e, t);
+              const audit = gravimetricAuditLines(e.outputs?.gravimetricAudit, locale);
               return (
                 <div
                   key={e.id}
@@ -1065,6 +1067,10 @@ export default function HistoryPanel({
                     <div className="body">
                       <div className="summary">{summary}</div>
                       <div className="when">{new Date(e.at).toLocaleString()}</div>
+                      {audit.length > 0 && <details className="history-note">
+                        <summary>{t('weigh.audit')}</summary>
+                        {audit.map((line) => <div key={line}>{line}</div>)}
+                      </details>}
                       {typeof e.note === 'string' && e.note.trim() !== '' && (
                         <div className="history-note">
                           {noteTags(e.note).length === 0

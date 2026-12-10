@@ -135,6 +135,7 @@ export function scaleInputs(inputs, factor) {
   const src = inputs && typeof inputs === 'object' ? inputs : {};
   const out = {};
   for (const [key, value] of Object.entries(src)) {
+    if (src.retargetMode && ['actualMassG', 'purityPct', 'retargetMode'].includes(key)) continue;
     if (typeof value !== 'number' || !Number.isFinite(value)) {
       out[key] = value;
       continue;

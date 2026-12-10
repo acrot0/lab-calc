@@ -558,6 +558,15 @@ export const en = {
     worked_bioGibsonMix: 'V_total = {total} µL = {mm} µL (2× Mix) + {dna} µL (DNA) + {water} µL (H₂O)',
   },
   weigh: {
+    audit: 'Planned vs actual',
+    retarget: 'Recalculate from actual mass',
+    balanceReading: 'Actual balance reading (g)',
+    purityInput: 'Reagent purity (%)',
+    anchor: 'Keep fixed',
+    lockConcentration: 'Keep concentration',
+    lockVolume: 'Keep final volume',
+    retargetResult: '{volume} mL at {concentration} mol/L',
+    flaskExceeded: 'The original flask is too small. The final volume increases by {delta} mL. Use suitable calibrated glassware or keep the original volume to see the resulting concentration. Nearest standard flask: {nearest} mL.',
     title: 'Weigh out',
     targetMolarity: 'Target concentration (mol/L)',
     finalVolume: 'Final volume (mL)',
@@ -2153,6 +2162,9 @@ export const en = {
     err_unknown: 'The update failed for an unknown reason. Trying again later is reasonable.',
   },
   fields: {
+    actualMassG: 'Actual mass (g)',
+    retargetMode: 'Fixed preparation constraint',
+    massDeltaPct: 'Mass deviation (%)',
     livePerMl: 'Live cell density',
     cellsPerWell: 'Live cells per well',
     volumePerWellMl: 'Volume per well',
@@ -2998,6 +3010,7 @@ export const en = {
   },
 
   errors: {
+    retargetInvalidMode: 'Choose a fixed concentration or a fixed final volume.',
     bench: {
       stockTooDilute: 'The stock concentration is too low for the selected final volume.',
       mixOverfill: 'Reagent volumes exceed the volume per reaction.',
