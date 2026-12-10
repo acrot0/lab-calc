@@ -157,7 +157,7 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
                   <FieldControl kind="segmented" label={t('series.plateDirection')} value={f.direction} onChange={set('direction')} fullWidth options={[{ value: 'across', label: t('series.plateAcross') }, { value: 'down', label: t('series.plateDown') }]} />
                 </div>
                 <Suspense fallback={<p role="status">{t('plateStudio.loading')}</p>}>
-                  <PlateMap spec={plateSpec} theme={theme} onPrefill={onPrefill} />
+                  <PlateMap spec={plateSpec} theme={theme} onPrefill={onPrefill} timerLabel={restored?.title} />
                 </Suspense>
               </section>
             )}

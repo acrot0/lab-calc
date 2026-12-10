@@ -66,7 +66,12 @@ it('applies a search to the current tab and passes a stock through dilution, pla
   await type(field('目标体积'), '50');
   await click(inWorkbench('用作 96 孔板母液'));
   await vi.waitFor(() => expect(field('母液浓度')?.value).toBe('0.07'));
-  await click(inWorkbench('设置孔板计时'));
+  const timerButton = await vi.waitFor(() => {
+    const button = inWorkbench('设置孔板计时');
+    expect(button).toBeTruthy();
+    return button;
+  });
+  await click(timerButton);
   await vi.waitFor(() => {
     expect(document.querySelector('.timer-form input')?.value).toBe('CuSO4·5H2O');
     expect(document.querySelectorAll('.timer-form input')[1]?.value).toBe('');

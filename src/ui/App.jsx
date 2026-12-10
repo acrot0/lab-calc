@@ -489,7 +489,8 @@ export default function App({ store: storeProp, ledger = null }) {
               <span className="topbar-crumb-tab">{t(`tabs.${active.id}`)}</span>
             </nav>
           </div>
-          <button type="button" className="control topbar-search" onClick={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} aria-haspopup="dialog">
+          <button type="button" className="control topbar-search" onClick={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} aria-haspopup="dialog"
+            title={`${t('quickJump.title')} (Ctrl+K)`}>
             <Icons.search size={ICON_SIZE.control} aria-hidden="true" />
             <span>{t('quickJump.title')}</span>
             <kbd aria-hidden="true">Ctrl K</kbd>

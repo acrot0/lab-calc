@@ -101,7 +101,7 @@ function matrixCsv(plate) {
   return [header, ...rows].join('\r\n') + '\r\n';
 }
 
-export default function PlateMap({ spec, theme, onPrefill }) {
+export default function PlateMap({ spec, theme, onPrefill, timerLabel }) {
   const { t } = useI18n();
   const [format, setFormat] = useState(96);
   const [unit, setUnit] = useState('mM');
@@ -182,7 +182,7 @@ export default function PlateMap({ spec, theme, onPrefill }) {
           </button>
           <button type="button" className="lc-btn lc-btn--sm" onClick={() => void download(exportOpentronsTransferCsv, 'transfer_map.csv', 'text/csv;charset=utf-8')}>Opentrons CSV</button>
           <button type="button" className="lc-btn lc-btn--sm" onClick={() => void download(exportOpentronsPythonProtocol, 'lab_calc_plate.py', 'text/x-python;charset=utf-8')}>Opentrons Python</button>
-          {onPrefill && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('timers', { label: t('plateStudio.title') })}>{t('timers.usePlateLabel')}</button>}
+          {onPrefill && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('timers', { label: timerLabel || t('plateStudio.title') })}>{t('timers.usePlateLabel')}</button>}
           {onPrefill && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => onPrefill('lab', { mode: 'mix', reactions: plate.steps * plate.replicates })}>{t('bench.mixFromPlate')}</button>}
         </div>
         <div className="lc-studio-actions">
