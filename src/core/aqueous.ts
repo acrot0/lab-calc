@@ -143,13 +143,17 @@ const STANDARD_FLASKS_ML = [5, 10, 25, 50, 100, 250, 500, 1000, 2000];
 
 /** Close the mass balance for the specified hydrate, purity and constraint. */
 export function retargetFromActualMass(input: GravimetricRetargetInput): GravimetricRetargetResult {
-  const { formula, plannedMolarity, plannedVolumeMl, actualMassG, purityPct = 100, mode } = input;
+  return retargetWithMolarMass(input, molarMass(input.formula));
+}
+
+export function retargetWithMolarMass(input: Omit<GravimetricRetargetInput, 'formula'>, M: number): GravimetricRetargetResult {
+  const { plannedMolarity, plannedVolumeMl, actualMassG, purityPct = 100, mode } = input;
   requirePositive(plannedMolarity, 'molarity');
   requirePositive(plannedVolumeMl, 'volumeMl');
   requirePositive(actualMassG, 'actualMassG');
   requireRange(purityPct, 'purityPct', 0, 100, { minInclusive: false });
   if (mode !== 'lock-concentration' && mode !== 'lock-volume') fail('retargetInvalidMode');
-  const M = molarMass(formula);
+  requirePositive(M, 'molarMass');
   const purity = purityPct / 100;
   const plannedMassG = plannedMolarity * (plannedVolumeMl / 1000) * M / purity;
   const effectiveMassG = actualMassG * purity;

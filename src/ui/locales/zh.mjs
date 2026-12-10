@@ -3188,6 +3188,7 @@ export const zh = {
     rootNotBracketed: '求解区间 [{a}, {b}] 两端函数值同号，未包络根。',
     unknownActivityModel: '未知的活度系数模型「{activityModel}」。',
     workflowCycle: '流程步骤存在循环依赖。',
+    workflowEdgeRejected: '无法执行通往 {field} 的连线，请检查单位或上游结果。',
     workflowDuplicateStepId: '流程步骤 ID「{id}」重复。',
     correlationInvalidDiagonal: '相关矩阵对角线第 {index} 项必须为 1（当前为 {value}）。',
     correlationNotSymmetric: '相关矩阵不对称（({i}, {j}) = {a} ≠ {b}）。',
@@ -3226,6 +3227,14 @@ export const zh = {
     useResult: '引用结果',
   },
   workflow: {
+    topology: '实验步骤数据流',
+    reagentTotals: '固体称量 · {mass} g。稀释与孔板用稀释液 · {diluent} mL。',
+    compatible: '兼容输出',
+    unavailable: '不可连接的输出',
+    linkCycle: '会形成环路',
+    linkDimension: '量纲不兼容',
+    rejectedLink: '此连线不可用',
+    retargeted: '已按上游实称质量更新',
     presetsTitle: '常用实验流程模板',
     category: {
       chem: '化学',
@@ -3293,6 +3302,9 @@ export const zh = {
     saveRecord: '保存流程记录',
     benchTitle: '{name}（{scale}）',
     linkWarn: {
+      'dimension-mismatch': '输出 {source} 与输入 {field} 的物理量纲不兼容。',
+      missingTargetField: '输入 {field} 没有可用的连线单位。',
+      duplicateTarget: '输入 {field} 已连接一个来源。',
       invalidLinkSpec: '字段 {field} 的上游关联配置不完整。',
       selfLink: '字段 {field} 不能关联当前步骤自身。',
       forwardLink: '字段 {field} 只能关联排在前面的上游步骤。',

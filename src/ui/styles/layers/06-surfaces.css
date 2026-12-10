@@ -261,6 +261,18 @@
     border-block-end: 1px solid var(--rule);
   }
 
+  .lc-workflow-topology { display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .lc-workflow-anchor { scroll-margin-block-start: calc(var(--topbar-h) + var(--s5)); }
+  .lc-workflow-retargeted {
+    color: var(--accent);
+    margin-block-end: var(--s2);
+    font-size: var(--t-xs);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .lc-workflow-retargeted { animation: workflow-update var(--dur-fast) var(--ease-out); }
+    @keyframes workflow-update { from { opacity: 0.45; } }
+  }
+
   .dash-pulse-strip > div {
     display: flex;
     align-items: baseline;

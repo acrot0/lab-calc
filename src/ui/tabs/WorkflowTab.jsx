@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { WORKFLOW_PRESETS, WORKFLOW_STEP_TYPES, evaluateWorkflow, scaleWorkflowSteps } from '../../core/bench';
+import { WORKFLOW_PRESETS, WORKFLOW_STEP_TYPES, evaluateWorkflow, scaleWorkflowSteps, workflowPorts } from '../../core/bench';
+import { portFor, unitFactor } from '../../core/dag';
 import { FieldControl, ResultCard, Workbench, WorkbenchForm, WorkbenchOutput, WorkedSteps } from '../primitives';
 import BenchMode from '../components/BenchMode.jsx';
 import { Icons, ICON_SIZE } from '../icons.jsx';
@@ -43,17 +44,6 @@ const DEFAULT_STEP_INPUTS = {
   },
 };
 
-// Output fields emitted by each step type that downstream steps can link to.
-const EXPORTABLE_OUTPUTS = {
-  weigh: ['molarity', 'finalVolumeMl', 'massG', 'moles', 'molarMass'],
-  dilute: ['targetConc', 'stockVolumeMl', 'diluentVolumeMl', 'foldDilution'],
-  buffer: ['targetPh', 'totalMolarity', 'volumeMl', 'acidConc', 'baseConc'],
-  series: ['stockConc', 'finalConc', 'stepVolumeMl'],
-  plate: ['stockConc', 'transferUl', 'totalStockUl', 'totalDiluentUl'],
-  gel: ['totalResolvingMl', 'totalStackingMl', 'gelCount'],
-  gibson: ['masterMixUl', 'waterUl', 'assembledLengthBp'],
-};
-
 function cloneValue(value) {
   if (Array.isArray(value)) return value.map(cloneValue);
   if (value && typeof value === 'object') {
@@ -73,6 +63,7 @@ function cloneSteps(steps) {
     titleKey: step?.titleKey ?? null,
     inputs: cloneValue(step?.inputs ?? {}),
     links: Array.isArray(step?.links) ? step.links.map((l) => ({ ...l })) : [],
+    ...(step?.refs ? { refs: cloneValue(step.refs) } : {}),
   }));
 }
 
@@ -96,6 +87,7 @@ function formatStepSummary(stepEval, t) {
     case 'weigh':
       return [
         [t('workflow.out.massG'), `${fmtSci(output.massG, 3)} g`],
+        ...(output.gravimetricAudit ? [[t('workflow.field.molarity'), fmtSci(output.molarity, 5) + ' mol/L']] : []),
         [t('workflow.out.molarMass'), `${fmt(output.molarMass, 2)} g/mol`],
         [t('workflow.out.moles'), `${fmtSci(output.moles, 3)} mol`],
         [t('workflow.out.finalVolumeMl'), `${fmtSci(output.finalVolumeMl, 3)} mL`],
@@ -222,10 +214,29 @@ export default function WorkflowTab({ onRecord, restored }) {
     };
   }, [addOpen]);
 
+  const previousDag = useRef(null);
   const evaluation = useMemo(
-    () => evaluateWorkflow(steps, { scaleFactor }),
+    () => evaluateWorkflow(steps, { scaleFactor, previous: previousDag.current, reportCycle: true }),
     [steps, scaleFactor],
   );
+  useEffect(() => { previousDag.current = evaluation.dag; }, [evaluation]);
+
+  const fanout = useMemo(() => {
+    const graph = new Map(steps.map((step) => [step.id, []]));
+    for (const edge of evaluation.edgeDiagnostics) graph.get(edge.fromStepId)?.push(edge.toStepId);
+    return graph;
+  }, [steps, evaluation.edgeDiagnostics]);
+  const reaches = (from, to) => {
+    const queue = [from];
+    const seen = new Set(queue);
+    for (let index = 0; index < queue.length; index++) {
+      if (queue[index] === to) return true;
+      for (const next of fanout.get(queue[index]) ?? []) {
+        if (!seen.has(next)) { seen.add(next); queue.push(next); }
+      }
+    }
+    return false;
+  };
 
   const succeededCount = evaluation.totalSteps - evaluation.failedCount;
   const activePreset = WORKFLOW_PRESETS.find((p) => p.id === presetId) ?? null;
@@ -307,12 +318,13 @@ export default function WorkflowTab({ onRecord, restored }) {
   };
 
   const linkFieldFromUpstream = (stepIndex, targetField, sourceStepId, sourceField) => {
+    if (reaches(steps[stepIndex]?.id, sourceStepId)) return;
     setSteps((prev) => prev.map((s, i) => {
       if (i !== stepIndex) return s;
       const filtered = (s.links ?? []).filter((l) => l.targetField !== targetField);
       return {
         ...s,
-        links: [...filtered, { targetField, sourceStepId, sourceField, scale: 1 }],
+        links: [...filtered, { targetField, sourceStepId, sourceField, autoUnits: true }],
       };
     }));
     setLinkingTarget(null);
@@ -392,7 +404,7 @@ export default function WorkflowTab({ onRecord, restored }) {
   ), [evaluation.mergedBenchSteps]);
 
   const handleSaveRecord = () => {
-    if (!onRecord) return;
+    if (!onRecord || !evaluation.ok) return;
     onRecord({
       kind: 'workflow',
       inputs: {
@@ -415,14 +427,19 @@ export default function WorkflowTab({ onRecord, restored }) {
     const piped = stepEval?.pipedFields?.[fieldKey];
     const sourceIdx = piped ? steps.findIndex((s) => s.id === piped.sourceStepId) : -1;
     const isLinkingThis = linkingTarget?.stepIndex === stepIndex && linkingTarget?.fieldKey === fieldKey;
-    const upstreamOptions = steps.slice(0, stepIndex).flatMap((up, upIdx) => (
-      (EXPORTABLE_OUTPUTS[up.type] ?? []).map((outKey) => ({
-        key: `${up.id}:${outKey}`,
+    const currentLink = (step.links ?? []).find((link) => link.targetField === fieldKey);
+    const targetPort = portFor(workflowPorts(step).inputs, fieldKey);
+    const upstreamOptions = targetPort ? steps.flatMap((up, upIdx) => up.id === step.id ? [] :
+      Object.values(workflowPorts(up).outputs).map((port, index) => ({
+        key: upIdx + ':' + index,
         sourceStepId: up.id,
-        sourceField: outKey,
-        label: `#${upIdx + 1} ${t(`workflow.stepType.${up.type}`)} · ${t(`workflow.field.${outKey}`)}`,
-      }))
-    ));
+        sourceField: port.key,
+        factor: unitFactor(port, targetPort),
+        fromUnit: port.unit,
+        toUnit: targetPort.unit,
+        cycle: isLinkingThis && reaches(step.id, up.id),
+        label: '#' + (upIdx + 1) + ' ' + t('workflow.stepType.' + up.type) + ' · ' + t('workflow.field.' + port.key),
+      }))) : [];
 
     const displayVal = piped
       ? piped.value
@@ -430,7 +447,7 @@ export default function WorkflowTab({ onRecord, restored }) {
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        {piped && (
+        {(piped || currentLink) && (
           <div
             style={{
               display: 'flex',
@@ -447,7 +464,7 @@ export default function WorkflowTab({ onRecord, restored }) {
             }}
           >
             <span>
-              {piped.scale !== 1
+              {!piped ? t('workflow.rejectedLink') : piped.scale !== 1
                 ? t('workflow.pipedScaled', {
                   step: sourceIdx + 1,
                   field: t(`workflow.field.${piped.sourceField}`),
@@ -461,7 +478,7 @@ export default function WorkflowTab({ onRecord, restored }) {
             <button
               type="button"
               className="link-btn"
-              onClick={() => unlinkField(stepIndex, fieldKey, piped.value)}
+              onClick={() => unlinkField(stepIndex, fieldKey, piped?.value)}
               style={{ color: 'var(--accent)', fontWeight: 600 }}
             >
               <Icons.close size={ICON_SIZE.inline} aria-hidden="true" />
@@ -471,7 +488,7 @@ export default function WorkflowTab({ onRecord, restored }) {
         )}
         <FieldControl kind="number"
           id={`wf-${step.id}-${fieldKey}`}
-          label={t(labelKey)}
+          label={targetPort ? t(labelKey) + ' [' + targetPort.unit.replace('uL', 'µL') + ']' : t(labelKey)}
           value={displayVal}
           disabled={Boolean(piped)}
           hint={opts.hint}
@@ -479,7 +496,7 @@ export default function WorkflowTab({ onRecord, restored }) {
           step={opts.step}
           onChange={(raw) => updateStepInput(stepIndex, fieldKey, parseNumericInput(raw))}
         />
-        {!piped && stepIndex > 0 && upstreamOptions.length > 0 && !opts.noLink && (
+        {!piped && upstreamOptions.length > 0 && !opts.noLink && (
           <div style={{ marginTop: '-8px', marginBottom: 'var(--s2)' }}>
             {!isLinkingThis ? (
               <button
@@ -496,9 +513,9 @@ export default function WorkflowTab({ onRecord, restored }) {
                   aria-label={t('workflow.linkField')}
                   defaultValue=""
                   onChange={(e) => {
-                    const [srcId, srcField] = e.target.value.split(':');
-                    if (srcId && srcField) {
-                      linkFieldFromUpstream(stepIndex, fieldKey, srcId, srcField);
+                    const selected = upstreamOptions.find((option) => option.key === e.target.value);
+                    if (selected && selected.factor !== null && !selected.cycle) {
+                      linkFieldFromUpstream(stepIndex, fieldKey, selected.sourceStepId, selected.sourceField);
                     }
                   }}
                   style={{
@@ -513,9 +530,18 @@ export default function WorkflowTab({ onRecord, restored }) {
                   }}
                 >
                   <option value="">{t('workflow.linkField')}</option>
-                  {upstreamOptions.map((opt) => (
-                    <option key={opt.key} value={opt.key}>{opt.label}</option>
-                  ))}
+                  <optgroup label={t('workflow.compatible')}>
+                    {upstreamOptions.filter((opt) => opt.factor !== null && !opt.cycle).map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}{opt.factor !== 1 && ' · ' + opt.fromUnit + ' → ' + opt.toUnit + ' (×' + opt.factor + ')'}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={t('workflow.unavailable')}>
+                    {upstreamOptions.filter((opt) => opt.factor === null || opt.cycle).map((opt) => (
+                      <option key={opt.key} value={opt.key} disabled>{opt.label} · {t(opt.cycle ? 'workflow.linkCycle' : 'workflow.linkDimension')}</option>
+                    ))}
+                  </optgroup>
                 </select>
                 <button
                   type="button"
@@ -553,6 +579,13 @@ export default function WorkflowTab({ onRecord, restored }) {
             <div className="row">
               {renderNumberInput(step, stepEval, index, 'molarity', 'workflow.field.molarity')}
               {renderNumberInput(step, stepEval, index, 'volumeMl', 'workflow.field.volumeMl')}
+            </div>
+            <div className="row">
+              {renderNumberInput(step, stepEval, index, 'actualMassG', 'weigh.balanceReading', { noLink: true })}
+              {inp.actualMassG != null && <FieldControl kind="select" label={t('weigh.anchor')}
+                value={inp.retargetMode ?? 'lock-concentration'} onChange={(mode) => updateStepInput(index, 'retargetMode', mode)}
+                options={[{ value: 'lock-concentration', label: t('weigh.lockConcentration') }, { value: 'lock-volume', label: t('weigh.lockVolume') }]} />}
+              {inp.actualMassG != null && renderNumberInput(step, stepEval, index, 'purityPct', 'weigh.purityInput', { noLink: true, hint: '100%' })}
             </div>
           </>
         );
@@ -935,7 +968,26 @@ export default function WorkflowTab({ onRecord, restored }) {
         </div>
       </div>
 
-      {/* 3. Interactive Reactive Step Chain */}
+      <nav className="lc-workflow-topology" aria-label={t('workflow.topology')}>
+        {evaluation.executionOrder.map((id, index) => {
+          const node = evaluation.dag.stepResults[id];
+          if (!node) return null;
+          const sources = [...new Set(Object.values(node.pipedFields).map((edge) => edge.sourceStepId))];
+          return <button key={id} type="button" className="lc-chip"
+            onClick={() => document.getElementById('wf-node-' + id)?.scrollIntoView({ block: 'nearest' })}>
+            {index + 1}. {t('workflow.stepType.' + node.type)}
+            {sources.length > 0 && <span> · ← {sources.map((source) => evaluation.executionOrder.indexOf(source) + 1).join(', ')}</span>}
+          </button>;
+        })}
+      </nav>
+      {evaluation.cycle
+        ? <div className="lc-banner lc-banner--err" role="alert">{t('errors.workflowCycle')} {evaluation.cycle.join(' → ')}</div>
+        : <p className="lc-result-note">{t('workflow.reagentTotals', {
+            mass: fmtSci(evaluation.steps.reduce((sum, step) => sum + (step.type === 'weigh' ? step.output?.massG ?? 0 : 0), 0), 5),
+            diluent: fmtSci(evaluation.steps.reduce((sum, step) => sum + (step.output?.diluentVolumeMl ?? 0) + (step.output?.totalDiluentUl ?? 0) / 1000, 0), 5),
+          })}</p>}
+
+
       {steps.length === 0 ? (
         <div
           style={{
@@ -962,6 +1014,7 @@ export default function WorkflowTab({ onRecord, restored }) {
 
             return (
               <React.Fragment key={step.id}>
+                <span id={'wf-node-' + step.id} className="lc-workflow-anchor" aria-hidden="true" />
                 {index > 0 && (
                   <div
                     aria-hidden="true"
@@ -996,6 +1049,7 @@ export default function WorkflowTab({ onRecord, restored }) {
                     borderRadius: 'var(--r-md)',
                   }}
                 >
+                  {stepEval?.retargeted && <p className="lc-workflow-retargeted" key={JSON.stringify(stepEval.effectiveInputs)}>{t('workflow.retargeted')}</p>}
                   {/* Step Card Header */}
                   <div
                     style={{
@@ -1140,7 +1194,7 @@ export default function WorkflowTab({ onRecord, restored }) {
         <button
           type="button"
           className="primary"
-          disabled={steps.length === 0}
+          disabled={steps.length === 0 || !evaluation.ok}
           onClick={handleSaveRecord}
         >
           <Icons.check size={ICON_SIZE.control} aria-hidden="true" />

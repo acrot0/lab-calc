@@ -9,9 +9,10 @@
  * Pure module: zero DOM, React, Node, or browser-storage dependencies.
  */
 
-import { bufferRecipe, dilution, dilutionSeries, plateDilutionMap, stockFromSolid } from './aqueous';
+import { bufferRecipe, dilution, dilutionSeries, plateDilutionMap, retargetFromActualMass, retargetWithMolarMass, stockFromSolid, type RetargetMode } from './aqueous';
 import { arrayMin } from './branded';
 import { CalcError, fail, requireNonNegative, requirePositive } from './errors';
+import { evaluateDag, type DagEvalResult, type DagNode, type EdgeDiagnostic, type PortSpec } from './dag';
 import { gibsonAssembly, sdsPageGel } from './molbio';
 
 /* ==========================================================================
@@ -186,11 +187,60 @@ export const WORKFLOW_STEP_TYPES: readonly WorkflowStepType[] = Object.freeze([
 ] as const);
 const STEP_TYPE_SET = new Set<string>(WORKFLOW_STEP_TYPES);
 
-export interface WorkflowLink { readonly targetField: string; readonly sourceStepId: string; readonly sourceField: string; readonly scale?: number; }
+export interface WorkflowLink { readonly targetField: string; readonly sourceStepId: string; readonly sourceField: string; readonly scale?: number; readonly autoUnits?: boolean; }
 export interface WorkflowStepInput {
   readonly id?: string; readonly type: string; readonly titleKey?: string | null;
   readonly inputs?: Record<string, unknown>; readonly links?: ReadonlyArray<WorkflowLink>;
   readonly refs?: ReadonlyArray<WorkflowLink> | Record<string, string>;
+}
+
+const ports = (dimension: PortSpec['dimension'], unit: string, keys: string) =>
+  Object.fromEntries(keys.split(' ').map((key) => [key, { key, dimension, unit }]));
+const volume = (keys: string) => ports('volume', 'mL', keys);
+const microlitres = (keys: string) => ports('volume', 'uL', keys);
+const molarity = (keys: string) => ports('molarity', 'M', keys);
+const count = (keys: string) => ports('count', 'count', keys);
+const pH = (keys: string) => ports('ph', 'pH', keys);
+const fold = (keys: string) => ports('ratio', 'fold', keys);
+const bp = (keys: string) => ports('length_bp', 'bp', keys);
+const dnaMassConc = (key: string) => ({ [key]: { key, dimension: 'mass-concentration' as const, unit: 'ng/uL' as const } });
+
+export function workflowPorts(step: WorkflowStepInput): Pick<DagNode, 'inputs' | 'outputs'> {
+  switch (step.type) {
+    case 'weigh': return {
+      inputs: { ...molarity('molarity'), ...volume('volumeMl'), ...ports('ratio', '%', 'purityPct') },
+      outputs: { ...molarity('molarity'), ...volume('volumeMl finalVolumeMl'), ...ports('mass', 'g', 'massG') },
+    };
+    case 'dilute': {
+      const legacyDna = step.titleKey === 'workflow.preset.gibsonPrep.step1' || step.inputs?.concentrationBasis === 'ng/uL';
+      const concentrations = legacyDna ? { ...dnaMassConc('stockConc'), ...dnaMassConc('targetConc') } : molarity('stockConc targetConc');
+      return {
+        inputs: { ...concentrations, ...volume('targetVolumeMl volumeMl'), ...microlitres('volumeUl') },
+        outputs: { ...concentrations, ...volume('targetVolumeMl stockVolumeMl diluentVolumeMl'), ...fold('foldDilution') },
+      };
+    }
+    case 'buffer': return {
+      inputs: { ...pH('pKa targetPh'), ...molarity('totalConc totalMolarity'), ...volume('volumeMl') },
+      outputs: { ...pH('pKa targetPh'), ...molarity('totalConc totalMolarity acidConc baseConc'), ...volume('volumeMl'), ...fold('ratio') },
+    };
+    case 'series': return {
+      inputs: { ...molarity('startConc stockConc'), ...fold('factor'), ...count('steps'), ...volume('stepVolumeMl volumeMl') },
+      outputs: { ...molarity('stockConc finalConc'), ...volume('stepVolumeMl'), ...count('steps'), ...fold('factor') },
+    };
+    case 'plate': return {
+      inputs: { ...ports('molarity', 'mM', 'topConc stockConc'), ...fold('factor'), ...ports('ratio', '%', 'overagePct'), ...count('steps replicates blankWells'), ...microlitres('wellVolumeUl') },
+      outputs: { ...ports('molarity', 'mM', 'stockConc'), ...microlitres('transferUl totalStockUl totalDiluentUl wellVolumeUl'), ...count('steps replicates') },
+    };
+    case 'gel': return {
+      inputs: { ...volume('resolvingVolumeMl stackingVolumeMl'), ...count('gelCount'), ...ports('ratio', '%', 'resolvingPct stackingPct acrylamideStockPct') },
+      outputs: { ...volume('totalResolvingMl totalStackingMl'), ...count('gelCount') },
+    };
+    case 'gibson': return {
+      inputs: { ...bp('vectorLengthBp overlapBp'), ...microlitres('totalVolumeUl'), ...dnaMassConc('vectorConcNgUl') },
+      outputs: { ...microlitres('masterMixUl waterUl'), ...bp('assembledLengthBp') },
+    };
+    default: return { inputs: {}, outputs: {} };
+  }
 }
 
 function deepFreeze<T>(value: T): T {
@@ -297,6 +347,23 @@ const pickKeys = (src: Record<string, unknown>, keys: readonly string[]) => {
 
 const STEP_RUNNERS: Readonly<Record<WorkflowStepType, (inp: Record<string, unknown>) => Record<string, unknown>>> = {
   weigh: (inp) => {
+    if (inp.actualMassG !== undefined && inp.actualMassG !== '') {
+      const args = {
+        formula: inp.formula as string, plannedMolarity: inp.molarity as number,
+        plannedVolumeMl: inp.volumeMl as number, actualMassG: inp.actualMassG as number,
+        purityPct: inp.purityPct as number | undefined, mode: (inp.retargetMode ?? 'lock-concentration') as RetargetMode,
+      };
+      const actual = typeof inp.mw === 'number' ? retargetWithMolarMass(args, inp.mw) : retargetFromActualMass(args);
+      return {
+        massG: args.actualMassG, plannedMassG: actual.plannedMassG, molarMass: actual.molarMass, moles: actual.actualMoles,
+        molarity: actual.actualMolarity, volumeMl: actual.actualVolumeMl, finalVolumeMl: actual.actualVolumeMl,
+        gravimetricAudit: {
+          planned: { massG: actual.plannedMassG, molarity: args.plannedMolarity, volumeMl: args.plannedVolumeMl },
+          actual: { massG: args.actualMassG, molarity: actual.actualMolarity, volumeMl: actual.actualVolumeMl },
+          massDeltaPct: actual.massDeltaPct, retargetMode: actual.mode,
+        },
+      };
+    }
     if (typeof inp.mw === 'number') {
       requirePositive(inp.mw, 'mw'); requireNonNegative(inp.molarity, 'molarity'); requirePositive(inp.volumeMl, 'volume');
       const moles = (inp.molarity as number) * ((inp.volumeMl as number) / 1000);
@@ -336,8 +403,8 @@ function buildBenchStepsForStep(stepIndex: number, stepId: string, type: string,
   switch (type) {
     case 'weigh':
       return [
-        make('Weigh solid', `${inputs.formula || 'Solute'}: ${fmtNum(output.massG, 4)} g (MW ${fmtNum(output.molarMass, 2)} g/mol)`),
-        make('Dissolve & make up to mark', `${fmtNum(output.finalVolumeMl, 3)} mL -> ${fmtNum(inputs.molarity, 4)} mol/L`),
+        make(output.gravimetricAudit ? 'Verify measured solid' : 'Weigh solid', `${inputs.formula || 'Solute'}: ${fmtNum(output.massG, 4)} g (MW ${fmtNum(output.molarMass, 2)} g/mol)`),
+        make(output.gravimetricAudit ? 'Dissolve & use calibrated glassware' : 'Dissolve & make up to mark', `${fmtNum(output.finalVolumeMl, 3)} mL -> ${fmtNum(output.molarity ?? inputs.molarity, 4)} mol/L`),
       ];
     case 'dilute': {
       const tv = inputs.targetVolumeMl ?? (typeof inputs.volumeUl === 'number' ? inputs.volumeUl / 1000 : inputs.volumeMl);
@@ -410,118 +477,82 @@ export interface WorkflowStepResult {
   readonly pipedFields: Record<string, { sourceStepId: string; sourceField: string; scale: number; rawValue: unknown; value: unknown }>;
   readonly warnings: Array<{ targetField: string | undefined; sourceStepId: string | undefined; sourceField: string | undefined; reason: string }>;
   readonly output: Record<string, unknown> | null;
+  readonly retargeted?: boolean;
   readonly error: { code: string; params: Record<string, unknown>; message: string } | null;
   readonly benchSteps: WorkflowBenchStep[];
 }
 
 function resolveStepLinks(
-  links: ReadonlyArray<WorkflowLink>, stepId: string,
-  completedById: Map<string, WorkflowStepResult>, effectiveInputs: Record<string, unknown>,
+  links: readonly EdgeDiagnostic[], completed: Readonly<Record<string, WorkflowStepResult>>,
+  effectiveInputs: Record<string, unknown>,
 ) {
   const pipedFields: WorkflowStepResult['pipedFields'] = {};
   const warnings: WorkflowStepResult['warnings'] = [];
   for (const link of links) {
-    const { targetField, sourceStepId, sourceField, scale: linkScale = 1 } = link ?? ({} as WorkflowLink);
-    if (!targetField || !sourceStepId || !sourceField) { warnings.push({ targetField, sourceStepId, sourceField, reason: 'invalidLinkSpec' }); continue; }
-    if (sourceStepId === stepId) { warnings.push({ targetField, sourceStepId, sourceField, reason: 'selfLink' }); continue; }
-    if (!completedById.has(sourceStepId)) { warnings.push({ targetField, sourceStepId, sourceField, reason: 'missingSourceStep' }); continue; }
-    if (typeof linkScale !== 'number' || !Number.isFinite(linkScale)) { warnings.push({ targetField, sourceStepId, sourceField, reason: 'invalidLinkScale' }); continue; }
-
-    const src = completedById.get(sourceStepId)!;
-    if (src.error) { warnings.push({ targetField, sourceStepId, sourceField, reason: 'sourceStepFailed' }); continue; }
-    const rawValue = src.output && Object.hasOwn(src.output, sourceField) ? src.output[sourceField]
-      : Object.hasOwn(src.effectiveInputs, sourceField) ? src.effectiveInputs[sourceField] : undefined;
-    if (rawValue === undefined || rawValue === null) { warnings.push({ targetField, sourceStepId, sourceField, reason: 'missingSourceField' }); continue; }
-
-    if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) {
-      if (linkScale !== 1) { warnings.push({ targetField, sourceStepId, sourceField, reason: 'nonNumericLinkScaled' }); continue; }
-      effectiveInputs[targetField] = rawValue;
-      pipedFields[targetField] = { sourceStepId, sourceField, scale: linkScale, rawValue, value: rawValue };
-      continue;
-    }
-    const scaledValue = linkScale === 1 ? rawValue : tidy(rawValue * linkScale);
-    effectiveInputs[targetField] = scaledValue;
-    pipedFields[targetField] = { sourceStepId, sourceField, scale: linkScale, rawValue, value: scaledValue };
+    const { toInput: targetField, fromStepId: sourceStepId, fromPort: sourceField, factor, status } = link;
+    const warn = (reason: string) => warnings.push({ targetField, sourceStepId, sourceField, reason });
+    if (factor === undefined) { warn(status); continue; }
+    const source = completed[sourceStepId];
+    if (!source || source.error) { warn('sourceStepFailed'); continue; }
+    const rawValue = source.output && Object.hasOwn(source.output, sourceField) ? source.output[sourceField]
+      : Object.hasOwn(source.effectiveInputs, sourceField) ? source.effectiveInputs[sourceField] : undefined;
+    if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) { warn('missingSourceField'); continue; }
+    const value = rawValue * factor;
+    if (!Number.isFinite(value)) { warn('invalidLinkScale'); continue; }
+    effectiveInputs[targetField] = value;
+    pipedFields[targetField] = { sourceStepId, sourceField, scale: factor, rawValue, value };
   }
   return { pipedFields, warnings };
 }
 
-/**
- * Evaluate a multi-step protocol DAG via Kahn's topological sort.
- * Rejects duplicate IDs (`workflowDuplicateStepId`) and cycles (`workflowCycle`).
- */
-export function evaluateWorkflow(steps: ReadonlyArray<WorkflowStepInput>, opts: { readonly scaleFactor?: number } = {}) {
-  const scaleFactor = opts?.scaleFactor ?? 1;
-  if (typeof scaleFactor !== 'number' || !Number.isFinite(scaleFactor) || scaleFactor <= 0) {
-    throw new CalcError('scaleFactorInvalid', { value: scaleFactor });
-  }
-  const scaledSteps = scaleWorkflowSteps(steps, scaleFactor), n = scaledSteps.length;
-  const ids: string[] = new Array(n), idToIndex = new Map<string, number>();
-  for (let i = 0; i < n; i++) {
-    const id = scaledSteps[i]?.id ?? `step-${i + 1}`;
-    if (idToIndex.has(id)) fail('workflowDuplicateStepId', { id });
-    ids[i] = id; idToIndex.set(id, i);
-  }
-
-  const effList: Record<string, unknown>[] = new Array(n), linksList: WorkflowLink[][] = new Array(n);
-  const adj: number[][] = Array.from({ length: n }, () => []), inDegree = new Int32Array(n);
-  for (let i = 0; i < n; i++) {
-    const eff = cloneValue(scaledSteps[i]!.inputs ?? {});
-    const links = collectStepLinks(scaledSteps[i]!, eff);
-    effList[i] = eff; linksList[i] = links;
-    const depSeen = new Set<number>();
-    for (const link of links) {
-      const srcIdx = link?.sourceStepId ? idToIndex.get(link.sourceStepId) : undefined;
-      if (srcIdx === undefined || depSeen.has(srcIdx)) continue;
-      depSeen.add(srcIdx);
-      adj[srcIdx]!.push(i);
-      inDegree[i] = inDegree[i]! + 1;
-    }
-  }
-
-  const queue: number[] = [];
-  for (let i = 0; i < n; i++) if (inDegree[i] === 0) queue.push(i);
-  const topoOrder: number[] = [];
-  for (let head = 0; head < queue.length; head++) {
-    const u = queue[head]!;
-    topoOrder.push(u);
-    for (const v of adj[u]!) {
-      const next = inDegree[v]! - 1;
-      inDegree[v] = next;
-      if (next === 0) queue.push(v);
-    }
-  }
-  if (topoOrder.length < n) {
-    const cycle: string[] = [];
-    for (let i = 0; i < n; i++) if (inDegree[i]! > 0) cycle.push(ids[i]!);
-    fail('workflowCycle', { cycle });
-  }
-
-  const completedById = new Map<string, WorkflowStepResult>();
-  const evaluated: WorkflowStepResult[] = new Array(n);
-  const mergedBenchSteps: WorkflowBenchStep[] = [];
-  let failedCount = 0;
-
-  for (let execPos = 0; execPos < n; execPos++) {
-    const origIdx = topoOrder[execPos]!, step = scaledSteps[origIdx]!, id = ids[origIdx]!, type = step.type;
-    const eff = effList[origIdx]!, { pipedFields, warnings } = resolveStepLinks(linksList[origIdx]!, id, completedById, eff);
-    let output: Record<string, unknown> | null = null, error: WorkflowStepResult['error'] = null, benchSteps: WorkflowBenchStep[] = [];
+export function evaluateWorkflow(steps: ReadonlyArray<WorkflowStepInput>, opts: {
+  readonly scaleFactor?: number;
+  readonly previous?: DagEvalResult<WorkflowStepResult>;
+  readonly reportCycle?: boolean;
+} = {}) {
+  const scaleFactor = opts.scaleFactor ?? 1;
+  const scaled = scaleWorkflowSteps(steps, scaleFactor);
+  const nodes = scaled.map((step, index) => ({
+    id: step.id ?? 'step-' + (index + 1), ...workflowPorts(step), revision: JSON.stringify(step),
+  }));
+  const byId = new Map(nodes.map((node, index) => [node.id, scaled[index]!]));
+  const edges = nodes.flatMap(({ id }, index) => collectStepLinks(scaled[index]!, scaled[index]!.inputs).map((link) => ({
+    fromStepId: link?.sourceStepId, fromPort: link?.sourceField, toStepId: id, toInput: link?.targetField,
+    scale: link?.scale, autoUnits: link?.autoUnits,
+  })));
+  const dag = evaluateDag<WorkflowStepResult>(nodes, edges, (id, links, completed) => {
+    const step = byId.get(id)!, type = step.type;
+    const eff = cloneValue(step.inputs);
+    const { pipedFields, warnings } = resolveStepLinks(links, completed, eff);
+    let output: Record<string, unknown> | null = null;
+    let error: WorkflowStepResult['error'] = null;
+    let benchSteps: WorkflowBenchStep[] = [];
     try {
+      const blocked = warnings.find((item) => ['dimension-mismatch', 'sourceStepFailed', 'duplicateTarget', 'invalidLinkScale'].includes(item.reason));
+      if (blocked) fail('workflowEdgeRejected', { field: blocked.targetField, reason: blocked.reason });
       if (!STEP_TYPE_SET.has(type)) fail('unknownWorkflowStepType', { type });
       output = STEP_RUNNERS[type as WorkflowStepType](eff);
-      benchSteps = buildBenchStepsForStep(execPos, id, type, eff, output);
-      mergedBenchSteps.push(...benchSteps);
+      benchSteps = buildBenchStepsForStep(0, id, type, eff, output);
     } catch (err) {
-      failedCount++;
-      const e = err as { code?: string; params?: Record<string, unknown>; message?: string };
-      error = { code: e?.code ?? 'workflowStepError', params: e?.params ?? {}, message: e?.message ?? String(err) };
+      const cause = err as { code?: string; params?: Record<string, unknown>; message?: string };
+      output = null;
+      error = { code: cause?.code ?? 'workflowStepError', params: cause?.params ?? {}, message: cause?.message ?? String(err) };
     }
-    const res: WorkflowStepResult = { id, type, titleKey: step.titleKey ?? null, effectiveInputs: eff, pipedFields, warnings, output, error, benchSteps };
-    completedById.set(id, res);
-    evaluated[origIdx] = res;
-  }
-
-  return { steps: evaluated, executionOrder: topoOrder.map((i) => ids[i]!), ok: failedCount === 0, totalSteps: n, failedCount, scaleFactor, mergedBenchSteps };
+    const retargeted = Boolean(output?.gravimetricAudit || Object.values(pipedFields).some((edge) => completed[edge.sourceStepId]?.retargeted));
+    return { id, type, titleKey: step.titleKey ?? null, effectiveInputs: eff, pipedFields, warnings, output, error, benchSteps, retargeted };
+  }, opts.previous);
+  if (dag.cycle && !opts.reportCycle) fail('workflowCycle', { cycle: dag.cycle });
+  const evaluated = nodes.map(({ id }, index) => dag.stepResults[id] ?? {
+    id, type: scaled[index]!.type, titleKey: scaled[index]!.titleKey ?? null, effectiveInputs: scaled[index]!.inputs,
+    pipedFields: {}, warnings: [], output: null, error: null, benchSteps: [], retargeted: false,
+  });
+  const mergedBenchSteps = dag.cycle ? [] : dag.order.flatMap((id, stepIndex) =>
+    dag.stepResults[id]?.benchSteps.map((step) => ({ ...step, stepIndex })) ?? []);
+  const failedCount = dag.cycle ? nodes.length : evaluated.filter((step) => step.error).length;
+  return {
+    steps: evaluated, executionOrder: dag.order, cycle: dag.cycle, edgeDiagnostics: dag.edgeDiagnostics,
+    ok: !dag.cycle && failedCount === 0, totalSteps: nodes.length, failedCount, scaleFactor, mergedBenchSteps, dag,
+  };
 }
 
 /* ==========================================================================

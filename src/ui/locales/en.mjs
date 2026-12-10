@@ -3182,6 +3182,7 @@ export const en = {
     rootNotBracketed: 'Interval [{a}, {b}] does not bracket a root.',
     unknownActivityModel: 'Unknown activity coefficient model "{activityModel}".',
     workflowCycle: 'Workflow contains a dependency cycle.',
+    workflowEdgeRejected: 'The link to {field} cannot run. Review its units or upstream result.',
     workflowDuplicateStepId: 'Duplicate workflow step ID "{id}".',
     correlationInvalidDiagonal: 'Correlation matrix diagonal at index {index} must be 1 (got {value}).',
     correlationNotSymmetric: 'Correlation matrix is not symmetric (({i}, {j}) = {a} != {b}).',
@@ -3220,6 +3221,14 @@ export const en = {
     useResult: 'Use result',
   },
   workflow: {
+    topology: 'Workflow dependencies',
+    reagentTotals: 'Solids · {mass} g. Diluent for dilution and plates · {diluent} mL.',
+    compatible: 'Compatible outputs',
+    unavailable: 'Unavailable outputs',
+    linkCycle: 'Would create a cycle',
+    linkDimension: 'Incompatible quantity',
+    rejectedLink: 'Link is unavailable',
+    retargeted: 'Updated from an actual mass reading',
     presetsTitle: 'Protocol templates',
     category: {
       chem: 'Chem',
@@ -3287,6 +3296,9 @@ export const en = {
     saveRecord: 'Save workflow record',
     benchTitle: '{name} ({scale})',
     linkWarn: {
+      'dimension-mismatch': 'The output {source} and input {field} have incompatible quantities.',
+      missingTargetField: 'The input {field} has no unit contract for links.',
+      duplicateTarget: 'The input {field} already has a source.',
       invalidLinkSpec: 'Incomplete link configuration for {field}.',
       selfLink: 'Field {field} cannot link to the same step.',
       forwardLink: 'Field {field} can only link to an earlier step.',
