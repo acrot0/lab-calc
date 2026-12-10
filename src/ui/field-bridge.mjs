@@ -27,6 +27,7 @@
 
 /** The element currently accepting a filled value, or null. */
 let target = null;
+const instrumentSources = new WeakMap();
 
 /**
  * What that field is called, in the reader's language.
@@ -223,6 +224,29 @@ function writeElementValue(el, text) {
  */
 export function fillField(text) {
   return writeElementValue(currentField(), text);
+}
+
+export function fillInstrumentField(id, value, unit, source) {
+  const el = currentField();
+  if (!el || el.id !== id || el.disabled || el.readOnly || el.dataset.instrumentUnit !== unit
+      || el.ownerDocument.activeElement !== el || el.closest('[inert]')) return false;
+  const previous = instrumentSources.get(el);
+  if (previous?.value === value && previous.source.raw === source.raw && previous.source.simulated === source.simulated) return true;
+  if (!writeElementValue(el, String(value))) return false;
+  instrumentSources.set(el, { value, source });
+  el.addEventListener('input', () => instrumentSources.delete(el), { once: true });
+  return true;
+}
+
+export function instrumentSourceFor(id, value) {
+  const el = globalThis.document?.getElementById(id);
+  const reading = el && instrumentSources.get(el);
+  return reading && reading.value === value && Number(el.value) === value ? reading.source : undefined;
+}
+
+export function clearInstrumentSource(id) {
+  const el = globalThis.document?.getElementById(id);
+  if (el) instrumentSources.delete(el);
 }
 
 /** Subscribe to target changes. Returns an unsubscribe function. */

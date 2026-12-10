@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
 import { WorkbenchPanel } from '../primitives';
+import HardwareControl from '../components/HardwareControl.jsx';
 import {
   normalizeInventory, addItem, updateItem, removeItem,
   sortForDisplay, searchInventory, expiryStatus, daysLeft,
@@ -169,6 +170,7 @@ export default function InventoryTab({ restored } = {}) {
       </form>
 
       {saveFailed && <div className="inv-save-failed" role="alert">{t('inv.saveFailed')}</div>}
+      {items.length > 0 && <HardwareControl bottles={items} onChoose={(bottle) => { setQuery(bottle.name); startEdit(bottle); }} />}
 
       {items.length > 0 && (
         <div className="search inv-search">

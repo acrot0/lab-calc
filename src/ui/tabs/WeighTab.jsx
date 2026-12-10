@@ -4,6 +4,8 @@ import { formatFormulaNotation, molarMass, molarMassBreakdown } from '../../core
 import { molarMassUncertainty, productUncertainty, glasswareUncertainty, weighingUncertainty } from '../../core/uncertainty';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
 import { Collapse } from '../primitives/Collapse';
+import HardwareControl from '../components/HardwareControl.jsx';
+import { clearInstrumentSource, instrumentSourceFor } from '../field-bridge.mjs';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import ProcedureFlow from '../components/ProcedureFlow.jsx';
 import BottleLabelModal from '../components/BottleLabelModal.jsx';
@@ -149,8 +151,17 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
     return { title, concentration: `${fmtSci(prepInputs.molarity, 4)} mol/L · ${fmtSci(prepInputs.volumeMl, 6)} mL`, summary: `${massText} · ${t('weigh.note', { volume: fmtSci(prepInputs.volumeMl, 6) })}`, bottleId: selectedBottle?.id, expiry: selectedBottle?.expiry, lot: selectedBottle?.lot ?? '', location: selectedBottle?.location ?? '', storage: 'RT' };
   }, [out, selectedBottle, f.formula, audit, correctedPlannedMassG, prepInputs, t]);
 
-  function handlePickBottle(id) { setSelectedBottleId(id); const b = shelfItems.find((i) => i.id === id); if (b?.formula) set('formula')(b.formula); }
-  function handleFormulaChange(next) { set('formula')(next); if (selectedBottle?.formula && next.trim() !== selectedBottle.formula.trim()) setSelectedBottleId(''); }
+  function handlePickBottle(id) {
+    if (id !== selectedBottleId) clearInstrumentSource('weigh-actual-mass');
+    setSelectedBottleId(id);
+    const b = shelfItems.find((i) => i.id === id);
+    if (b?.formula) set('formula')(b.formula);
+  }
+  function handleFormulaChange(next) {
+    clearInstrumentSource('weigh-actual-mass');
+    set('formula')(next);
+    if (selectedBottle?.formula && next.trim() !== selectedBottle.formula.trim()) setSelectedBottleId('');
+  }
   function handleUseWeighedMass() {
     if (!(out?.massG > 0)) return;
     const trimmed = formatFormulaNotation(f.formula).trim(), match = /·(\d*(?:\.\d+)?)H2O$/i.exec(trimmed);
@@ -169,6 +180,8 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
       setSubmittedErr(null);
       const entry = { kind: 'stockFromSolid', inputs, outputs: r, summary: recordSummary({ kind: 'stockFromSolid', inputs, outputs: r }, t) };
       if (bottleMeta) entry.meta = { ...bottleMeta };
+      const instrumentSource = audit && instrumentSourceFor('weigh-actual-mass', audit.actual.massG);
+      if (instrumentSource) entry.instrumentSource = instrumentSource;
       if (movement?.unit === 'g') saveRecord(entry, movement);
       else saveRecord(entry);
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
@@ -206,6 +219,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
               options={[{ value: '', label: t('shelf.pick') }, ...shelfItems.map((it) => ({ value: it.id, label: `${it.name}${it.formula ? ` (${it.formula})` : ''}${it.purity ? ` · ${it.purity}%` : ''}${it.lot ? ` · ${it.lot}` : ''}` }))]}
             />
           )}
+          {shelfItems.length > 0 && <HardwareControl bottles={shelfItems} onChoose={(bottle) => handlePickBottle(bottle.id)} />}
           {selectedBottle && (bottleStatus === 'expired' || bottleStatus === 'expiring') && (
             <div className={`lc-banner lc-banner--warn lc-field--full shelf-expiry-warn is-${bottleStatus}`} role="alert">
               <Icons.warning size={ICON_SIZE.control} aria-hidden="true" />
@@ -217,13 +231,14 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
           <FieldControl kind="number" label={t('weigh.finalVolume')} value={f.volume} onChange={set('volume')} min="0" />
           {out && <FieldControl kind="toggle" fullWidth label={t('weigh.retarget')} value={retargetOpen} onChange={setRetargetOpen} />}
           {out && <Collapse open={retargetOpen} className="lc-field--full lc-retarget-fields"><div className="lc-form-grid">
-            <FieldControl kind="number" label={t('weigh.balanceReading')} value={f.actualMass} min="0" error={retarget.error} onChange={set('actualMass')} />
+            <FieldControl kind="number" id="weigh-actual-mass" instrumentUnit="g" label={t('weigh.balanceReading')} value={f.actualMass} min="0" error={retarget.error} onChange={set('actualMass')} />
             <FieldControl kind="number" label={t('weigh.purityInput')} value={selectedBottle?.purity || f.purity} min="0" max="100" disabled={Boolean(selectedBottle?.purity)} onChange={set('purity')} />
             <FieldControl kind="segmented" fullWidth label={t('weigh.anchor')} value={f.retargetMode} onChange={set('retargetMode')} options={[
               { value: 'lock-concentration', label: t('weigh.lockConcentration') },
               { value: 'lock-volume', label: t('weigh.lockVolume') },
             ]} />
           </div></Collapse>}
+          {out && retargetOpen && <HardwareControl kind="balance" fieldId="weigh-actual-mass" />}
           <div className="lc-field--full"><NormalityDisclosure onApply={set('molarity')} /></div>
         </div>
       </WorkbenchForm>

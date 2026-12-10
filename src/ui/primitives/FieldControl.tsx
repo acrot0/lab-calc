@@ -36,6 +36,7 @@ export interface FieldControlProps {
   onChange: (next: unknown) => void;
   id?: string;
   unit?: string;
+  instrumentUnit?: 'g' | 'pH';
   units?: readonly FieldOption[];
   onUnitChange?: (unit: string) => void;
   options?: readonly FieldOption[];
@@ -93,6 +94,7 @@ export function FieldControl({
   onChange,
   id: idProp,
   unit,
+  instrumentUnit,
   units,
   onUnitChange,
   options = [],
@@ -170,6 +172,7 @@ export function FieldControl({
           <input
             ref={inputRef}
             id={fieldId}
+            data-instrument-unit={instrumentUnit}
             type="text"
             inputMode="decimal"
             className="lc-field-input num"

@@ -5,6 +5,19 @@
    ========================================================================== */
 
 @layer surfaces {
+  .lc-instrument-panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--s2);
+    padding-block: var(--s2);
+    color: var(--ink-soft);
+    font-size: var(--t-sm);
+  }
+  .lc-instrument-panel video { width: min(100%, 22rem); border-radius: var(--r-md); }
+  .lc-instrument-panel label { display: grid; min-width: 0; gap: var(--s1); }
+  .lc-instrument-panel p { margin: 0; flex-basis: 100%; }
+  .history-note time { display: block; }
   .moat-library { display: grid; min-width: 0; gap: var(--s4); }
   .moat-recipe-row {
     min-width: 0;

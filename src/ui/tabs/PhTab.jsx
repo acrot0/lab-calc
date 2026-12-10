@@ -3,6 +3,8 @@ import { weakAcidPh, weakBasePh, weakAcidPhActivity, BUFFER_PRESETS } from '../.
 import { speciationCurve } from '../../core/equilibrium';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, InstrumentPlot } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
+import HardwareControl from '../components/HardwareControl.jsx';
+import { instrumentSourceFor } from '../field-bridge.mjs';
 import { fmt, fmtSci, n } from '../format.mjs';
 import { useI18n } from '../preferences-bindings.jsx';
 import { errorMessage } from '../errors.mjs';
@@ -24,6 +26,7 @@ export default function PhTab({ onRecord, onSave, restored }) {
     charge: restored?.charge ?? 0,
     salt: restored?.salt != null ? String(restored.salt) : '0',
     preset: BUFFER_PRESETS.find((p) => p.name === restored?.preset)?.name ?? '',
+    measured: restored?.measuredPh == null ? '' : String(restored.measuredPh),
   }));
   const [submittedErr, setSubmittedErr] = useState(null);
   const [showCurve, setShowCurve] = useState(false);
@@ -36,6 +39,7 @@ export default function PhTab({ onRecord, onSave, restored }) {
 
   const shown = live.res?.outputs ?? null;
   const err = submittedErr ?? live.err;
+  const measuredPh = f.measured.trim() === '' ? null : n(f.measured);
 
   function applyPreset(name) {
     const p = BUFFER_PRESETS.find((x) => x.name === name);
@@ -48,7 +52,10 @@ export default function PhTab({ onRecord, onSave, restored }) {
     try {
       const res = computePh(f);
       setSubmittedErr(null);
-      saveRecord({ kind: 'phCalc', inputs: res.inputs, outputs: { ph: res.outputs.ph }, summary: recordSummary({ kind: 'phCalc', inputs: res.inputs, outputs: { ph: res.outputs.ph } }, t) });
+      const measurement = measuredPh !== null && Number.isFinite(measuredPh) ? { measuredPh } : {};
+      const instrumentSource = instrumentSourceFor('ph-measured-reading', measuredPh);
+      saveRecord({ kind: 'phCalc', inputs: { ...res.inputs, ...measurement }, outputs: { ph: res.outputs.ph, ...measurement },
+        ...(instrumentSource ? { instrumentSource } : {}), summary: recordSummary({ kind: 'phCalc', inputs: res.inputs, outputs: { ph: res.outputs.ph } }, t) });
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
@@ -114,6 +121,8 @@ export default function PhTab({ onRecord, onSave, restored }) {
           <FieldControl kind="number" label={t('ph.conc')} value={f.conc} onChange={set('conc')} min="0" />
           <FieldControl kind="select" id="ph-charge" label={t('ph.charge')} value={String(f.charge)} onChange={(v) => set('charge')(Number(v))} options={[{ value: '0', label: t('ph.charge0') }, { value: '-1', label: t('ph.chargeMinus1') }, { value: '1', label: t('ph.chargePlus1') }]} />
           <FieldControl kind="number" label={t('ph.salt')} value={f.salt} onChange={set('salt')} min="0" hint={t('ph.saltHint')} />
+          <FieldControl kind="number" id="ph-measured-reading" instrumentUnit="pH" label={t('instrument.measuredPh')} value={f.measured} onChange={set('measured')} />
+          <HardwareControl kind="ph-meter" fieldId="ph-measured-reading" />
         </div>
       </WorkbenchForm>
       <WorkbenchOutput>
@@ -122,7 +131,8 @@ export default function PhTab({ onRecord, onSave, restored }) {
           <ResultCard
             title={shown.kind === 'acid' ? t('ph.weakAcid') : t('ph.weakBase')} value={fmt(shown.ph, 3)} raw={shown.ph} unit="pH" warning={t('ph.warning')}
             note={t('ph.note', { kind: shown.kind === 'acid' ? t('ph.weakAcid') : t('ph.weakBase'), pk: shown.pk })}
-            rows={[{ label: 'pH', value: fmt(shown.ph, 3), raw: shown.ph }, { label: 'pOH', value: fmt(shown.pOH, 3), raw: shown.pOH }, { label: t('common.concentration'), value: shown.conc, unit: 'mol/L', raw: shown.conc }]} locale={locale}
+            rows={[{ label: 'pH', value: fmt(shown.ph, 3), raw: shown.ph }, { label: 'pOH', value: fmt(shown.pOH, 3), raw: shown.pOH }, { label: t('common.concentration'), value: shown.conc, unit: 'mol/L', raw: shown.conc },
+              ...(measuredPh !== null && Number.isFinite(measuredPh) ? [{ label: t('instrument.measuredPh'), value: measuredPh, raw: measuredPh }] : [])]} locale={locale}
           >
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
           </ResultCard>

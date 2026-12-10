@@ -1051,6 +1051,7 @@ export default function HistoryPanel({
               if (!e) return null;
               const summary = recordSummary(e, t);
               const audit = gravimetricAuditLines(e.outputs?.gravimetricAudit, locale);
+              const instrument = e.instrumentSource;
               return (
                 <div
                   key={e.id}
@@ -1070,6 +1071,11 @@ export default function HistoryPanel({
                     <div className="body">
                       <div className="summary">{summary}</div>
                       <div className="when">{new Date(e.at).toLocaleString()}</div>
+                      {typeof instrument?.raw === 'string' && <details className="history-note">
+                        <summary>{t('instrument.source')}{instrument.simulated === true && ' · ' + t('instrument.simulated')}</summary>
+                        <code>{instrument.raw}</code>
+                        {typeof instrument.capturedAt === 'string' && <time dateTime={instrument.capturedAt}>{new Date(instrument.capturedAt).toLocaleString()}</time>}
+                      </details>}
                       {audit.length > 0 && <details className="history-note">
                         <summary>{t('weigh.audit')}</summary>
                         {audit.map((line) => <div key={line}>{line}</div>)}

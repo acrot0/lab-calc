@@ -78,6 +78,8 @@ export default defineConfig(({ mode }) => {
               { name: 'bench-qr', test: /node_modules[\\/]qrcode[\\/]/, priority: 35 },
               { name: 'bench-publication', test: /src[\\/]ui[\\/]primitives[\\/]publication-svg\.ts$/, priority: 35, includeDependenciesRecursively: false },
               { name: 'bench-plate-studio', test: /src[\\/](?:core[\\/]plate-studio\.ts|ui[\\/]components[\\/]PlateMap\.jsx)$/, priority: 35, includeDependenciesRecursively: false },
+              { name: 'bench-serial', test: /src[\\/](?:core[\\/]serial-protocol\.ts|runtime[\\/]serial-bridge\.ts|ui[\\/]components[\\/]SerialPanel\.jsx)$/, priority: 35, includeDependenciesRecursively: false },
+              { name: 'bench-barcode', test: /src[\\/](?:runtime[\\/]barcode-bridge\.ts|ui[\\/]components[\\/]BottleScanner\.jsx)$/, priority: 35, includeDependenciesRecursively: false },
               { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
               { name: 'ui-vendor', test: /node_modules[\\/](@base-ui|@tanstack|@floating-ui)[\\/]/, priority: 25 },
               { name: 'icons', test: /node_modules[\\/]@phosphor-icons[\\/]/, priority: 20 },
