@@ -473,16 +473,23 @@ export default function App({ store: storeProp, ledger = null }) {
         data-history-open={String(!hideHistory)}
       >
         <header className="topbar">
-          <div className="brand">
-            <BrandMark size={30} count={todayCount} pulseKey={pulseKey} />
-            <div className="brand-text"><h1>{t('app.title')}</h1></div>
+          <div className="topbar-identity">
+            <div className="brand">
+              <BrandMark size={30} count={todayCount} pulseKey={pulseKey} />
+              <div className="brand-text"><h1>{t('app.title')}</h1></div>
+            </div>
+            <nav className="topbar-crumb" aria-label={t(`tabs.${active.id}`)}>
+              <span className="nav-group-dot" style={{ background: `var(${activeGroup.varName})` }} aria-hidden="true" />
+              <span className="topbar-crumb-group">{t(`app.navGroup_${activeGroup.id}`)}</span>
+              <span className="topbar-crumb-sep" aria-hidden="true">›</span>
+              <span className="topbar-crumb-tab">{t(`tabs.${active.id}`)}</span>
+            </nav>
           </div>
-          <nav className="topbar-crumb" aria-label={t(`tabs.${active.id}`)}>
-            <span className="nav-group-dot" style={{ background: `var(${activeGroup.varName})` }} aria-hidden="true" />
-            <span className="topbar-crumb-group">{t(`app.navGroup_${activeGroup.id}`)}</span>
-            <span className="topbar-crumb-sep" aria-hidden="true">›</span>
-            <span className="topbar-crumb-tab">{t(`tabs.${active.id}`)}</span>
-          </nav>
+          <button type="button" className="control topbar-search" onClick={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} aria-haspopup="dialog">
+            <Icons.search size={ICON_SIZE.control} aria-hidden="true" />
+            <span>{t('quickJump.title')}</span>
+            <kbd aria-hidden="true">Ctrl K</kbd>
+          </button>
           <div className="topbar-actions">
             {pending > 0 && !saveFailed && (
               <span className="topbar-save-status" role="status" aria-live="polite">
@@ -490,7 +497,7 @@ export default function App({ store: storeProp, ledger = null }) {
                 <span className="topbar-save-label">{t('history.savingRecords')}</span>
               </span>
             )}
-            <button type="button" className="control icon-control" onClick={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} aria-haspopup="dialog" title={`${t('quickJump.title')} (Ctrl+K)`}>
+            <button type="button" className="control icon-control topbar-search-mobile" onClick={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} aria-haspopup="dialog" title={`${t('quickJump.title')} (Ctrl+K)`}>
               <Icons.search size={ICON_SIZE.control} aria-hidden="true" />
               <span className="sr-only">{t('quickJump.title')}</span>
             </button>
@@ -563,8 +570,7 @@ export default function App({ store: storeProp, ledger = null }) {
               <ToolLoadBoundary key={active.id} {...toolUnavailable}>
                 <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
                   {active.id === 'dashboard'
-                    ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} onPrefill={prefill} recentTabs={recentTabs}
-                        onQuickJump={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} />
+                    ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} onPrefill={prefill} recentTabs={recentTabs} />
                     : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} canDeduct={ready && ledger?.status === 'idb_primary'} restored={restored} resetSignal={resetSignal} theme={resolved} />}
                 </Suspense>
               </ToolLoadBoundary>

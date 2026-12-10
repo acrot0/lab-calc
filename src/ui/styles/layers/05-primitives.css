@@ -186,7 +186,8 @@
     background: var(--surface);
     border: 1px solid var(--rule);
     border-radius: var(--r-lg);
-    padding: var(--s5);
+    box-shadow: var(--card-shadow);
+    padding: calc(var(--s5) + 2px);
     display: flex;
     flex-direction: column;
     gap: var(--s5);
@@ -308,7 +309,8 @@
     align-items: stretch;
     background: var(--surface-2);
     border: 1px solid var(--rule);
-    border-radius: var(--r-sm);
+    border-radius: calc(var(--r-sm) + 2px);
+    box-shadow: var(--well-shadow);
     transition:
       border-color var(--dur-fast) var(--ease),
       background-color var(--dur-fast) var(--ease),
@@ -325,7 +327,7 @@
 
   .lc-field-control:focus-within {
     background: var(--surface);
-    border-color: var(--accent);
+    border-color: var(--accent-signal);
     box-shadow: 0 0 0 3px var(--accent-soft);
   }
 
@@ -613,8 +615,9 @@
     align-items: baseline;
     flex-wrap: wrap;
     gap: var(--s2);
-    padding: var(--s3) 0;
+    padding: var(--s4) var(--s3);
     border-block: 1px solid var(--rule);
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, var(--accent-soft), transparent 72%);
   }
 
   .lc-result-reading {
@@ -628,7 +631,7 @@
   .lc-result-value {
     overflow-wrap: anywhere;
     font-family: var(--font-num);
-    font-size: clamp(1.65rem, 2.4vw, 2.25rem);
+    font-size: clamp(1.9rem, 2.8vw, 2.5rem);
     font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1.1;

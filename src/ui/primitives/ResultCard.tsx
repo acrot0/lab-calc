@@ -198,7 +198,7 @@ export function ResultCard({
         </div>
       </header>
 
-      <div className="lc-result-primary" ref={primaryRef}>
+      <div className="lc-result-primary lc-result-hero" ref={primaryRef}>
         <div className="lc-result-reading">
           <RevealValue text={formattedPrimary} />
           {unit && <span className="lc-result-unit">{renderScientificText(unit)}</span>}

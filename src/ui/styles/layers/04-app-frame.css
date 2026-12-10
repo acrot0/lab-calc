@@ -19,8 +19,6 @@
 
   padding-left: max(var(--s3), var(--safe-left));
   padding-right: max(var(--s3), var(--safe-right));
-  border: 1px solid transparent;
-  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 
 .brand-glyph {
@@ -48,8 +46,7 @@
 }
 
 .topbar-crumb {
-  padding: 3px 10px;
-  border: 1px solid var(--border);
+  padding: 0;
 }
 
 .topbar-crumb-group {
@@ -78,19 +75,10 @@
   overflow-wrap: anywhere;
   min-width: 0;
 
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: -0.025em;
   line-height: 1.15;
-  background: linear-gradient(
-    100deg,
-    var(--text) 0%,
-    var(--text) 35%,
-    var(--accent) 78%,
-    var(--accent-hover) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--text);
 }
 
 .control {

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
-import { WorkbenchPanel } from '../primitives';
 import { recordSummary } from '../summaries.mjs';
 import { KIND_TO_TAB } from '../history.mjs';
 import { sortForDisplay, expiryStatus, daysLeft, normalizeInventory } from '../inventory.mjs';
@@ -55,7 +54,7 @@ function TimerRing({ leftMs, totalMs }) {
  * The home screen: a 2x2 bench cockpit covering recent calculations,
  * reagent expiry alerts, active bench timers, and weekly pulse.
  */
-export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill, recentTabs = [], onQuickJump }) {
+export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill, recentTabs = [] }) {
   const { t, locale } = useI18n();
   const tx = (key, params) => uiFallback(t, locale, key, params);
   const [now, setNow] = useState(() => Date.now());
@@ -129,16 +128,12 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
   }
 
   return (
-    <WorkbenchPanel className="dash-card">
-      <div className="dash-pulse-strip">
+    <div className="dash-card">
+      <div className="dash-kpi-strip">
         <div><span>{tx('dash.todayCount')}</span><strong>{pulse.todayCount}</strong></div>
+        <div><span>{tx('dash.weekCount')}</span><strong>{pulse.weekCount}</strong></div>
         <div><span>{t('dash.shelf')}</span><strong>{shelfWarnings.length}</strong></div>
         <div><span>{t('dash.timers')}</span><strong>{running.length}</strong></div>
-        <button type="button" className="control dash-search" onClick={onQuickJump} aria-haspopup="dialog">
-          <Icons.search size={ICON_SIZE.inline} aria-hidden="true" />
-          {t('quickJump.title')}
-          <kbd>Ctrl+K</kbd>
-        </button>
       </div>
       <div className="moat-launch">
         <section>
@@ -292,17 +287,6 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
             </h2>
           </div>
 
-          <div className="dash-pulse-metrics">
-            <div className="dash-stat">
-              <span className="dash-stat-label">{tx('dash.todayCount')}</span>
-              <span className="dash-stat-val">{pulse.todayCount}</span>
-            </div>
-            <div className="dash-stat">
-              <span className="dash-stat-label">{tx('dash.weekCount')}</span>
-              <span className="dash-stat-val">{pulse.weekCount}</span>
-            </div>
-          </div>
-
           {pulse.topTabs.length > 0 ? (
             <div>
               <p className="dash-subhead">{tx('dash.topKinds')}</p>
@@ -330,6 +314,6 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
 
         </section>
       </div>
-    </WorkbenchPanel>
+    </div>
   );
 }
