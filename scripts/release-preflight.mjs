@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { checkTauriParity } from './tauri-parity.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const START_MS = performance.now();
@@ -269,6 +270,18 @@ if (fs.existsSync(capPath)) {
   if (tauriConf?.csp && !perms.includes('process:default')) {
     console.log('  ok    tauri-security: explicit CSP configured and process:default absent');
   }
+}
+
+// 5. Tauri JS API/plugin versions must match their locked Rust counterparts.
+try {
+  const parity = checkTauriParity(
+    JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')),
+    fs.readFileSync(path.join(ROOT, 'src-tauri/Cargo.lock'), 'utf8'),
+  );
+  errors.push(...parity);
+  if (parity.length === 0) console.log('  ok    tauri-parity: locked npm and Cargo major.minor versions match');
+} catch (err) {
+  errors.push(`tauri-parity: cannot read lockfiles (${err.message})`);
 }
 
 const elapsedMs = Math.round(performance.now() - START_MS);
