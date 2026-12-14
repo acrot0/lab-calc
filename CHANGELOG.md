@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.0.0 · 2026-12-14
+
+- Added ChemPad and offline command compilation, dimensional field conversion and a two-pane workspace.
+- Added plate painting and matrix design, a workflow canvas, spectrum inspection and interactive plots.
+- Added red display, glove controls, comparison snapshots, weighing feedback and optional bench voice controls.
+- Added chemical compatibility screening and automated spectrum, module-size and core isolation checks.
+- [使用说明与边界](docs/releases/v5.0.0.md)
+
+
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).

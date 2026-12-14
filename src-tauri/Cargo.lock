@@ -2075,7 +2075,7 @@ dependencies = [
 
 [[package]]
 name = "lab-calc"
-version = "4.2.1"
+version = "5.0.0"
 dependencies = [
  "log",
  "serde",

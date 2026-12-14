@@ -1,6 +1,6 @@
 <div align="center">
   <img src="public/icon-192.png" width="76" alt="Lab Calc Logo" />
-  <h1>Lab Calc</h1>
+  <h1>Lab Calc 5.0.0</h1>
   <p><b>An offline laboratory workbench with a local calculation ledger.</b> · Stable serial readings · Balance-based recalculation · Offline LabPacks · Web, desktop, and Android</p>
   <p>
     <a href="https://acrot0.github.io/lab-calc/"><b>Use Online</b></a> ·
@@ -15,6 +15,9 @@
     <img src="https://img.shields.io/badge/offline--first-PWA%20%7C%20Tauri%20%7C%20Android-334155?style=flat-square" alt="Platforms" />
   </p>
 </div>
+
+[5.0.0 release notes](docs/releases/v5.0.0.md) · Open **ChemPad** from the rail or type `> chempad` in Ctrl+K. Press Ctrl+\ to split a desktop workspace and Ctrl+Shift+\ for the calculator. The red display simulates a darkroom palette. It cannot guarantee a physical wavelength or material safety.
+
 
 <div align="center">
   <img src="docs/images/app-curve.webp" alt="Lab Calc titration curve and automatic calculation ledger" width="96%" />
@@ -31,7 +34,7 @@
 
 ## From recipe to lab record
 
-Capture stable serial readings in the Weigh and pH workbenches, or identify a reagent by scanning or typing its label. Open the LabPack library to exchange recipes, workflows, and plate templates with a local import preview. [v4.2.0 release notes](docs/releases/v4.2.0.md)
+Capture stable serial readings in the Weigh and pH workbenches, or identify a reagent by scanning or typing its label. Open the LabPack library to exchange recipes, workflows, and plate templates with a local import preview.
 
 1. Open the web app and choose the recipe library in the Buffer workbench. Start from a template or build a mixture, then enter its final volume and measured stock concentrations.
 2. Keep the recipe and its calculation in the local ledger. Export an A4 preparation sheet or QR bottle label, or send a recipe link that opens a local preview.
@@ -56,15 +59,16 @@ The Web PWA, Tauri desktop app, and Android app share the calculation engine and
 3. **Instrument-Driven ISO/Eurachem Uncertainty**: Select your flask grade (A/B), pipette, and balance; Lab Calc derives combined standard uncertainty via rectangular distributions (**ISO 1042 / ISO 648 / ASTM E288 / ASTM E969 / Eurachem QUAM:2012 §8.1.4**) and visualizes each source's variance share.
 4. **Exact Solvers, Confidence Bands, Enzyme Inhibition $K_i$ & Journal SVG Export**: Full protonation-state charge balance for titration curves; `pX = −log₁₀[X]` log-space Newton–Raphson speciation; **4PL Delta-Method 95% confidence bands & asymmetric $\text{EC}_{50}/\text{IC}_{50}$ 95% CIs** (Bates & Watts 1988); **Copeland 4-model enzyme inhibition global kinetics ($K_i$) with $\text{AIC}_c$ model selection and Cheng–Prusoff / Cer et al. (2009) conversion**; plus **USP <621> HPLC method transfer**, **SantaLucia (1998) + Owczarzy (2004) primer Tm**, **Gibson / NEBuilder HiFi assembly**, **ExPASy ProtParam + Pace 1995 A280 protein parameters**, **Pfaffl (2001) / Livak qPCR relative expression**, and **organic synthesis equivalents**. Crosshair plots & `DiagramToolbar` export **Nature / ACS / RSC / Cell** SVGs.
 5. **`⌘K` Instant Calc, 96-Well Plate & Gel Bench, Custom Pipette Rack & Anti-Misread Typography**: Press `⌘K / Ctrl+K` to evaluate `NaCl 0.15M 500mL`, `MW H2SO4`, or `250 uL to mL` inline or jump straight to sub-modes (`Workflow`, `Ki`, `4PL`, `Gibson`, `SDS-PAGE`); debounced live calc across 12 tabs; **96-well Plate Map Designer**; **hydrate ↔ anhydrous converter**; **Laemmli SDS-PAGE gel casting** with Wake Lock **Bench Mode**; customizable ISO 8655-2 pipette rack (`P2`–`P5000`); Geist tabular numerals and mandatory `fmtSci` formatting.
-6. **118-Element Periodic Table, 4-Platform Offline Workbench & Modular Code-Splitting**: **0–6000 K** physical-state slider, 4-element radar compare, 2D SMILES viewer, **11 themes**, async on-demand locale (`LocaleContext`) and modal code-splitting with modular `BioTab` sub-sections, 2×2 bench cockpit, **70 × 38 mm thermal bottle labels**, and property-based scientific invariant verification.
+6. **118-Element Periodic Table, 4-Platform Offline Workbench & Modular Code-Splitting**: **0–6000 K** physical-state slider, 4-element radar compare, 2D SMILES viewer, **12 themes**, async on-demand locale (`LocaleContext`) and modal code-splitting with modular `BioTab` sub-sections, 2×2 bench cockpit, **70 × 38 mm thermal bottle labels**, and property-based scientific invariant verification.
 
-## 25 Modules Overview
+## 26 Modules Overview
 
 <details>
-<summary>Expand all 25 tabs across 5 bench groups</summary>
+<summary>Expand all 26 tabs across 5 bench groups</summary>
 
 | Tab | What it works out | Group |
 |---|---|---|
+| **ChemPad** | Unit-aware equations, linked variables and offline recipe notes | Bench |
 | **Weigh out** | Solid mass for target molarity and volume, hydrate ↔ anhydrous conversion, live calc & uncertainty | Preparation |
 | **Dilute** | Stock volume, diluent volume, and dilution fold from stock concentration | Preparation |
 | **Buffer** | Henderson–Hasselbalch acid/base ratio with van 't Hoff and activity correction | Preparation |
