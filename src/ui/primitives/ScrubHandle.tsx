@@ -26,7 +26,7 @@ export default function ScrubHandle({label,unit,value,increment,min,max,disabled
     }
   }
   return <span role="slider" tabIndex={disabled?-1:0} aria-disabled={disabled} className="scrub"
-    aria-label={label} aria-valuenow={base} aria-valuemin={lo} aria-valuemax={hi}
+    aria-label={'↔ '+label} aria-valuenow={base} aria-valuemin={lo} aria-valuemax={hi}
     aria-valuetext={base+' '+unit} title="↔ · Shift ×10 · Alt ×0.1 · 2× ↺"
     onPointerDown={e=>{
       if(disabled||e.button!==0) return;

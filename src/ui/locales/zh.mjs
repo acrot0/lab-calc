@@ -1714,6 +1714,14 @@ export const zh = {
     saveFailed: '存储不可用，计时只在本次打开期间有效。',
   },
   dash: {
+    preview: '滴定预演',
+    acetic: '乙酸',
+    formic: '甲酸',
+    titrant: '滴定体积',
+    inspect: '查看完整曲线',
+    scrub: '拖动游标或使用方向键',
+    acid: '弱酸种类',
+
     recent: '最近的计算',
     recentEmpty: '还没有计算记录。随便打开一个功能算一次，这里就会记着它。',
     shelf: '试剂提醒',
@@ -3126,6 +3134,17 @@ export const zh = {
   },
 
   errors: {
+    cycle: '变量存在循环引用',
+    padSize: '表达式过长',
+    unknownBuffer: '未知缓冲剂',
+    duplicate: '重复的名称',
+    invalidVolume: '请检查体积',
+    componentsLimit: '组分过多',
+    invalidFormula: '请检查化学式',
+    invalidConcentration: '请检查浓度',
+    outOfRange: '数值超出范围',
+    invalidFactor: '请检查倍数',
+    invalidStock: '请检查母液',
     retargetInvalidMode: '请选择锁定浓度或锁定定容体积。',
     bench: {
       stockTooDilute: '母液浓度过低，无法配到所选终体积。',

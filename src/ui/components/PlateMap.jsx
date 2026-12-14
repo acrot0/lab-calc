@@ -1,3 +1,4 @@
+import words from '../locales/instruments/PlateMap.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildMultichannelGuide, exportOpentronsPythonProtocol, exportOpentronsTransferCsv } from '../../core/plate-studio';
 import { exportPlateDocument } from '../../core/plate-document';
@@ -18,7 +19,7 @@ const volume = (n) => fmtSci(n, 8) + ' µL';
 function reagentLabel(reagent, t) {
   if (['A','B','DMSO'].includes(reagent)) return reagent;
   if (reagent==='water') return 'H₂O';
-  return reagent.startsWith('stock-dilution-') ? t('plateStudio.preparedStock') : t('plateStudio.'+reagent);
+  return reagent.startsWith('stock-dilution-') ? t('plateStudio.preparedStock') : t(`plateStudio.${reagent}`);
 }
 
 function matrixCsv(plate) {
@@ -53,11 +54,11 @@ export default function PlateMap({ spec, theme, onPrefill, onRestoreSpec, timerL
     const timer=setTimeout(()=>setPlay(i=>i+1<sequence.length?i+1:-1),1100);
     return ()=>clearTimeout(timer);
   },[preview,sequence]);
-  const load=file=>file&&model.load(file,zh?'无法导入。请选择完整的孔板设计 CSV 或 JSON 文件。':'Choose a complete plate design CSV or JSON file.');
+  const load=file=>file&&model.load(file,words.chooseACompletePlateDesignCSVOrJSONFile[zh ? 0 : 1]);
   const full=supplies?.sources.some(row=>row.over);
   const sums=doc.matrix && doc.matrix.maxPctA+doc.matrix.maxPctB;
   const error=doc.matrix && doc.matrix.dmsoPct<sums ?
-    zh?'DMSO 终体积分数不能低于 A 与 B 的最大体积分数之和。':'DMSO must cover the sum of both stock volume fractions.'
+    words.dMSOMustCoverTheSumOfBothStockVolumeFractions[zh ? 0 : 1]
     : errorMessage(model.error,t);
 
   async function download(render, filename, mime) {
@@ -83,15 +84,15 @@ export default function PlateMap({ spec, theme, onPrefill, onRestoreSpec, timerL
         e.preventDefault(); e.stopPropagation(); undo(e.shiftKey);
       }}>
       <PlateSettings model={model} onLoad={load} />
-      {editor.rack && <p className="lc-result-note">{zh?'导入的移液枪':'Imported pipettes'} · {editor.rack.join(', ')}{' '}
-        <button type="button" className="link-btn" onClick={()=>edit({rack:null})}>{zh?'使用本机设置':'Use local rack'}</button></p>}
+      {editor.rack && <p className="lc-result-note">{words.importedPipettes[zh ? 0 : 1]} · {editor.rack.join(', ')}{' '}
+        <button type="button" className="link-btn" onClick={()=>edit({rack:null})}>{words.useLocalRack[zh ? 0 : 1]}</button></p>}
       {error && <p className="lc-banner lc-banner--err" role="alert">{error}</p>}
       {plate && <>
         <PlateActions model={model} />
         <figure className="lc-studio-figure" onPointerDown={e=>{if(e.target.closest('svg')) area.current.querySelector('.lc-studio-grid svg')?.focus({preventScroll:true});}}>
           <PlateGrid plate={plate} model={model} theme={theme} svgRef={svgRef} highlight={preview?.wells} />
           <figcaption>{preview ? (play+1)+' / '+sequence.length+' · '+reagentLabel(preview.reagent,t)+' · '+volume(preview.volumeUl)+' · '+preview.wells.join(', ')
-            : editor.tool==='box'? t('plateStudio.selectHelp') : zh?'拖动涂抹孔位。点击坐标涂满整行或整列。':'Paint wells by dragging or click a coordinate to fill a row or column.'}</figcaption>
+            : editor.tool==='box'? t('plateStudio.selectHelp') : words.paintWellsByDraggingOrClickACoordinateToFillARowOr[zh ? 0 : 1]}</figcaption>
         </figure>
         {selected && <div className="lc-studio-inspector" aria-live="polite">
           <div><strong>{selected.id}</strong> · {roleLabel(selected.role,t,zh)}{selected.conc != null && ' · ' + (doc.matrix?'A ':'')+fmtSci(selected.conc, 6) + ' ' + unit}
@@ -109,22 +110,22 @@ export default function PlateMap({ spec, theme, onPrefill, onRestoreSpec, timerL
         </div>}
 
         <div className="lc-plate-budget">
-          <strong>{zh?'样品孔':'Samples'} · {supplies.samples}/{format}</strong>
-          <span>{zh?'最大移液偏差':'Max dial error'} · {fmtSci(supplies.maxError,4)}%</span>
-          {supplies.unavailable>0 && <span>{zh?'超量程':'Out of range'} · {supplies.unavailable}</span>}
-          {supplies.tips.map(row=><span key={row.pipette}>{row.pipette} · {row.count} {zh?'支':'tips'} / {row.boxes} {zh?'盒，余':'boxes, left'} {row.left}</span>)}
+          <strong>{words.samples[zh ? 0 : 1]} · {supplies.samples}/{format}</strong>
+          <span>{words.maxDialError[zh ? 0 : 1]} · {fmtSci(supplies.maxError,4)}%</span>
+          {supplies.unavailable>0 && <span>{words.outOfRange[zh ? 0 : 1]} · {supplies.unavailable}</span>}
+          {supplies.tips.map(row=><span key={row.pipette}>{row.pipette} · {row.count} {words.tips[zh ? 0 : 1]} / {row.boxes} {words.boxesLeft[zh ? 0 : 1]} {row.left}</span>)}
         </div>
-        {full && <p className="lc-banner lc-banner--warn">{zh?'预留量与死体积之和已使源容器超容。':'Source capacity exceeded including reserve and dead volume.'}</p>}
+        {full && <p className="lc-banner lc-banner--warn">{words.sourceCapacityExceededIncludingReserveAndDeadVolum[zh ? 0 : 1]}</p>}
         <details className="lc-studio-sources">
           <summary>{t('plateStudio.sources')} · {volume(supplies.sources.reduce((n,row)=>n+row.loadUl,0))}</summary>
           <ul>{supplies.sources.map(source=><li key={source.reagent}>
-            {reagentLabel(source.reagent,t)} · {t('plateStudio.'+source.sourceDeck)} {source.sourceWell} · {fmtSci(source.concentration,6)} {unit} · {volume(source.loadUl)}
+            {reagentLabel(source.reagent,t)} · {t(`plateStudio.${source.sourceDeck}`)} {source.sourceWell} · {fmtSci(source.concentration,6)} {unit} · {volume(source.loadUl)}
           </li>)}</ul>
         </details>
         <div className="lc-studio-actions">
           {['csv','json'].map(kind=><button key={kind} type="button" className="lc-btn lc-btn--sm"
             onClick={()=>void download(()=>exportPlateDocument(doc,kind),'plate-design-'+format+'.'+kind,kind==='csv'?'text/csv;charset=utf-8':'application/json')}>
-            {zh?'设计文件':'Design'} {kind.toUpperCase()}</button>)}
+            {words.design[zh ? 0 : 1]} {kind.toUpperCase()}</button>)}
           <button type="button" disabled={full} className="lc-btn lc-btn--sm" onClick={()=>void download(plan=>exportOpentronsPythonProtocol(plan,'Flex'),'lab_calc_flex.py','text/x-python;charset=utf-8')}>Flex Python</button>
           <DiagramToolbar svgRef={svgRef} filenameBase={`plate-map-${format}`} theme={theme} />
           <button type="button" className="lc-btn lc-btn--sm" onClick={() => void download(matrixCsv, `plate-map-${format}.csv`, 'text/csv;charset=utf-8')}>
@@ -142,7 +143,7 @@ export default function PlateMap({ spec, theme, onPrefill, onRestoreSpec, timerL
           <FieldControl kind="toggle" label={t('plateStudio.partialTips')} value={partial} onChange={partial=>edit({partial})}/>
           <button type="button" className="lc-btn" disabled={!sequence.length} aria-pressed={Boolean(preview)}
             onClick={()=>{setPlay(preview?-1:0);if(!preview)svgRef.current?.scrollIntoView({block:'center'});}}>
-            {preview?(zh?'停止':'Stop'):(zh?'预演':'Preview')} · {channels}
+            {preview?(words.stop[zh ? 0 : 1]):(words.preview[zh ? 0 : 1])} · {channels}
           </button>
           <button type="button" className="lc-btn" disabled={!sequence.length || full} onClick={openGuide}>{t('plateStudio.guide')}</button>
           {invalidManual && <p className="lc-result-note">{t('plateStudio.manualMismatch')}</p>}

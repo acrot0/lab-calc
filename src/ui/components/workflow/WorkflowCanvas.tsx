@@ -1,3 +1,4 @@
+import words from '../../locales/instruments/WorkflowCanvas.mjs';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { evaluateWorkflow } from '../../../core/bench';
 import { unitFactor } from '../../../core/dag';
@@ -125,12 +126,12 @@ export default function WorkflowCanvas({ steps, evaluation, selected, onSelect, 
   return <div className="lc-dag" onKeyDown={e => {if (e.key==='Escape'){ setSource(null); setMouse(null); drag.current=null; }}}>
     <div className="lc-dag-tools">
       <span role="status">{message || (source
-        ? label(source.pin) + ' → ' + (zh ? '选择输入' : 'Choose input')
-        : zh ? '拖动节点标题，连接输出与输入。点已连接的输入断开。' : 'Move by title. Drag output to input. Click a linked input to detach.')}</span>
-      <button type="button" className="lc-btn lc-btn--sm" onClick={()=>changeZoom(.8)} aria-label={zh?'缩小':'Zoom out'}>−</button>
+        ? label(source.pin) + ' → ' + (words.chooseInput[zh ? 0 : 1])
+        : words.moveByTitleDragOutputToInputClickALinkedInputToDet[zh ? 0 : 1])}</span>
+      <button type="button" className="lc-btn lc-btn--sm" onClick={()=>changeZoom(.8)} aria-label={words.zoomOut[zh ? 0 : 1]}>−</button>
       <output>{Math.round(scale*100)}%</output>
-      <button type="button" className="lc-btn lc-btn--sm" onClick={()=>changeZoom(1.25)} aria-label={zh?'放大':'Zoom in'}>+</button>
-      <button type="button" className="lc-btn lc-btn--sm" onClick={reset}>{zh?'自动排布':'Auto layout'}</button>
+      <button type="button" className="lc-btn lc-btn--sm" onClick={()=>changeZoom(1.25)} aria-label={words.zoomIn[zh ? 0 : 1]}>+</button>
+      <button type="button" className="lc-btn lc-btn--sm" onClick={reset}>{words.autoLayout[zh ? 0 : 1]}</button>
     </div>
     <div ref={stage} className="lc-dag-stage" onPointerDown={e=>begin(e,'pan')} onPointerMove={move}
       onPointerUp={release} onLostPointerCapture={()=>{drag.current=null;setMouse(null);}}

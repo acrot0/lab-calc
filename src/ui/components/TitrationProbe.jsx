@@ -1,3 +1,4 @@
+import words from '../locales/instruments/TitrationProbe.mjs';
 import { useState } from 'react';
 import { titrationProbe } from '../../core/equilibrium';
 import { SciPlot, PlotToolbar } from '../primitives';
@@ -15,11 +16,11 @@ export default function TitrationProbe({spec, recipe, initial, ...props}) {
   return <div className="lc-plot-wrap">
     <PlotToolbar spec={spec} locale={locale} zoomed={props.zoomed} onResetZoom={props.onResetZoom}/>
     <div className="sp-tools">
-      <label>{locale==='zh'?'目标 pH':'Target pH'}
+      <label>{words.targetPH[locale==='zh' ? 0 : 1]}
         <input type="text" inputMode="decimal" value={target} size={8}
           placeholder={resolve(volume,'x')?.y.toFixed(4)} onChange={e=>setTarget(e.target.value)}/>
       </label>
-      <output>{inRange ? 'V = '+result.x.toFixed(5)+' mL' : locale==='zh'?'超出当前曲线范围':'Outside this trace'}</output>
+      <output>{inRange ? 'V = '+result.x.toFixed(5)+' mL' : words.outsideThisTrace[locale==='zh' ? 0 : 1]}</output>
     </div>
     <SciPlot {...spec} height={270} onZoomChange={props.onZoomChange} resetZoomSignal={props.resetZoomSignal}
       draggableMarker={inRange?result.x:undefined} resolveMarker={resolve}

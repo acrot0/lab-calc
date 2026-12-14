@@ -54,10 +54,11 @@ const makeInitial = (r) => ({
   hydFormula: 'MgCl2', hydWaters: '6', hydMassG: '1.000',
 });
 
-export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, restored, resetSignal, theme = 'dark' }) {
+export default function WeighTab({ paneId, onRecord, onSave, onPrefill, canDeduct, restored, resetSignal, theme = 'dark' }) {
+  const instrumentId=paneId ? paneId+'-weigh-actual-mass' : 'weigh-actual-mass';
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
-  const [simulatedMass,setSimulatedMass]=useState(null);
+  const [simulation,setSimulation]=useState(null);
   const [f, setF] = useState(() => makeInitial(restored));
   const [submittedErr, setSubmittedErr] = useState(null);
   const [retargetOpen, setRetargetOpen] = useState(restored?.actualMassG != null);
@@ -67,7 +68,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   const [shelfItems] = useLedgerData('inventory', normalizeInventory);
   const [selectedBottleId, setSelectedBottleId] = useState(restored?.inventoryId ?? '');
   const lastReset = useRef(resetSignal);
-  const set = (k) => (v) => { if(k==='actualMass')setSimulatedMass(null); setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
+  const set = (k) => (v) => { setSimulation(null); setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
 
   useEffect(() => {
     if (lastReset.current === resetSignal) return;
@@ -157,13 +158,14 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   }, [out, selectedBottle, f.formula, audit, correctedPlannedMassG, prepInputs, t]);
 
   function handlePickBottle(id) {
-    if (id !== selectedBottleId) clearInstrumentSource('weigh-actual-mass');
+    setSimulation(null);
+    if (id !== selectedBottleId) clearInstrumentSource(instrumentId);
     setSelectedBottleId(id);
     const b = shelfItems.find((i) => i.id === id);
     if (b?.formula) set('formula')(b.formula);
   }
   function handleFormulaChange(next) {
-    clearInstrumentSource('weigh-actual-mass');
+    clearInstrumentSource(instrumentId);
     set('formula')(next);
     if (selectedBottle?.formula && next.trim() !== selectedBottle.formula.trim()) setSelectedBottleId('');
   }
@@ -174,7 +176,6 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   }
 
   function run(movement) {
-    if (retargetOpen && simulatedMass!=null) return;
     try {
       const inputs = { formula: f.formula, molarity: n(f.molarity), volumeMl: n(f.volume) };
       const calculated = stockFromSolid(inputs);
@@ -186,17 +187,29 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
       setSubmittedErr(null);
       const entry = { kind: 'stockFromSolid', inputs, outputs: r, summary: recordSummary({ kind: 'stockFromSolid', inputs, outputs: r }, t) };
       if (bottleMeta) entry.meta = { ...bottleMeta };
-      const instrumentSource = audit && instrumentSourceFor('weigh-actual-mass', audit.actual.massG);
+      const instrumentSource = audit && instrumentSourceFor(instrumentId, audit.actual.massG);
       if (instrumentSource) entry.instrumentSource = instrumentSource;
       if (movement?.unit === 'g') saveRecord(entry, movement);
       else saveRecord(entry);
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
-  const balance=out && <BalanceApproachMeter target={correctedPlannedMassG??out.massG}
-    fieldId="weigh-actual-mass" actual={Number(f.actualMass)||0} accept={(mass,simulated)=>{
+  const balanceTarget=out && purityPct>0 && purityPct<=100 ? out.massG*100/purityPct : null;
+  const balance=balanceTarget && <BalanceApproachMeter key={balanceTarget} target={balanceTarget}
+    preview={simulation ?? actual?.actualVolumeMl}
+    fieldId={instrumentId} actual={Number(f.actualMass)||0} accept={(mass,simulated)=>{
+      if (simulated) {
+        try {
+          const retargeted=retargetFromActualMass({
+            formula:f.formula,plannedMolarity:live.res.inputs.molarity,plannedVolumeMl:live.res.inputs.volumeMl,
+            actualMassG:mass,purityPct,mode:'lock-concentration',
+          });
+          setSimulation(retargeted.actualVolumeMl);
+        } catch (err) { setSubmittedErr(errorMessage(err,t)); }
+        return;
+      }
+      setSimulation(null);
       setRetargetOpen(true);
-      setSimulatedMass(simulated?mass:null);
       setF(state=>({...state,actualMass:String(mass),retargetMode:'lock-concentration'}));
     }}/>;
   const measured = out && uncOpen && budget ? fmtMeasured(out.massG, budget.balance.unc, { unit: ` ${t('weigh.unit')}` }) : null;
@@ -216,7 +229,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
         }))}
         actions={
           <>
-            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M || (retargetOpen && (!actual || simulatedMass!=null))}>{t('common.saveResult')}</button>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M || (retargetOpen && !actual)}>{t('common.saveResult')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" aria-expanded={showHydrate} onClick={() => setShowHydrate((v) => !v)}>{t('weigh.hydrateTitle')}</button>
             {out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setLabelOpen(true)}><Icons.meta aria-hidden="true" /> {t('label.button')}</button>}
@@ -243,16 +256,15 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
           <FieldControl kind="number" label={t('weigh.finalVolume')} value={f.volume} onChange={set('volume')} min="0" />
           {out && <FieldControl kind="toggle" fullWidth label={t('weigh.retarget')} value={retargetOpen} onChange={setRetargetOpen} />}
           {out && <Collapse open={retargetOpen} className="lc-field--full lc-retarget-fields"><div className="lc-form-grid">
-            <FieldControl kind="number" id="weigh-actual-mass" instrumentUnit="g" label={t('weigh.balanceReading')} value={f.actualMass} min="0" error={retarget.error} onChange={set('actualMass')} />
+            <FieldControl kind="number" id={instrumentId} instrumentUnit="g" label={t('weigh.balanceReading')} value={f.actualMass} min="0" error={retarget.error} onChange={set('actualMass')} />
             <FieldControl kind="number" label={t('weigh.purityInput')} value={selectedBottle?.purity || f.purity} min="0" max="100" disabled={Boolean(selectedBottle?.purity)} onChange={set('purity')} />
             <FieldControl kind="segmented" fullWidth label={t('weigh.anchor')} value={f.retargetMode} onChange={set('retargetMode')} options={[
               { value: 'lock-concentration', label: t('weigh.lockConcentration') },
               { value: 'lock-volume', label: t('weigh.lockVolume') },
             ]} />
           </div></Collapse>}
-          {out && retargetOpen && <HardwareControl kind="balance" fieldId="weigh-actual-mass" />}
+          {out && retargetOpen && <HardwareControl kind="balance" fieldId={instrumentId} />}
           {retargetOpen && balance}
-          {simulatedMass!=null && retargetOpen && <div className="lc-banner lc-banner--warn">{locale==='en'?'Demo reading · enter a real mass before recording':'模拟读数 · 请录入真实质量后再记账'}</div>}
           <div className="lc-field--full"><NormalityDisclosure onApply={set('molarity')} /></div>
         </div>
       </WorkbenchForm>

@@ -85,7 +85,7 @@ export default defineConfig(({ mode }) => {
               { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
               { name: 'ui-vendor', test: /node_modules[\\/](@base-ui|@tanstack|@floating-ui)[\\/]/, priority: 25 },
               { name: 'icons', test: /node_modules[\\/]@phosphor-icons[\\/]/, priority: 20 },
-              { name: 'core-sci', test: /src[\\/]core[\\/]/, priority: 15 },
+              { name: 'core-sci', test: /src[\\/]core[\\/](?!(?:plate-document|chempad|intent-compiler|isotope-sim|plot-backsolve|safety-reactivity)\.ts$)/, priority: 15, includeDependenciesRecursively: false },
             ],
           },
         },

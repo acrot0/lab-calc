@@ -1,3 +1,4 @@
+import words from '../../locales/instruments/PlateGrid.mjs';
 import { useId, useMemo, useRef, useState } from 'react';
 import { fmtSci } from '../../format.mjs';
 import { sequentialColor } from '../../palette.mjs';
@@ -24,7 +25,7 @@ function metric(well,heat,channels,format) {
   }
 }
 export function roleLabel(role,t,zh) {
-  return role==='edge' ? zh?'外圈水孔':'Water guard' : t('plateStudio.'+role);
+  return role==='edge' ? words.waterGuard[zh ? 0 : 1] : t('plateStudio.'+role);
 }
 
 export default function PlateGrid({plate,model,svgRef,highlight,theme}) {
@@ -115,7 +116,7 @@ export default function PlateGrid({plate,model,svgRef,highlight,theme}) {
     return <g key={index} className="lc-plate-axis" data-hover={Boolean(active)}
       transform={'translate('+(row?17:left+index*pitch)+' '+(row?top+index*pitch:17)+')'}
       role={model?'button':undefined} tabIndex={model?0:undefined}
-      aria-label={model?title+(row?(zh?' 行':' row'):(zh?' 列':' column')):undefined}
+      aria-label={model?title+(row?(words.row[zh ? 0 : 1]):(words.column[zh ? 0 : 1])):undefined}
       onClick={model?act:undefined} onKeyDown={model?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();act();}}:undefined}>
       <rect x="-11" y="-11" width="22" height="22" rx="4" fill="transparent"/>
       <text y="3.5" className="lc-studio-coordinate">{title}</text>

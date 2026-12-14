@@ -1,3 +1,4 @@
+import words from '../locales/instruments/FieldControl.mjs';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { benchHaptic } from '../../runtime/haptics';
 import ScrubHandle from './ScrubHandle';
@@ -496,7 +497,7 @@ export function FieldControl({
             error ? ' lc-field-meta--err' : warning ? ' lc-field-meta--warn' : ''
           }`}
         >
-          {mismatch ? <span className="lc-field-meta--err" role="alert">{globalThis.document?.documentElement.lang.startsWith('en') ? 'Check expression or units' : '请检查算式或单位'} · {targetUnit}</span> : exprPreview !== null ? (
+          {mismatch ? <span className="lc-field-meta--err" role="alert">{words.checkExpressionOrUnits[globalThis.document?.documentElement.lang.startsWith('en') ? 1 : 0]} · {targetUnit}</span> : exprPreview !== null ? (
             <span className="lc-field-expr">= {fmtPreview(exprPreview)} {targetUnit}</span>
           ) : (
             <span>{error || warning || hint}</span>

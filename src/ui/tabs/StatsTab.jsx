@@ -1,3 +1,4 @@
+import words from '../locales/instruments/StatsTab.mjs';
 import { useExclusions, RestorePoints } from '../primitives/use-exclusions.jsx';
 import { useMemo, useState } from 'react';
 import { describe as describeStats, dixon, grubbs, meanConfidenceInterval, rsd, tTest, fTest } from '../../core/stats-dist';
@@ -141,7 +142,7 @@ export default function StatsTab({ onRecord, onSave, restored }) {
           </>
         )}
         {!summary && !out && !err && <div className="lc-empty"><ApparatusArt tab="stats" size={56} /></div>}
-        {parsed.raw.length>1 && <SciPlot xLabel={locale==='zh'?'序号':'Index'} yLabel="A" height={230}
+        {parsed.raw.length>1 && <SciPlot xLabel={words.index[locale==='zh' ? 0 : 1]} yLabel="A" height={230}
           series={[{id:'a',kind:'scatter',label:t('stats.sampleA'),data:parsed.raw.map((y,i)=>({x:i+1,y}))}]}
           referenceLines={summary?[{axis:'y',value:summary.describe.mean,label:t('stats.mean')}]:[]}
           excludedIndices={exclusions.indices}

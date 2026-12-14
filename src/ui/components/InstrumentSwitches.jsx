@@ -1,3 +1,4 @@
+import words from '../locales/instruments/InstrumentSwitches.mjs';
 import { useEffect, useState } from 'react';
 import { useI18n, useTheme } from '../preferences-bindings';
 import { usePreferencesStore, usePreferenceSelector } from '../state/preferences-store';
@@ -23,10 +24,10 @@ export default function InstrumentSwitches({ dual, command }) {
     return () => window.removeEventListener('lab:serial',status);
   },[]);
   const controls = [
-    ['darkroom', en ? 'Red display · 635 nm simulation' : '红光显示 · 635 nm 模拟', resolved === 'darkroom', e => setPreference(resolved==='darkroom'?'dark':'darkroom',e)],
-    ['glove', en ? 'Glove mode' : '手套模式', glove, () => store.update({glove:!glove})],
-    ['sound', en ? 'Tactile audio' : '操作音效', sound, () => {store.update({sound:!sound});feedback('tick');}],
-    ...(command ? [['split', en ? 'Split workspace (Ctrl+\\)' : '分屏 (Ctrl+\\)', dual, () => command('split')]] : []),
+    ['darkroom', words.redDisplay635NmSimulation[en ? 1 : 0], resolved === 'darkroom', e => setPreference(resolved==='darkroom'?'dark':'darkroom',e)],
+    ['glove', words.gloveMode[en ? 1 : 0], glove, () => store.update({glove:!glove})],
+    ['sound', words.tactileAudio[en ? 1 : 0], sound, () => {store.update({sound:!sound});feedback('tick');}],
+    ...(command ? [['split', words.splitWorkspaceCtrl[en ? 1 : 0], dual, () => command('split')]] : []),
   ];
   return <div className="instrument-switches">
     {serial && <span className="instrument-led" role="status">USB</span>}

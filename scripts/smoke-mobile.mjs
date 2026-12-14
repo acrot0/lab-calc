@@ -159,7 +159,7 @@ async function assertPlateStudio(page, capture, full) {
     assert.match(await readFile(await python.path(), 'utf8'), /corning_96_wellplate_360ul_flat/);
     if (capture) await python.saveAs(path.join(capture, 'lab-calc-plate-96.py'));
   }
-  await studio.getByLabel('Final vol / well (µL)').fill('60');
+  await studio.getByRole('textbox', {name:'Final vol / well (µL)', exact:true}).fill('60');
   await studio.getByRole('button', { name: '384', exact: true }).click();
   const grid = studio.getByRole('group', { name: '384-well plate map' });
   await grid.waitFor();
@@ -258,8 +258,53 @@ async function assertHardwareAndLabPacks(page, capture) {
   console.log('Hardware and LabPack: stable simulation with provenance, manual barcode match, verified import, repeat-skip, sealed export and tamper rejection');
 }
 
+async function instrumentChecks(page) {
+  page.setDefaultTimeout(7000);
+  const volume=page.locator('[data-pane="primary"] input[data-quantity="mL"]').first();
+  await volume.fill('500 uL');
+  await volume.press('Tab');
+  assert.equal(await volume.inputValue(),'0.5');
+  await volume.fill('5 g');
+  await volume.press('Tab');
+  assert.equal(await volume.inputValue(),'0.5');
+  const pin=page.locator('.lc-result-actions button').first();
+  await pin.click();
+  await volume.fill('250 / 4');
+  await volume.press('Tab');
+  assert.equal(await volume.inputValue(),'62.5');
+  await pin.click();
+  await page.locator('.compare-dock em').first().waitFor();
+  await page.locator('.compare-dock header button').last().click();
+  await page.locator('.topbar [data-switch="glove"]').click();
+  assert.ok((await pin.boundingBox()).height>=56);
+  await page.locator('.topbar [data-switch="glove"]').click();
+  await page.keyboard.press('Control+k');
+  const search=page.locator('.quick-jump-input input');
+  await search.fill('500 mL: 50 mM Tris + 150 mM NaCl');
+  await page.locator('.pad-intent output').waitFor();
+  await search.press('Enter');
+  await page.locator('.pad-answer').first().waitFor();
+  await page.keyboard.press('Control+Backslash');
+  const right=page.locator('[data-pane="secondary"]');
+  await right.locator('.lc-result').first().waitFor();
+  await page.locator('.pad-answer').first().click();
+  await page.locator('.token-menu button').filter({hasText:'Final volume'}).first().click();
+  const out=right.locator('input[data-quantity="mL"]').first();
+  assert.equal(await out.inputValue(),'500');
+  const before=await page.locator('.pad-line').count();
+  await right.locator('.lc-result-actions button').nth(1).click();
+  await page.locator('.token-menu button').filter({hasText:'ChemPad'}).click();
+  await page.waitForFunction(n=>document.querySelectorAll('.pad-line').length>n,before);
+  await page.locator('.pad-tools button').first().click();
+  await page.keyboard.press('Control+Backslash');
+  await page.locator('.work-history .history-item').first().waitFor();
+  console.log('v5: conversion, rollback, pin deltas, glove sizing, Ctrl+K, two-pane transfer and ledger passed');
+}
+
 try {
   for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [844, 390], [1440, 1000]]) {
+    if (process.env.LAB_CALC_INSTRUMENT_ONLY && width!==1440) continue;
+    if (process.env.LAB_CALC_VIEWPORT && width!==Number(process.env.LAB_CALC_VIEWPORT)) continue;
     const context = await browser.newContext({
       viewport: { width, height }, isMobile: width < 1024, hasTouch: width < 1024,
       reducedMotion: width === 844 ? 'no-preference' : 'reduce', serviceWorkers: 'block',
@@ -298,6 +343,11 @@ try {
       page.on('pageerror', (error) => errors.push(error.message));
       page.on('console', (entry) => { if (entry.type() === 'error') errors.push(entry.text()); });
       await page.goto(`${origin}/?tab=weigh`);
+      if(process.env.LAB_CALC_INSTRUMENT_ONLY){
+        await instrumentChecks(page);
+        assert.deepEqual(errors,[]);
+        continue;
+      }
       const field = page.locator('.work input:visible').first();
       await field.waitFor();
       const layout = await page.evaluate(() => {
@@ -329,7 +379,8 @@ try {
       if (width < 768) {
         assert.equal(layout.navigation[0], 'mobile-nav', label);
         assert.ok(layout.topbar.height <= 52, `${label}: multi-line top bar (${layout.topbar.height}px)`);
-        assert.equal(layout.topbarActions.length, 5, `${label}: compact header keeps all controls`);
+        assert.equal(await page.locator('.topbar [data-switch="glove"]:visible').count(), 1, label);
+        assert.equal(layout.topbarActions.length, 6, `${label}: compact header keeps all controls`);
         assert.ok(layout.topbarActions.every((box) => box.x >= 0 && box.right <= width && box.y >= layout.topbar.y && box.bottom <= layout.topbar.bottom), `${label}: header controls fit in one row`);
         assert.equal(layout.buttons.length, 6, label);
         const row = layout.buttons[0].y;

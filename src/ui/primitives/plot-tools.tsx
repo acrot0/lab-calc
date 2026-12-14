@@ -1,3 +1,4 @@
+import words from '../locales/instruments/plot-tools.mjs';
 import React, { useMemo, useRef, useState } from 'react';
 import { solveTrace, integrateTrace } from '../../core/plot-backsolve';
 import { type Bounds, type PlotPoint, type PlotSeries } from './plot-geometry';
@@ -106,7 +107,7 @@ export function usePlotTools(config: Config) {
     else onMarkerDrag?.(sample.x,sample.y);
     e.preventDefault();
   }
-  const modes:Record<Mode,string>={probe:zh?'读数':'Probe',ab:'A/B',box:zh?'框选放大':'Zoom',pan:zh?'平移':'Pan'};
+  const modes:Record<Mode,string>={probe:words.probe[zh ? 0 : 1],ab:'A/B',box:words.zoom[zh ? 0 : 1],pan:words.pan[zh ? 0 : 1]};
   return {
     key, move:(e:Event)=>{if(drag.current) apply(coords(e));},
     events:{onPointerDown:start,onPointerUp:finish,onDoubleClick:reset,
@@ -114,12 +115,12 @@ export function usePlotTools(config: Config) {
     strip:<div className="sp-tools">
       {(Object.keys(modes) as Mode[]).map(m=><button key={m} type="button" aria-pressed={mode===m}
         onClick={()=>{setMode(m);if(m!=='ab')setCursors([]);}}>{modes[m]}</button>)}
-      <button type="button" onClick={reset}>{zh?'复位':'Reset'}</button>
-      {mode==='ab' && series.length>1 && <select aria-label={zh?'测量序列':'Trace'} value={target?.id} onChange={e=>{setTraceId(e.target.value);setCursors([]);}}>
+      <button type="button" onClick={reset}>{words.reset[zh ? 0 : 1]}</button>
+      {mode==='ab' && series.length>1 && <select aria-label={words.trace[zh ? 0 : 1]} value={target?.id} onChange={e=>{setTraceId(e.target.value);setCursors([]);}}>
         {series.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select>}
-      {mode==='probe' && onTogglePoint && !pickOnly && <small>{zh?'点选剔除或恢复':'Toggle points'} · {excludedIndices?.length ?? 0}</small>}
-      {mode==='ab' && !b && <small>{zh?'点选游标':'Place cursor'} {a?'B':'A'}</small>}
-      {marker && mode==='probe' && <output>{zh?'拖动':'Drag'} · x {fmt(marker.x)} · y {fmt(marker.y)}</output>}
+      {mode==='probe' && onTogglePoint && !pickOnly && <small>{words.togglePoints[zh ? 0 : 1]} · {excludedIndices?.length ?? 0}</small>}
+      {mode==='ab' && !b && <small>{words.placeCursor[zh ? 0 : 1]} {a?'B':'A'}</small>}
+      {marker && mode==='probe' && <output>{words.drag[zh ? 0 : 1]} · x {fmt(marker.x)} · y {fmt(marker.y)}</output>}
       {a && b && <output>Δx {fmt(b.x-a.x)} · Δy {fmt(b.y-a.y)} · Δy/Δx {a.x===b.x?'—':fmt((b.y-a.y)/(b.x-a.x))} · AUC {fmt(integrateTrace(trace,a.x,b.x))}</output>}
     </div>,
     touch: (mode!=='probe'||onMarkerDrag?'none':'pan-y') as React.CSSProperties['touchAction'],

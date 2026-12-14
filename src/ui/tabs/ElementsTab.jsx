@@ -1,3 +1,4 @@
+import words from '../locales/instruments/ElementsTab.mjs';
 import { useState, useMemo, useCallback } from 'react';
 import { ELEMENTS, elementBySymbol, categoryOf, blockOf, periodOf, isFBlock, ELEMENT_CATEGORIES } from '../../core/elements';
 import { ELEMENT_CATEGORY_COLOR, BLOCK_COLOR, CIVIDIS } from '../palette.mjs';
@@ -126,8 +127,8 @@ export default function ElementsTab({ theme = 'dark' }) {
 
 
       <div className="sp-tools">
-        <button type="button" aria-pressed={!scatter} onClick={()=>setScatter(false)}>{locale==='zh'?'周期表':'Periodic table'}</button>
-        <button type="button" aria-pressed={scatter} onClick={()=>setScatter(true)}>{locale==='zh'?'属性关联':'Correlation'}</button>
+        <button type="button" aria-pressed={!scatter} onClick={()=>setScatter(false)}>{words.periodicTable[locale==='zh' ? 0 : 1]}</button>
+        <button type="button" aria-pressed={scatter} onClick={()=>setScatter(true)}>{words.correlation[locale==='zh' ? 0 : 1]}</button>
         <button type="button" aria-pressed={!scatter && colorBy==='state'} onClick={()=>{setScatter(false);setColorBy('state');}}>{t('elements.by_state')}</button>
       </div>
       {colorBy==='state' && !scatter && <PhaseControl tempK={tempK} setTempK={setTempK}/>}

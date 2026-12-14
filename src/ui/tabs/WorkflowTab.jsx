@@ -1,3 +1,4 @@
+import words from '../locales/instruments/WorkflowTab.mjs';
 import { useMemo, useState, lazy, Suspense } from 'react';
 import { WORKFLOW_PRESETS, WORKFLOW_STEP_TYPES } from '../../core/bench';
 import { FieldControl, Workbench, WorkbenchForm, WorkbenchOutput, ResultCard, WorkedSteps } from '../primitives';
@@ -64,14 +65,14 @@ export default function WorkflowTab(props) {
       <div className="lc-flow-tools">
         <FieldControl kind="select" label={t('workflow.presetsTitle')} value={presetId ?? ''}
           onChange={id => { const preset = WORKFLOW_PRESETS.find(p => p.id === id); if (preset) selectPreset(preset); }}
-          options={[{ value: '', label: zh ? '自定义' : 'Custom' }, ...WORKFLOW_PRESETS.map(p => ({
-            value: p.id, label: t('workflow.preset.' + p.id + '.title') + ' · ' + t('workflow.category.' + p.category)
+          options={[{ value: '', label: words.custom[zh ? 0 : 1] }, ...WORKFLOW_PRESETS.map(p => ({
+            value: p.id, label: t(`workflow.preset.${p.id}.title`) + ' · ' + t(`workflow.category.${p.category}`)
           }))]} />
         {savedPacks.length > 0 && <FieldControl kind="select" label={t('labpack.workflows')} value="" onChange={selectSavedPack}
           options={[{ value: '', label: t('labpack.chooseTemplate') }, ...savedPacks.map(({ id, name }) => ({ value: id, label: name }))]} />}
         <div className="lc-flow-views">
-          <button type="button" className="lc-btn" aria-pressed={visible} onClick={() => setVisible(true)}>{zh ? '节点画布' : 'Canvas'}</button>
-          <button type="button" className="lc-btn" aria-pressed={!visible} onClick={() => setVisible(false)}>{zh ? '列表' : 'List'}</button>
+          <button type="button" className="lc-btn" aria-pressed={visible} onClick={() => setVisible(true)}>{words.canvas[zh ? 0 : 1]}</button>
+          <button type="button" className="lc-btn" aria-pressed={!visible} onClick={() => setVisible(false)}>{words.list[zh ? 0 : 1]}</button>
         </div>
         <div ref={addMenuRef} className="lc-flow-add">
           <button type="button" className="lc-btn" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen(!addOpen)}>
@@ -79,14 +80,14 @@ export default function WorkflowTab(props) {
           </button>
           {addOpen && <div className="lc-flow-menu" role="menu" aria-label={t('workflow.addStepMenuLabel')}>
             {WORKFLOW_STEP_TYPES.map(type => <button type="button" role="menuitem" key={type} className="lc-btn"
-              onClick={() => { addStep(type); setSelected(null); setVisible(false); }}>{t('workflow.stepType.' + type)}</button>)}
+              onClick={() => { addStep(type); setSelected(null); setVisible(false); }}>{t(`workflow.stepType.${type}`)}</button>)}
           </div>}
         </div>
         <button type="button" className="lc-btn" disabled={!benchSteps.length} onClick={() => setBenchOpen(true)}>
           <Icons.scale size={ICON_SIZE.control} aria-hidden />{t('bench.open')}
         </button>
       </div>
-      {activePreset && <p className="lc-result-note">{t('workflow.preset.' + activePreset.id + '.desc')}</p>}
+      {activePreset && <p className="lc-result-note">{t(`workflow.preset.${activePreset.id}.desc`)}</p>}
       <div className="lc-flow-scale">
         <label>{t('workflow.scaleLabel')} <output>{scaleLabel}</output>
           <input type="range" aria-label={t('workflow.scaleLabel')} min="-100" max="200" step="1" value={Math.round(Math.log10(scaleFactor) * 100)}
@@ -104,7 +105,7 @@ export default function WorkflowTab(props) {
       {!canvas && <nav className="lc-workflow-topology" aria-label={t('workflow.topology')}>
         {evaluation.executionOrder.map((id,index) => <button type="button" className="lc-chip" key={id}
           onClick={() => document.getElementById('wf-node-' + id)?.scrollIntoView({ block: 'nearest' })}>
-          {index + 1}. {t('workflow.stepType.' + evaluation.dag.stepResults[id]?.type)}
+          {index + 1}. {t(`workflow.stepType.${evaluation.dag.stepResults[id]?.type}`)}
         </button>)}
       </nav>}
       {evaluation.cycle

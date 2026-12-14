@@ -1721,6 +1721,14 @@ export const en = {
     saveFailed: 'Storage unavailable, timers only last for this visit.',
   },
   dash: {
+    preview: 'Titration preview',
+    acetic: 'Acetic acid',
+    formic: 'Formic acid',
+    titrant: 'Titrant volume',
+    inspect: 'Inspect curve',
+    scrub: 'Drag the cursor or use arrow keys',
+    acid: 'Weak acid',
+
     recent: 'Recent calculations',
     recentEmpty: 'Nothing calculated yet. Run any calculator once and it is kept here.',
     shelf: 'Reagent alerts',
@@ -3120,6 +3128,17 @@ export const en = {
   },
 
   errors: {
+    cycle: 'Cyclic reference',
+    padSize: 'Expression too long',
+    unknownBuffer: 'Unknown buffer',
+    duplicate: 'Duplicate name',
+    invalidVolume: 'Check the volume',
+    componentsLimit: 'Too many components',
+    invalidFormula: 'Check the formula',
+    invalidConcentration: 'Check the concentration',
+    outOfRange: 'Value out of range',
+    invalidFactor: 'Check the factor',
+    invalidStock: 'Check the stock solution',
     retargetInvalidMode: 'Choose a fixed concentration or a fixed final volume.',
     bench: {
       stockTooDilute: 'The stock concentration is too low for the selected final volume.',

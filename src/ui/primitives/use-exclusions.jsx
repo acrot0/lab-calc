@@ -1,3 +1,4 @@
+import words from '../locales/instruments/use-exclusions.mjs';
 import { useState } from 'react';
 
 export function useExclusions(restored) {
@@ -12,7 +13,7 @@ export function useExclusions(restored) {
 export function RestorePoints({ exclusions, locale, onReset }) {
   if(!exclusions.indices.length) return null;
   return <div className="sp-tools">
-    <small>{locale==='zh'?'已剔除序号':'Excluded rows'} · {exclusions.indices.map(i=>i+1).join(', ')}</small>
-    <button type="button" onClick={onReset ?? exclusions.reset}>{locale==='zh'?'全部恢复':'Restore all'}</button>
+    <small>{words.excludedRows[locale==='zh' ? 0 : 1]} · {exclusions.indices.map(i=>i+1).join(', ')}</small>
+    <button type="button" onClick={onReset ?? exclusions.reset}>{words.restoreAll[locale==='zh' ? 0 : 1]}</button>
   </div>;
 }

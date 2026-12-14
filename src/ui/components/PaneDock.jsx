@@ -1,3 +1,4 @@
+import words from '../locales/instruments/PaneDock.mjs';
 import { Suspense, useEffect, useState } from 'react';
 import { useI18n } from '../preferences-bindings';
 import { readNumberField } from '../field-input.mjs';
@@ -20,7 +21,7 @@ export function PaneDivider({ratio,setRatio}) {
     }} />;
 }
 
-export function SecondPane({tabs, secondary, setSecondary, record, prefill, resolved, canDeduct, t}) {
+export function SecondPane({sheetRef,tabs, secondary, setSecondary, record, prefill, resolved, canDeduct, t}) {
   const options = tabs.filter(x => x.id!=='dashboard');
   const Tab = options.find(x=>x.id===secondary).Component;
   return <div className="work second-work" data-pane="secondary">
@@ -28,7 +29,7 @@ export function SecondPane({tabs, secondary, setSecondary, record, prefill, reso
       {options.map(x=><option key={x.id} value={x.id}>{t('tabs.'+x.id)}</option>)}
     </select>
     <Suspense fallback={<p>{t('tabs.'+secondary)}…</p>}>
-      <Tab key={secondary} onRecord={record} onPrefill={prefill} canDeduct={canDeduct} restored={null} resetSignal={0} theme={resolved} />
+      <Tab paneId="secondary" sheetRef={sheetRef} key={secondary} onRecord={record} onPrefill={prefill} canDeduct={canDeduct} restored={null} resetSignal={0} theme={resolved} />
     </Suspense>
   </div>;
 }
@@ -48,7 +49,8 @@ export function TransferMenu({ tabs, goTo }) {
       (token.from==='primary'?'secondary':'primary'):'primary';
     const root = document.querySelector('[data-pane="'+pane+'"]');
     if (!root) return;
-    const refresh=()=>setTargets([...root.querySelectorAll('input[data-quantity]:enabled')].flatMap(el=>{
+    const refresh=()=>setTargets([...root.querySelectorAll('input[data-quantity]:enabled, .pad-editor')].flatMap(el=>{
+      if (el.classList.contains('pad-editor')) return [{el,text:token.text,label:'ChemPad',append:true}];
       const unit=el.dataset.quantity;
       const text=unit==='formula' ? (/^[A-Za-z(]/.test(token.text)?token.text:null) : readNumberField(token.text,unit);
       return text==null ? [] : [{el, text:String(text),label:el.labels?.[0]?.textContent || unit}];
@@ -62,12 +64,15 @@ export function TransferMenu({ tabs, goTo }) {
   return <aside className="token-menu">
     <strong>{token.text}</strong>
     {!document.querySelector('[data-dual]') && <select className="control" value="" onChange={e=>{goTo(e.target.value);setToken({...token});}}>
-      <option value="" disabled>{locale==='en'?'Choose tool':'选择工具'}</option>
+      <option value="" disabled>{words.chooseTool[locale==='en' ? 1 : 0]}</option>
       {tabs.map(x=><option key={x.id} value={x.id}>{t('tabs.'+x.id)}</option>)}
     </select>}
-    {targets.length===0 && <span>{locale==='en'?'No compatible field':'没有可接收该单位的输入框'}</span>}
-    {targets.map(({el,text,label})=><button type="button" className="control" key={el.id} onClick={()=>{
-      if (fillFieldById(el.dataset.bridge,text)) {el.blur();el.scrollIntoView({block:'center'});setToken(null);}
+    {targets.length===0 && <span>{words.noCompatibleField[locale==='en' ? 1 : 0]}</span>}
+    {targets.map(({el,text,label,append})=><button type="button" className="control" key={el.id} onClick={()=>{
+      if (append) {
+        el.dispatchEvent(new CustomEvent('lab:append',{detail:text}));
+        setToken(null);
+      } else if (fillFieldById(el.dataset.bridge,text)) {el.blur();el.scrollIntoView({block:'center'});setToken(null);}
     }}>{label} ← {text}</button>)}
     <button type="button" className="control" onClick={()=>setToken(null)}>×</button>
   </aside>;

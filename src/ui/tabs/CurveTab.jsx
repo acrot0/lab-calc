@@ -307,7 +307,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
                 controls={<div className="lc-form-grid"><FieldControl kind="number" label={t('unc.uncBuretteSize')} value={buretteMl} onChange={setBuretteMl} min="0" /><FieldControl kind="number" label={t('unc.uncTitrantRel')} value={titrantRelPct} onChange={setTitrantRelPct} min="0" /></div>}
               />
             )}
-            {titrationSpec && <TitrationProbe spec={titrationSpec} initial={out.first.volumeMl}
+            {titrationSpec && <TitrationProbe spec={titrationSpec} initial={restored?.probeMl ?? out.first.volumeMl}
               recipe={{conc:n(conc),volumeMl:n(volume),titrantConc:n(titrant),
                 ...(acidType==='polyprotic'?{pKas:parsePkaList(pkaList)}:acidType==='strongAcid'?{strongAcid:true}:{pKa:n(pka)})}}
               zoomed={zoomed} onResetZoom={()=>setResetZoomSignal(s=>s+1)} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal}/>}

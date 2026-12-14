@@ -1,3 +1,4 @@
+import words from '../locales/instruments/QuickJump.mjs';
 import { useOverlayFocus } from '../use-overlay-focus.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
@@ -239,10 +240,10 @@ export default function QuickJump({
           {intent.reagents && <ReactionGuard reagents={intent.reagents}/>}
           {intent.kind!=='invalid' && <div className="pad-tools">
             <button type="button" className="lc-btn lc-btn--primary lc-btn--sm" onClick={()=>acceptIntent()}>
-              {intent.command?(en?'Run':'执行'):'ChemPad'} <kbd>Enter</kbd>
+              {intent.command?(words.run[en ? 1 : 0]):'ChemPad'} <kbd>Enter</kbd>
             </button>
             {intent.kind==='mix' && !intent.blocked && <button type="button" className="lc-btn lc-btn--sm" onClick={()=>acceptIntent(true)}>
-              {en?'Bench':'湿台'} <kbd>Shift + Enter</kbd>
+              {words.bench[en ? 1 : 0]} <kbd>Shift + Enter</kbd>
             </button>}
             {!intent.command && <button type="button" className="lc-btn lc-btn--sm" onClick={copyInstant}>
               {copied?tx('quickJump.copied'):tx('quickJump.copy')}

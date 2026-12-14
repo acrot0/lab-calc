@@ -514,7 +514,7 @@ export const PALETTES = {
       bg: '#050000', bgGrad: 'none', surface: '#0b0000', surface2: '#100000', surface3: '#170000',
       border: '#690000', borderStrong: '#ad0000', gridLine: '#690000',
       text: '#ff0000', textMid: '#f90000', textDim: '#f40000',
-      accent: '#fa0000', accentHover: '#ff0000', accentInk: '#050000',
+      accent: '#f20000', accentHover: '#ff0000', accentInk: '#050000',
       ok: '#fa0000', warn: '#ff0000', warnInk: '#ff0000', err: '#ff0000', errInk: '#ff0000',
       shadow: 'dark',
     },

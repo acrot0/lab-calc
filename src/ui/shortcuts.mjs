@@ -99,7 +99,7 @@ export function matchShortcut(event) {
  */
 export const SHORTCUTS = [
   { action: 'quickJump', keys: ['Ctrl', 'K'], label: 'app.scQuickJump' },
-  { action: 'calc', keys: ['Ctrl', '\\'], label: 'app.scCalc' },
+  { action: 'calc', keys: ['Ctrl', 'Shift', '\\'], label: 'app.scCalc' },
   { action: 'focusWork', keys: ['Ctrl', 'J'], label: 'app.scFocus' },
   { action: 'saveResult', keys: ['Ctrl', 'Enter'], label: 'app.scSave' },
   { action: 'toggleHistory', keys: [']'], label: 'app.scHistory', typing: true },

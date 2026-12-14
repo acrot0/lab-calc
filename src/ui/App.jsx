@@ -1,3 +1,4 @@
+import words from './locales/instruments/App.mjs';
 import { Component, useState, useMemo, useEffect, useCallback, useRef, useSyncExternalStore, lazy, Suspense } from 'react';
 import { Icons, ICON_SIZE } from './icons.jsx';
 import { resolveStore, planReplay } from './history.mjs';
@@ -138,6 +139,8 @@ export default function App({ store: storeProp, ledger = null }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [benchLayer, setBenchLayer] = useState(null);
   const workRef = useRef(null);
+  const leftSheet = useRef(null);
+  const rightSheet = useRef(null);
   const closeMobileHistory = useCallback(() => setMobileHistoryOpen(false), []);
 
   const [pulseKey, setPulseKey] = useState(0);
@@ -241,9 +244,9 @@ export default function App({ store: storeProp, ledger = null }) {
 
         {swUpdateFn && (
           <div className="sw-update-banner" role="status">
-            <span>{locale === 'en' ? 'A new version is ready.' : '发现新版本，刷新即可更新。'}</span>
+            <span>{words.aNewVersionIsReady[locale === 'en' ? 1 : 0]}</span>
             <button type="button" className="control" onClick={swUpdateFn}>
-              {locale === 'en' ? 'Reload' : '立即刷新'}
+              {words.reload[locale === 'en' ? 1 : 0]}
             </button>
           </div>
         )}
@@ -284,14 +287,14 @@ export default function App({ store: storeProp, ledger = null }) {
                 <Suspense fallback={<CardSkeleton label={t(`tabs.${active.id}`)} />}>
                   {active.id === 'dashboard'
                     ? <ActiveTab entries={visible} onReplay={replay} onGoTo={goTo} onPrefill={prefill} recentTabs={recentTabs} />
-                    : <ActiveTab key={resetSignal} onRecord={record} onPrefill={prefill} canDeduct={ready && ledger?.status === 'idb_primary'} restored={restored} resetSignal={resetSignal} theme={resolved} />}
+                    : <ActiveTab sheetRef={leftSheet} key={resetSignal} onRecord={record} onPrefill={prefill} canDeduct={ready && ledger?.status === 'idb_primary'} restored={restored} resetSignal={resetSignal} theme={resolved} />}
                 </Suspense>
               </ToolLoadBoundary>
             </div>
             {dual && <>
               <PaneDivider ratio={ratio} setRatio={setRatio} />
               <ToolLoadBoundary key={'second-'+secondary} {...toolUnavailable} onClose={() => command('split')}>
-                <SecondPane {...{ secondary, setSecondary, record, prefill, resolved, t }} tabs={TABS} canDeduct={ready && ledger?.status === 'idb_primary'} />
+                <SecondPane sheetRef={rightSheet} {...{ secondary, setSecondary, record, prefill, resolved, t }} tabs={TABS} canDeduct={ready && ledger?.status === 'idb_primary'} />
               </ToolLoadBoundary>
             </>}
             {active.id !== 'dashboard' && historyPresent && <div className="history-drawer-scrim" data-exiting={!mobileHistoryOpen || undefined} aria-hidden="true" onClick={closeMobileHistory} />}

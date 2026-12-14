@@ -1,3 +1,4 @@
+import words from '../locales/instruments/BenchControls.mjs';
 import { useState,useEffect,useRef } from 'react';
 import { useLedgerData } from '../state/ledger-data';
 import { addTimer,removeTimer,normalizeTimers,formatRemaining,parseDuration } from '../timers.mjs';
@@ -36,12 +37,12 @@ export function VoiceControl({ index, steps, navigate, setRunning, startPreset }
   },[active,locale]);
   useEffect(()=>{ if(active)say(); },[active,index]);
   if(!globalThis.SpeechRecognition && !globalThis.webkitSpeechRecognition)return null;
-  const info=en?'Browser recognition may send audio to its provider. Say next, back, repeat, timer 5 min, pause, resume, lock.':'浏览器识别可能将语音发送给服务商。可说下一步、上一步、重复、计时 5 分钟、暂停、继续、锁定。';
-  return <details><summary>{en?'Voice':'语音'}</summary>
+  const info=words.browserRecognitionMaySendAudioToItsProviderSayNext[en ? 1 : 0];
+  return <details><summary>{words.voice[en ? 1 : 0]}</summary>
     <small>{info}</small>
     <button type="button" className="control" aria-pressed={active} onClick={()=>{setActive(!active);setFailed(false);}}>
-      {active?(en?'Mute mic':'关闭麦克风'):(en?'Start microphone':'开启麦克风')}
-    </button>{failed && <span role="alert">{en?'Microphone unavailable':'麦克风不可用'}</span>}
+      {active?(words.muteMic[en ? 1 : 0]):(words.startMicrophone[en ? 1 : 0])}
+    </button>{failed && <span role="alert">{words.microphoneUnavailable[en ? 1 : 0]}</span>}
   </details>;
 }
 
@@ -63,16 +64,16 @@ export function ParallelTimers(){
   },[now,timers]);
   return <div className="bench-lanes">
     {timers.slice(0,4).map(x=><button key={x.id} type="button" className="control" onClick={()=>void save(list=>removeTimer(list,x.id))}
-      title={en?'Remove timer':'移除计时器'}>{x.label} · {x.endAt<=now?'+':''}{formatRemaining(Math.abs(x.endAt-now))} ×</button>)}
+      title={words.removeTimer[en ? 1 : 0]}>{x.label} · {x.endAt<=now?'+':''}{formatRemaining(Math.abs(x.endAt-now))} ×</button>)}
     {timers.length<4 && <form onSubmit={e=>{
       e.preventDefault();
       const ms=parseDuration(duration);
       if(ms)void save(list=>list.length>=4?list:addTimer(list,{label:name.trim()||'T'+(list.length+1),ms}));
       setName('');
     }}>
-      <input className="control" aria-label={en?'Name':'名称'} placeholder={en?'Name':'计时名称'} value={name} onChange={e=>setName(e.target.value)}/>
-      <input className="control" aria-label={en?'Duration':'时长'} value={duration} onChange={e=>setDuration(e.target.value)}/>
-      <button type="submit" className="control" disabled={!parseDuration(duration)}>{en?'+ Timer':'+ 计时'}</button>
+      <input className="control" aria-label={words.name[en ? 1 : 0]} placeholder={words.nameAlt[en ? 1 : 0]} value={name} onChange={e=>setName(e.target.value)}/>
+      <input className="control" aria-label={words.duration[en ? 1 : 0]} value={duration} onChange={e=>setDuration(e.target.value)}/>
+      <button type="submit" className="control" disabled={!parseDuration(duration)}>{words.timer[en ? 1 : 0]}</button>
     </form>}
   </div>;
 }

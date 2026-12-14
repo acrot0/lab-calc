@@ -1,3 +1,4 @@
+import words from '../locales/instruments/PhTab.mjs';
 import TitrationProbe from '../components/TitrationProbe.jsx';
 import IndicatorCell from '../components/IndicatorCell';
 import { useMemo, useState } from 'react';
@@ -18,7 +19,8 @@ function computePh(s) {
   return { inputs, outputs: { ph, pOH: 14 - ph, ...inputs } };
 }
 
-export default function PhTab({ onRecord, onSave, restored }) {
+export default function PhTab({ paneId, onRecord, onSave, restored }) {
+  const instrumentId=paneId ? paneId+'-ph-measured-reading' : 'ph-measured-reading';
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [f, setF] = useState(() => ({
@@ -55,7 +57,7 @@ export default function PhTab({ onRecord, onSave, restored }) {
       const res = computePh(f);
       setSubmittedErr(null);
       const measurement = measuredPh !== null && Number.isFinite(measuredPh) ? { measuredPh } : {};
-      const instrumentSource = instrumentSourceFor('ph-measured-reading', measuredPh);
+      const instrumentSource = instrumentSourceFor(instrumentId, measuredPh);
       saveRecord({ kind: 'phCalc', inputs: { ...res.inputs, ...measurement }, outputs: { ph: res.outputs.ph, ...measurement },
         ...(instrumentSource ? { instrumentSource } : {}), summary: recordSummary({ kind: 'phCalc', inputs: res.inputs, outputs: { ph: res.outputs.ph } }, t) });
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
@@ -73,7 +75,7 @@ export default function PhTab({ onRecord, onSave, restored }) {
     const recipe = {pKa:shown.pk,conc:shown.conc,volumeMl:25,titrantConc:0.1,points:181};
     try {
       const data = titrationCurve(recipe).map(p=>({x:p.volumeMl,y:p.ph}));
-      return { recipe, spec:{title:locale==='zh'?'25 mL 弱酸 · 0.1 M 强碱滴定':'25 mL weak acid · 0.1 M strong base',
+      return { recipe, spec:{title:words.label25MLWeakAcid01MStrongBase[locale==='zh' ? 0 : 1],
         xLabel:'V',xUnit:'mL',yLabel:'pH',series:[{id:'tit',label:'pH(V)',kind:'line',data}]} };
     } catch { return null; }
   }, [showCurve,speciation,shown,locale]);
@@ -133,8 +135,8 @@ export default function PhTab({ onRecord, onSave, restored }) {
           <FieldControl kind="number" label={t('ph.conc')} value={f.conc} onChange={set('conc')} min="0" />
           <FieldControl kind="select" id="ph-charge" label={t('ph.charge')} value={String(f.charge)} onChange={(v) => set('charge')(Number(v))} options={[{ value: '0', label: t('ph.charge0') }, { value: '-1', label: t('ph.chargeMinus1') }, { value: '1', label: t('ph.chargePlus1') }]} />
           <FieldControl kind="number" label={t('ph.salt')} value={f.salt} onChange={set('salt')} min="0" hint={t('ph.saltHint')} />
-          <FieldControl kind="number" id="ph-measured-reading" instrumentUnit="pH" label={t('instrument.measuredPh')} value={f.measured} onChange={set('measured')} />
-          <HardwareControl kind="ph-meter" fieldId="ph-measured-reading" />
+          <FieldControl kind="number" id={instrumentId} instrumentUnit="pH" label={t('instrument.measuredPh')} value={f.measured} onChange={set('measured')} />
+          <HardwareControl kind="ph-meter" fieldId={instrumentId} />
         </div>
       </WorkbenchForm>
       <WorkbenchOutput>

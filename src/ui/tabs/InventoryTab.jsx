@@ -1,3 +1,4 @@
+import words from '../locales/instruments/InventoryTab.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
@@ -319,7 +320,7 @@ export default function InventoryTab({ restored } = {}) {
                       <div className="inv-head">
                         <strong>{item.name}</strong>
                         {item.formula && <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" {...tokenProps(item.formula)}>
-                          {locale==='en'?'Send formula':'发送化学式'}
+                          {words.sendFormula[locale==='en' ? 1 : 0]}
                         </button>}
                         {status !== 'none' && (
                           <span className={`inv-badge is-${status}`}>
@@ -341,7 +342,7 @@ export default function InventoryTab({ restored } = {}) {
                           {item.formula && <span className="inv-chem-pill">{item.formula}</span>}
                           {item.purity && <span className="inv-chem-pill">{item.purity}%</span>}
                           {item.density && <span className="inv-chem-pill">{item.density} g/mL</span>}
-                          {item.stockConc && <button type="button" title={locale==='en'?'Send concentration':'发送浓度'} className="inv-chem-pill"
+                          {item.stockConc && <button type="button" title={words.sendConcentration[locale==='en' ? 1 : 0]} className="inv-chem-pill"
                             {...tokenProps(item.stockConc+' M')}>{item.stockConc} M</button>}
                           {item.remaining != null && <span className="inv-chem-pill">{item.remaining} {item.stockUnit}</span>}
                         </div>

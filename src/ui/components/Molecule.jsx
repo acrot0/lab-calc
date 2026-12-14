@@ -1,3 +1,4 @@
+import words from '../locales/instruments/Molecule.mjs';
 import { molarMass, parseFormula } from '../../core/formula';
 import { monoisotopicMass, STABLE_ISOTOPES } from '../../core/elements';
 import { openTool } from '../workspace-dock';
@@ -82,7 +83,7 @@ export default function Molecule({ smiles, theme = 'dark', size = 320 }) {
           <span>HBD ≈ {details.donors} · HBA ≈ {details.acceptors}</span>
         </div>
         <div className="sp-tools">
-          <button type="button" onClick={()=>openTool('weigh',{formula:details.formula})}>{locale==='zh'?'发送至称量':'Send to Weigh'}</button>
+          <button type="button" onClick={()=>openTool('weigh',{formula:details.formula})}>{words.sendToWeigh[locale==='zh' ? 0 : 1]}</button>
           <button type="button" onClick={()=>openTool('chempad',{source:'MW('+details.formula+')'})}>ChemPad</button>
         </div>
         <IsotopeLens formula={details.formula}/>

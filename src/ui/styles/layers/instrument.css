@@ -11,7 +11,7 @@
   .instrument-led { color:var(--signal); font:600 var(--t-xs) var(--font-code); }
   .topbar-actions { min-inline-size:0; }
   @media (width >= 1024px) {
-    .app .topbar { grid-template-columns:minmax(0,1fr) minmax(175px,22%) auto; }
+    .app .topbar { grid-template-columns:minmax(0,1fr) clamp(168px,calc(100vw - 870px),340px) minmax(0,1fr); }
     .topbar-actions { gap:3px; }
   }
   @media (width < 1024px) {
@@ -84,5 +84,29 @@
   @media (prefers-reduced-motion:no-preference) {
     .vessel-level g { transition:transform 200ms var(--ease); }
     .meter-track i { transition:left 90ms linear; }
+  }
+}
+
+@layer overrides {
+  .dash-trace { display:grid; grid-template-columns:minmax(0, .85fr) minmax(0, 2fr); align-items:center; gap:var(--s6); border:1px solid var(--border-strong); border-radius:var(--r-md); overflow:clip; background:var(--precision); padding:clamp(16px,2vw,32px); }
+  .trace-heading { display:flex; align-items:center; gap:var(--s3); flex-wrap:wrap; }
+  .trace-heading h2 { font-size:var(--t-md); margin:0; }
+  .trace-heading select { color:var(--ink); border:1px solid var(--border-strong); background:var(--surface-2); font:inherit; border-radius:var(--r-sm); padding:5px 9px; }
+  .trace-value { font:540 clamp(2.75rem,4vw,4.5rem)/1.3 var(--font-num); font-variant-numeric:tabular-nums; letter-spacing:-.025em; margin-block:var(--s2); }
+  .trace-value span { font-size:var(--t-lg); color:var(--ink-soft); }
+  .trace-meta { font:var(--t-sm)/1.85 var(--font-code); color:var(--ink-soft); }
+  .trace-meta b { color:var(--ink); }
+  .trace-settings button { margin-top:var(--s4); }
+  .trace-chart { width:100%; color:var(--ink-muted); font:14px var(--font-code); touch-action:pan-y; cursor:ew-resize; user-select:none; }
+  .trace-chart text { fill:currentColor; }
+  .trace-chart .trace-cursor { fill:var(--ink); font-weight:600; }
+  .dash-card .dash-cell { background:transparent; border:0; border-top:1px solid var(--rule); box-shadow:none; border-radius:0; padding-inline:0; }
+  @media (width < 768px) {
+    .dash-trace { grid-template-columns:minmax(0,1fr); gap:var(--s2); }
+    .trace-settings { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+    .trace-heading,.trace-meta { grid-column:1/-1; }
+    .trace-settings button { grid-area:2/2; margin-top:0; font-size:var(--t-xs); }
+    .trace-value { font-size:2.1rem; }
+    .trace-chart { font-size:20px; }
   }
 }

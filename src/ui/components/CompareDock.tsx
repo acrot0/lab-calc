@@ -1,3 +1,4 @@
+import words from '../locales/instruments/CompareDock.mjs';
 import { useState, useEffect } from 'react';
 import { useI18n } from '../preferences-bindings';
 import { readNumberField } from '../field-input.mjs';
@@ -13,7 +14,7 @@ export function pinResult(data:Snapshot) {
 
 function difference(row:Reading,base:Item,index:number) {
   const ref=base.readings.find(r=>r.label===row.label) ?? (index===0 ? base.readings[0] : undefined);
-  if(!ref) return '';
+  if(!ref || (!!row.unit !== !!ref.unit)) return '';
   const v=ref.unit===row.unit?ref.value:readNumberField(ref.value+' '+ref.unit,row.unit);
   if(v===null || (!row.unit && ref.label!==row.label)) return '';
   const diff=Number((row.value-v).toPrecision(7));
@@ -37,20 +38,21 @@ export default function CompareDock(){
   function csv(){
     const rows=[['Result','Reading','Value','Unit','Delta'],...items.flatMap(i=>i.readings.map((r,k)=>
       [i.title,r.label,r.value,r.unit,difference(r,items[0]!,k)]))];
-    const data=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+    const safe=(v:string|number)=>typeof v==='string'&&/^\s*[=+@-]/.test(v)&&!Number.isFinite(Number(v))?"'"+v:v;
+    const data=rows.map(row=>row.map(v=>'"'+String(safe(v)).replace(/"/g,'""')+'"').join(',')).join('\r\n');
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob(['\uFEFF',data],{type:'text/csv'}));
     link.download='comparison.csv';link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
   return <aside className="compare-dock" data-fold={fold}>
-    <header><button type="button" aria-expanded={!fold} onClick={()=>setFold(!fold)}>{en?'Compare':'固定对比'} · {items.length}/4 {fold?'↑':'↓'}</button>
+    <header><button type="button" aria-expanded={!fold} onClick={()=>setFold(!fold)}>{words.compare[en ? 1 : 0]} · {items.length}/4 {fold?'↑':'↓'}</button>
       <button type="button" onClick={csv}>CSV</button>
-      <button type="button" onClick={()=>setItems([])}>{en?'Clear':'清空'}</button>
+      <button type="button" onClick={()=>setItems([])}>{words.clear[en ? 1 : 0]}</button>
     </header>
     {!fold && <div>{items.map((i,idx)=><section key={i.id}>
       <strong>{idx+1} / {i.title}</strong>
-      <button type="button" aria-label={en?'Unpin':'取消固定'} onClick={()=>setItems(items.filter(j=>j.id!==i.id))}>×</button>
+      <button type="button" aria-label={words.unpin[en ? 1 : 0]} onClick={()=>setItems(items.filter(j=>j.id!==i.id))}>×</button>
       {i.readings.map((r,k)=>{
         const d=idx?difference(r,base,k):'';
         return <button type="button" key={k} {...tokenProps(r.value+' '+r.unit)}>

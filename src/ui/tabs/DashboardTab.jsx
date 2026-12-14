@@ -8,6 +8,7 @@ import { formatRemaining, normalizeTimers } from '../timers.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { uiFallback } from '../quick-jump.mjs';
 import { savedBenchRecipes } from '../../core/recipes';
+import TitrationPreview from '../components/TitrationPreview';
 import LabPackButton from '../components/LabPackButton.jsx';
 
 const QUICK_TABS = ['weigh', 'dilute', 'buffer', 'curve'];
@@ -130,6 +131,7 @@ export default function DashboardTab({ entries = [], onReplay, onGoTo, onPrefill
 
   return (
     <div className="dash-card">
+      <TitrationPreview onPrefill={onPrefill} />
       <div className="dash-kpi-strip">
         <div><span>{tx('dash.todayCount')}</span><strong>{pulse.todayCount}</strong></div>
         <div><span>{tx('dash.weekCount')}</span><strong>{pulse.weekCount}</strong></div>

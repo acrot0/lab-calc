@@ -1,0 +1,20 @@
+// Chinese and English, paired by message.
+export default /** @type {const} */ ({
+  toxicGas: ["有毒气体","Toxic gas"],
+  chlorineCl2: ["氯气 Cl₂","Chlorine Cl₂"],
+  hydrogenCyanideHCN: ["氰化氢 HCN","Hydrogen cyanide HCN"],
+  hydrogenSulfideH2S: ["硫化氢 H₂S","Hydrogen sulfide H₂S"],
+  nitrogenOxidesNOx: ["氮氧化物 NOₓ","Nitrogen oxides NOₓ"],
+  exothermicReaction: ["剧烈放热","Exothermic reaction"],
+  gasPressure: ["放气增压","Gas pressure"],
+  fire: ["起火","Fire"],
+  explosion: ["爆炸","Explosion"],
+  uncontrolledPolymerization: ["失控聚合","Uncontrolled polymerization"],
+  keepSeparate: ["禁止混合","Keep separate"],
+  checkCompatibility: ["核查相容性","Check compatibility"],
+  firstSixWarningsShown: ["仅显示前六项预警。","First six warnings shown."],
+  isolateAndConsultSDSSections7And10BeforeHandling: ["请分开存放，操作前核对安全数据表第 7、10 节。","Isolate and consult SDS sections 7 and 10 before handling."],
+  checkSaturationAt20CReferencePer100MLOfWater: ["请核查饱和度。20 °C 每 100 mL 水的参考溶解量","Check saturation at 20 °C. Reference per 100 mL of water"],
+  below5MgConfirmTheBalanceMinimumWeightFromRepeatab: ["低于 5 mg。请按天平重复性核对最小称量值（USP ⟨41⟩）。","Below 5 mg. Confirm the balance minimum weight from repeatability (USP ⟨41⟩)."],
+  calculateA10StockAndDilution: ["计算 10 倍母液和稀释量","Calculate a 10× stock and dilution"],
+});
