@@ -8,6 +8,8 @@ import {
   sortForDisplay, searchInventory, expiryStatus, daysLeft,
 } from '../inventory.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
+import ReactionGuard from '../components/ReactionGuard.jsx';
+import { tokenProps } from '../workspace-dock';
 
 /**
  * The reagent inventory: where is it, is it open, has it expired.
@@ -55,7 +57,7 @@ function BalanceFields({ draft, set, t }) {
 }
 
 export default function InventoryTab({ restored } = {}) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [items, persist] = useLedgerData('inventory', normalizeInventory);
   const [draft, setDraft] = useState(INITIAL_DRAFT);
   const [query, setQuery] = useState(restored?.inventoryName ?? '');
@@ -75,6 +77,16 @@ export default function InventoryTab({ restored } = {}) {
     () => searchInventory(sortForDisplay(items), query),
     [items, query],
   );
+  const cabinets = useMemo(() => {
+    const locations = new Map();
+    for (const item of items) {
+      const location = item.location?.trim().toLowerCase();
+      if (!location) continue;
+      if (!locations.has(location)) locations.set(location, []);
+      locations.get(location).push(item.formula || item.name);
+    }
+    return [...locations].filter(([,list])=>list.length>1);
+  }, [items]);
 
   function submit(e) {
     e.preventDefault();
@@ -186,6 +198,7 @@ export default function InventoryTab({ restored } = {}) {
         </div>
       )}
 
+      {cabinets.map(([location,reagents])=><ReactionGuard key={location} location={location} reagents={reagents}/>)}
       {items.length === 0 ? (
         <div className="inv-empty" role="status">{t('inv.empty')}</div>
       ) : shown.length === 0 ? (
@@ -305,6 +318,9 @@ export default function InventoryTab({ restored } = {}) {
                     <div className="inv-body">
                       <div className="inv-head">
                         <strong>{item.name}</strong>
+                        {item.formula && <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" {...tokenProps(item.formula)}>
+                          {locale==='en'?'Send formula':'发送化学式'}
+                        </button>}
                         {status !== 'none' && (
                           <span className={`inv-badge is-${status}`}>
                             {status === 'expired'
@@ -325,7 +341,8 @@ export default function InventoryTab({ restored } = {}) {
                           {item.formula && <span className="inv-chem-pill">{item.formula}</span>}
                           {item.purity && <span className="inv-chem-pill">{item.purity}%</span>}
                           {item.density && <span className="inv-chem-pill">{item.density} g/mL</span>}
-                          {item.stockConc && <span className="inv-chem-pill">{item.stockConc} M</span>}
+                          {item.stockConc && <button type="button" title={locale==='en'?'Send concentration':'发送浓度'} className="inv-chem-pill"
+                            {...tokenProps(item.stockConc+' M')}>{item.stockConc} M</button>}
                           {item.remaining != null && <span className="inv-chem-pill">{item.remaining} {item.stockUnit}</span>}
                         </div>
                       )}

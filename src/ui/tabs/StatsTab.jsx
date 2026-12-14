@@ -1,7 +1,8 @@
+import { useExclusions, RestorePoints } from '../primitives/use-exclusions.jsx';
 import { useMemo, useState } from 'react';
 import { describe as describeStats, dixon, grubbs, meanConfidenceInterval, rsd, tTest, fTest } from '../../core/stats-dist';
 import { significantFigures, roundToSignificant } from '../../core/uncertainty';
-import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps } from '../primitives';
+import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, SciPlot, WorkedSteps } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import { fmt, n } from '../format.mjs';
 import { useI18n } from '../preferences-bindings.jsx';
@@ -21,6 +22,7 @@ function parseSeries(text) {
 
 export default function StatsTab({ onRecord, onSave, restored }) {
   const { t, locale } = useI18n();
+  const exclusions = useExclusions(restored);
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [seriesA, setSeriesA] = useState(restored?.seriesA ?? DEFAULT_A);
   const [seriesB, setSeriesB] = useState(restored?.seriesB ?? '');
@@ -31,8 +33,8 @@ export default function StatsTab({ onRecord, onSave, restored }) {
 
   const parsed = useMemo(() => {
     const a = parseSeries(seriesA), b = parseSeries(seriesB);
-    return { a, b, bad: [...a.bad, ...b.bad] };
-  }, [seriesA, seriesB]);
+    return { raw: a.values, a: { ...a, values:exclusions.active(a.values) }, b, bad: [...a.bad, ...b.bad] };
+  }, [seriesA, seriesB, exclusions.indices]);
 
   const summary = useMemo(() => {
     if (parsed.a.values.length < 2) return null;
@@ -63,7 +65,7 @@ export default function StatsTab({ onRecord, onSave, restored }) {
       const outputs = { mean: result.describeA.mean, sd: result.describeA.sd, n: result.describeA.n };
       saveRecord({
         kind: 'stats',
-        inputs: { seriesA, seriesB, confidence },
+        inputs: { seriesA, seriesB, confidence, tail, ...exclusions.record },
         outputs,
         summary: recordSummary({ kind: 'stats', inputs: { seriesA, seriesB, confidence }, outputs }, t),
       });
@@ -98,11 +100,12 @@ export default function StatsTab({ onRecord, onSave, restored }) {
     <Workbench hasOutput={Boolean(summary || out || err)}>
       <WorkbenchForm title={t('tabs.stats')} headerAction={<ApparatusArt tab="stats" size={36} />} actions={<button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={parsed.a.values.length < 2}>{t('stats.runTests')}</button>}>
         <div className="lc-form-grid">
-          <FieldControl kind="textarea" label={t('stats.sampleA')} value={seriesA} onChange={setSeriesA} rows={3} fullWidth hint={t('stats.seriesHint')} error={parsed.a.bad.length ? t('stats.badNumbers', { values: parsed.a.bad.join(', ') }) : null} />
-          <FieldControl kind="textarea" label={t('stats.sampleB')} value={seriesB} onChange={setSeriesB} rows={3} fullWidth hint={t('stats.seriesHint')} error={parsed.b.bad.length ? t('stats.badNumbers', { values: parsed.b.bad.join(', ') }) : null} />
+          <FieldControl kind="textarea" label={t('stats.sampleA')} value={seriesA} onChange={v => {exclusions.reset(); setOut(null); setSeriesA(v);}} rows={3} fullWidth hint={t('stats.seriesHint')} error={parsed.a.bad.length ? t('stats.badNumbers', { values: parsed.a.bad.join(', ') }) : null} />
+          <FieldControl kind="textarea" label={t('stats.sampleB')} value={seriesB} onChange={v => {setOut(null); setSeriesB(v);}} rows={3} fullWidth hint={t('stats.seriesHint')} error={parsed.b.bad.length ? t('stats.badNumbers', { values: parsed.b.bad.join(', ') }) : null} />
           <FieldControl kind="number" label={t('stats.confidence')} value={confidence} onChange={setConfidence} min="1" hint={t('stats.confidenceHint')} />
           <FieldControl kind="segmented" label={t('uiV3.statsTailLabel')} value={tail} onChange={setTail} options={tailOpts} />
         </div>
+        <RestorePoints exclusions={exclusions} locale={locale} onReset={()=>{exclusions.reset();setOut(null);}} />
       </WorkbenchForm>
       <WorkbenchOutput>
         {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
@@ -138,6 +141,11 @@ export default function StatsTab({ onRecord, onSave, restored }) {
           </>
         )}
         {!summary && !out && !err && <div className="lc-empty"><ApparatusArt tab="stats" size={56} /></div>}
+        {parsed.raw.length>1 && <SciPlot xLabel={locale==='zh'?'序号':'Index'} yLabel="A" height={230}
+          series={[{id:'a',kind:'scatter',label:t('stats.sampleA'),data:parsed.raw.map((y,i)=>({x:i+1,y}))}]}
+          referenceLines={summary?[{axis:'y',value:summary.describe.mean,label:t('stats.mean')}]:[]}
+          excludedIndices={exclusions.indices}
+          onTogglePoint={i=>{ const next=exclusions.toggle(i); if(parsed.raw.length-next.length>=2){exclusions.set(next); setOut(null);} }} />}
       </WorkbenchOutput>
     </Workbench>
   );

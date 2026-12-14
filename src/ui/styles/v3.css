@@ -19,3 +19,8 @@
 @import './layers/06-surfaces.css';
 @import './layers/07-charts.css';
 @import './layers/08-overrides-print.css';
+
+@import './layers/pad.css';
+@import './layers/canvas.css';
+@import './layers/spectra.css';
+@import './layers/instrument.css';

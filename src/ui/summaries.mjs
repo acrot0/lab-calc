@@ -496,6 +496,7 @@ const BY_KIND = {
   electro,
   bio,
   kinetics: kineticsSummary,
+  chempad: (i) => String(i?.source ?? '').split('\n').find(s => s.trim())?.slice(0,100) || 'ChemPad',
   workflow,
   uncertainty,
   stats,

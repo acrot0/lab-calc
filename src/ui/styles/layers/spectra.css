@@ -1,0 +1,102 @@
+@layer charts {
+  .sp-lens, .sp-panel { min-width:0; max-width:100%; }
+  .sp-lens {
+    border-block:1px solid var(--rule);
+    color:var(--ink);
+    margin-block:var(--s3);
+    overflow-wrap:anywhere;
+  }
+  .sp-lens summary {
+    font-size:var(--t-sm);
+    font-weight:600;
+    padding:var(--s3) var(--s1);
+    cursor:pointer;
+  }
+  .sp-lens summary::marker { color:var(--accent); }
+  .sp-lens[open] summary { border-bottom:1px solid var(--rule); }
+  .sp-panel { padding-block:var(--s2); }
+  .sp-panel small, .sp-cell small, .sp-tools small {
+    color:var(--ink-soft);
+    font-size:var(--t-xs);
+  }
+  .sp-tools, .sp-metric {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:var(--s1);
+    padding-block:var(--s2);
+    font-size:var(--t-xs);
+    min-width:0;
+  }
+  .sp-metric, .sp-tools output, .sp-tools label {
+    font:500 var(--t-xs)/1.6 var(--font-code);
+    font-variant-numeric:tabular-nums;
+    color:var(--ink);
+    overflow-wrap:anywhere;
+    gap:var(--s3);
+  }
+  .sp-metric strong { color:var(--accent); font-size:var(--t-md); }
+  .sp-tools output { flex:auto; text-align:end; }
+  .sp-tools label { display:flex; align-items:center; gap:var(--s2); max-width:100%; }
+  .sp-tools input[type=range] { accent-color:var(--accent); min-width:0; }
+  .sp-tools button, .sp-tools select, .sp-cell select {
+    font:500 var(--t-xs)/1.2 var(--font);
+    min-height:34px;
+    max-width:100%;
+    background:var(--surface);
+    color:var(--ink-soft);
+    border:1px solid var(--rule-strong);
+    padding:var(--s1) var(--s2);
+    border-radius:var(--r-sm);
+    cursor:pointer;
+  }
+  .sp-tools button[aria-pressed=true], .sp-tools button:hover {
+    color:var(--accent);
+    border-color:var(--accent);
+    background:var(--accent-soft);
+  }
+  .sp-cell {
+    display:grid;
+    grid-template-columns:36px minmax(0,1fr);
+    gap:var(--s3);
+    align-items:center;
+    margin-block:var(--s2);
+    padding-block:var(--s3);
+    border-block:1px solid var(--rule);
+    color:var(--ink);
+    --dye-acid:oklch(87% 0.17 95);
+    --dye-base:oklch(54% 0.19 258);
+    --colour:color-mix(in oklch, var(--dye-base) var(--base-ratio),var(--dye-acid));
+  }
+  .sp-cell[data-dye="0"] { --colour:oklch(72% 0.19 var(--indicator-angle)); }
+  .sp-cell[data-dye="1"] { --dye-acid:transparent; --dye-base:oklch(63% 0.24 350); }
+  .sp-cell[data-dye="3"] { --dye-acid:oklch(53% 0.22 27); --dye-base:oklch(85% 0.18 89); }
+  .sp-cell[data-dye="4"] { --dye-base:oklch(54% 0.22 22); }
+  .sp-cuvette {
+    block-size:72px;
+    padding:3px;
+    border:1px solid var(--rule-strong);
+    border-radius:1px 1px 5px 5px;
+    display:flex;
+    align-items:end;
+  }
+  .sp-cuvette::before {
+    content:"";
+    background-color:var(--colour);
+    border-top:2px solid color-mix(in srgb,var(--ink) 25%,transparent);
+    border-radius:0 0 3px 3px;
+    width:100%;
+    height:72%;
+  }
+  @media(prefers-reduced-motion:no-preference){
+    .sp-cuvette::before { transition:background-color 140ms ease-out; }
+  }
+  @media(pointer:coarse){
+    .sp-tools button, .sp-tools select, .sp-cell select { min-height:44px; min-width:44px; }
+  }
+  [data-theme=darkroom] .sp-cell { --colour:var(--ink); }
+  [data-theme=darkroom] .sp-cuvette::before { opacity:var(--base-ratio); }
+  [data-theme=darkroom] .lc-plot-svg :is(path,circle,line)[stroke]:not([stroke=none]) { stroke:var(--ink); }
+  [data-theme=darkroom] .lc-plot-svg circle:not([fill=none]):not([fill="var(--surface)"]) { fill:var(--ink); }
+  [data-theme=darkroom] .lc-plot-legend-swatch { filter:brightness(2); }
+}

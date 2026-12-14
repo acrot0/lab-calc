@@ -1,4 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { pinResult } from '../components/CompareDock';
+import { tokenProps } from '../workspace-dock';
 import { publishResults } from '../field-bridge.mjs';
 import { fmtSci } from '../format.mjs';
 import { Icons } from '../icons.jsx';
@@ -138,6 +140,10 @@ export function ResultCard({
 
   if (value === null || value === undefined) return null;
 
+  const primary = raw ?? (typeof value === 'number' ? value : Number(value.replace('−','-')));
+  const readings = [{ label:title, value:primary, unit }, ...rows.map(row=>({
+    label:row.label, value:row.raw ?? Number(row.value), unit:row.unit ?? ''
+  }))].filter(r=>Number.isFinite(r.value));
   const formattedPrimary = formatTypographicMinus(
     typeof value === 'number' ? fmtSci(value, digits) : String(value),
   );
@@ -189,6 +195,8 @@ export function ResultCard({
       <header className="lc-result-head">
         <h3 className="lc-result-title">{title}</h3>
         <div className="lc-result-actions">
+          {readings.length>0 && <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={()=>pinResult({title,readings})}>{locale==='zh'?'固定':'Pin'}</button>}
+          {Number.isFinite(primary) && <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" {...tokenProps(primary+' '+unit)}>{locale==='zh'?'发送':'Send'}</button>}
           <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={handleCopy}>
             <span className="lc-copy-icon" data-copied={copyState === 'copied' || undefined} key={copyState}>
               {copyState === 'copied' ? <Icons.check size={15} aria-hidden="true" /> : <Icons.copy size={15} aria-hidden="true" />}
@@ -199,7 +207,7 @@ export function ResultCard({
       </header>
 
       <div className="lc-result-primary lc-result-hero" ref={primaryRef}>
-        <div className="lc-result-reading">
+        <div className="lc-result-reading" {...(Number.isFinite(primary) ? tokenProps(primary+' '+unit) : {})}>
           <RevealValue text={formattedPrimary} />
           {unit && <span className="lc-result-unit">{renderScientificText(unit)}</span>}
         </div>
@@ -234,7 +242,7 @@ export function ResultCard({
             return (
               <div key={row.label} className="lc-result-row">
                 <dt className="lc-result-row-label">{row.label}</dt>
-                <dd className="lc-result-row-val">
+                <dd className="lc-result-row-val" {...(Number.isFinite(row.raw ?? Number(row.value)) ? tokenProps((row.raw ?? row.value)+' '+(row.unit ?? '')) : {})}>
                   {renderScientificText(vStr)}
                   {row.unit ? <> {renderScientificText(row.unit)}</> : null}
                 </dd>
@@ -250,6 +258,8 @@ export function ResultCard({
         <div className="lc-result-support">
           {(onSave || recipe || share || onToggleUncertainty) && (
             <div className="lc-result-actions">
+          {readings.length>0 && <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={()=>pinResult({title,readings})}>{locale==='zh'?'固定':'Pin'}</button>}
+          {Number.isFinite(primary) && <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" {...tokenProps(primary+' '+unit)}>{locale==='zh'?'发送':'Send'}</button>}
               {onSave && <button type="button" className="lc-btn lc-btn--ghost lc-btn--sm" onClick={onSave}>{labels.save}</button>}
               {recipe && <RecipeShareButton draft={recipe} />}
               {share && (

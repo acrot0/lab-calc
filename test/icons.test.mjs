@@ -52,7 +52,7 @@ describe('icon set', () => {
   it('should name every tab icon in the set', () => {
     const app = readFileSync('src/ui/App.jsx', 'utf8');
     const names = [...app.matchAll(/\{ id: '(\w+)', icon: Icons\.(\w+)/g)];
-    expect(names).toHaveLength(25);
+    expect(names).toHaveLength(26);
     for (const [, id, name] of names) {
       expect(name).toBe(id);
       expect(Icons[name]).toBe(InstrumentIcons[id]);

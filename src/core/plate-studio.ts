@@ -4,8 +4,8 @@ import { fail, requireFinite, requireInteger, requireNonNegative, requirePositiv
 
 export type PipetteId = 'P2' | 'P10' | 'P20' | 'P100' | 'P200' | 'P1000' | 'P5000';
 export type PlateFormat = 96 | 384;
-type Reagent = 'stock' | 'diluent' | 'positive' | 'negative' | `stock-dilution-${number}`;
-type Role = 'sample' | 'blank' | 'positive' | 'negative' | 'empty';
+type Reagent = 'A' | 'B' | 'DMSO' | 'water' | 'stock' | 'diluent' | 'positive' | 'negative' | `stock-dilution-${number}`;
+type Role = 'edge' | 'sample' | 'blank' | 'positive' | 'negative' | 'empty';
 const DIAL_STEP: Readonly<Record<PipetteId, number>> = { P2: 0.02, P10: 0.1, P20: 0.2, P100: 0.1, P200: 1, P1000: 5, P5000: 5 };
 const clean = (value: number) => Number(value.toFixed(9));
 
@@ -69,6 +69,8 @@ interface PlannedWell {
   readonly role: Role;
   readonly stepIndex: number | null;
   readonly conc: number | null;
+  readonly concB?: number;
+  readonly dmsoPct?: number;
   readonly stockUl: number;
   readonly diluentUl: number;
   readonly manualExact: boolean;
@@ -99,6 +101,7 @@ function dialPair(stockUl: number, diluentUl: number, active: readonly string[])
  * Direct-to-well ladder. Very dilute targets use declared, pre-diluted sources
  * so every well keeps its final volume without serial carryover or discards.
  */
+/** @internal */
 export function generateSerialPlatePlan(spec: SerialPlateSpec) {
   const { format, stockConc, factor, steps, wellVolumeUl, replicates, blankWells = 0,
     positiveWells = 0, negativeWells = 0, direction, overagePct, activePipettes, concentrationUnit = 'mM' } = spec;
@@ -121,7 +124,6 @@ export function generateSerialPlatePlan(spec: SerialPlateSpec) {
     fail('plateStudioCapacity', { count: lastPosition, max: direction === 'across' ? cols : rows });
   }
 
-  const reserve = 1 + overagePct / 100;
   const activeRanges = PIPETTES.filter(({ id }) => activePipettes.includes(id));
   const minDial = activeRanges.length ? activeRanges.reduce((min, { minUl }) => Math.min(min, minUl), Infinity) : 1;
   const levels = Array.from({ length: steps }, (_, i) => {
@@ -160,6 +162,23 @@ export function generateSerialPlatePlan(spec: SerialPlateSpec) {
       wells.push({ id, row, col, role, stepIndex: level ? step : null, conc, stockUl, diluentUl, manualExact: dial.exact, transfers });
     }
   }
+  return finalize({ format, rows, cols, steps, direction, replicates, wellVolumeUl, overagePct, concentrationUnit }, wells);
+}
+
+interface PlateHeader {
+  format: PlateFormat;
+  rows: number;
+  cols: number;
+  steps: number;
+  direction: PlateDirection;
+  replicates: number;
+  wellVolumeUl: number;
+  overagePct: number;
+  concentrationUnit: NonNullable<SerialPlateSpec['concentrationUnit']>;
+}
+
+function finalize(header: PlateHeader,wells: PlannedWell[]) {
+  const reserve = 1 + header.overagePct/100;
   const transfers = wells.flatMap((well) => well.transfers);
   const budget = new Map<Reagent, { sourceWell: string; sourceDeck: Transfer['sourceDeck']; concentration: number; volumeUl: number }>();
   for (const { sourceWell, sourceDeck, reagent, concentration, volumeUl } of transfers) {
@@ -170,7 +189,7 @@ export function generateSerialPlatePlan(spec: SerialPlateSpec) {
   const sources = [...budget].map(([reagent, source]) => ({ ...source, reagent, volumeUl: source.volumeUl * reserve }));
   const totalConsumptionUl = sources.reduce((sum, item) => sum + item.volumeUl, 0);
   requireFinite(totalConsumptionUl, 'wellVolumeUl');
-  return { format, rows, cols, steps, direction, replicates, wellVolumeUl, overagePct, concentrationUnit, wells, transfers, sources, totalConsumptionUl };
+  return { ...header, wells, transfers, sources, totalConsumptionUl };
 }
 
 type PlatePlan = ReturnType<typeof generateSerialPlatePlan>;
@@ -182,7 +201,9 @@ export function exportOpentronsTransferCsv(plan: PlatePlan): string {
   return ['source_well,destination_well,transfer_volume_ul,reagent,concentration,unit', ...rows].join('\r\n') + '\r\n';
 }
 
-export function exportOpentronsPythonProtocol(plan: PlatePlan): string {
+export function exportOpentronsPythonProtocol(plan: PlatePlan, robot: 'OT-2' | 'Flex' = 'OT-2'): string {
+  if (!plan.transfers.length) fail('mustBePositive', {name:'steps'});
+  const flex = robot === 'Flex';
   const incompatible = plan.transfers.find(({ volumeUl }) => volumeUl < 1 || volumeUl > 300);
   if (incompatible) fail('plateStudioRobotRange', { well: incompatible.destinationWell, volume: incompatible.volumeUl });
   const crowded = plan.sources.find(({ sourceDeck, volumeUl }) => volumeUl > (sourceDeck === 'reservoir' ? 14_000 : 1_800));
@@ -196,8 +217,8 @@ export function exportOpentronsPythonProtocol(plan: PlatePlan): string {
   ));
   return `from opentrons import protocol_api
 
-metadata = {"protocolName": "Lab Calc plate transfer map", "apiLevel": "2.15"}
-requirements = {"robotType": "OT-2"}
+metadata = {"protocolName": "Lab Calc plate transfer map"}
+requirements = {"robotType": "${robot}", "apiLevel": "${flex ? '2.16' : '2.15'}"}
 TRANSFERS = [
     ${protocolSteps.join(',\n    ')},
 ]
@@ -207,21 +228,21 @@ SOURCES = [
 
 
 def run(protocol: protocol_api.ProtocolContext):
-    reservoir = protocol.load_labware("nest_12_reservoir_15ml", "1")
-    dilution_rack = protocol.load_labware("opentrons_24_tuberack_nest_2ml_snapcap", "2")
-    destination = protocol.load_labware("${plate}", "3")
-    tips20 = protocol.load_labware("opentrons_96_tiprack_20ul", "4")
-    tips300 = protocol.load_labware("opentrons_96_tiprack_300ul", "5")
-    p20 = protocol.load_instrument("p20_single_gen2", "left", tip_racks=[tips20])
-    p300 = protocol.load_instrument("p300_single_gen2", "right", tip_racks=[tips300])
+    reservoir = protocol.load_labware("nest_12_reservoir_15ml", "${flex ? 'D1' : '1'}")
+    dilution_rack = protocol.load_labware("opentrons_24_tuberack_nest_2ml_snapcap", "${flex ? 'D2' : '2'}")
+    destination = protocol.load_labware("${plate}", "${flex ? 'D3' : '3'}")
+    ${flex ? 'protocol.load_trash_bin("A3")\n    ' : ''}tips20 = protocol.load_labware("${flex ? 'opentrons_flex_96_tiprack_50ul' : 'opentrons_96_tiprack_20ul'}", "${flex ? 'C1' : '4'}")
+    tips300 = protocol.load_labware("${flex ? 'opentrons_flex_96_tiprack_1000ul' : 'opentrons_96_tiprack_300ul'}", "${flex ? 'C2' : '5'}")
+    p20 = protocol.load_instrument("${flex ? 'flex_1channel_50' : 'p20_single_gen2'}", "left", tip_racks=[tips20])
+    p300 = protocol.load_instrument("${flex ? 'flex_1channel_1000' : 'p300_single_gen2'}", "right", tip_racks=[tips300])
     sources = {"reservoir": reservoir, "dilution_rack": dilution_rack}
-    used = {"20": 0, "300": 0}
+    used = {"${flex ? 50 : 20}": 0, "${flex ? 1000 : 300}": 0}
     for instruction in SOURCES:
         protocol.comment(instruction)
     protocol.pause("Verify labware, source concentrations, dead volume and loaded tips.")
     for deck, start, end, volume in TRANSFERS:
-        size = "20" if volume <= 20 else "300"
-        pipette = p20 if size == "20" else p300
+        size = "${flex ? 50 : 20}" if volume <= ${flex ? 50 : 20} else "${flex ? 1000 : 300}"
+        pipette = p20 if size == "${flex ? 50 : 20}" else p300
         if used[size] == 96:
             protocol.pause("Replace the " + size + " uL tip rack.")
             pipette.reset_tipracks()
@@ -251,4 +272,102 @@ export function buildMultichannelGuide(plan: PlatePlan, channels: 8 | 12, allowP
     }
   }
   return [...groups.values()].flatMap((group) => group.mode === 'multi' ? [group] : group.wells.map((id) => ({ ...group, wells: [id], nozzles: [1] })));
+}
+
+type Curve = 'linear' | 'twofold' | 'log';
+export interface MatrixSpec {
+  stockA: number;
+  stockB: number;
+  maxPctA: number;
+  maxPctB: number;
+  curveA: Curve;
+  curveB: Curve;
+  dmsoPct: number;
+}
+export type WellOverrides = Record<string,'empty'|'edge'|'blank'>;
+
+export function perimeter(format: PlateFormat) {
+  const rows = format === 96 ? 8 : 16;
+  const cols = format / rows;
+  return Array.from({length:format},(_,i)=>{
+    const r = Math.floor(i/cols), c = i%cols;
+    return !r || !c || r===rows-1 || c===cols-1 ? String.fromCharCode(65+r)+(c+1) : null;
+  }).filter((id):id is string => id!==null);
+}
+
+function fraction(curve:Curve, index:number, n:number) {
+  switch(curve) {
+    case 'linear': return (n-1-index)/(n-1);
+    case 'twofold': return 2 ** -index;
+    case 'log': return 10 ** (-2*index/(n-1));
+    default: fail('unknownKind',{kind:curve,allowed:'linear, twofold, log'});
+  }
+}
+
+/**
+ * A and B are both dissolved in neat DMSO. The liquid balance uses additive
+ * nominal volumes. An edge well is water-only and outside the sample budget.
+ * All amounts are derived from the design, never executed from imported rows.
+ */
+export function planStudio(spec: SerialPlateSpec, matrix: MatrixSpec | null, overrides: WellOverrides = {}) {
+  const base = generateSerialPlatePlan(matrix
+    ? {...spec, stockConc:1, factor:2, steps:1, direction:'across', replicates:1, positiveWells:0, negativeWells:0, blankWells:0}
+    : spec);
+  if (!matrix && !Object.keys(overrides).length) return base;
+  const {format,rows,cols,wellVolumeUl:V,overagePct,concentrationUnit} = base;
+  const {stockA,stockB,maxPctA,maxPctB,curveA,curveB,dmsoPct} = matrix ?? {
+    stockA:0,stockB:0,maxPctA:0,maxPctB:0,curveA:'linear',curveB:'linear',dmsoPct:0,
+  };
+  if (matrix) {
+    requirePositive(stockA,'stockConc'); requirePositive(stockB,'stockConc');
+    requireRange(maxPctA,'concentration',0,100); requireRange(maxPctB,'concentration',0,100-maxPctA);
+    requireRange(dmsoPct,'concentration',maxPctA+maxPctB,100);
+  }
+  const wells = base.wells.map((original):PlannedWell=>{
+    const {id,row,col} = original;
+    const edit = overrides[id];
+    if (!matrix && !edit) return original;
+    const role = edit ?? 'sample';
+    const transfers:Transfer[]=[];
+    const add = (reagent:Reagent, sourceWell:string, volumeUl:number, concentration=0) => {
+      if (volumeUl>0) transfers.push({sourceWell,sourceDeck:'reservoir',destinationWell:id,volumeUl,
+        reagent,concentration,dial:quantizePipetteVolume(volumeUl,spec.activePipettes)});
+    };
+    const sample = role === 'sample';
+    const a = sample ? V*(maxPctA/100)*fraction(curveA,col,cols) : 0;
+    const b = sample ? V*(maxPctB/100)*fraction(curveB,row,rows) : 0;
+    const solvent = sample || role==='blank' ? V*(dmsoPct/100) : 0;
+    const diluentUl = role==='empty' ? 0 : V-solvent;
+    add('A','A1',a,stockA);
+    add('B','A3',b,stockB);
+    const balance = solvent-(a+b);
+    if (balance>1e-12) add('DMSO','A4',balance);
+    add(role==='edge'?'water':'diluent',role==='edge'?'A5':'A2',diluentUl);
+    const manualExact = transfers.every(s=>s.dial.snappedUl!=null && Math.abs(s.dial.snappedUl-s.volumeUl)<1e-10);
+    return {id,row,col,role,stepIndex:null,conc:sample ? stockA*(a/V) : role==='blank' ? 0 : null,
+      concB:stockB*(b/V),dmsoPct:solvent/V*100,stockUl:a+b,diluentUl,manualExact,transfers};
+  });
+  return finalize({format,rows,cols,wellVolumeUl:V,overagePct,concentrationUnit,
+    direction:base.direction,steps:matrix?cols:base.steps,replicates:matrix?rows:base.replicates},wells);
+}
+
+export function plateSupplies(plan:PlatePlan, deadUl:number) {
+  requireNonNegative(deadUl,'wellVolumeUl');
+  const tips = new Map<string,number>();
+  let unavailable=0, maxError=0;
+  for (const {dial} of plan.transfers) {
+    if (dial.pipetteId) {
+      tips.set(dial.pipetteId,(tips.get(dial.pipetteId) ?? 0)+1);
+      maxError=Math.max(maxError,Math.abs(dial.relativeErrorPct ?? 0));
+    } else unavailable++;
+  }
+  return {
+    tips:[...tips].map(([pipette,count])=>({pipette,count,boxes:Math.ceil(count/96),left:(96-count%96)%96})),
+    sources:plan.sources.map(source=>{
+      const loadUl = source.volumeUl+(source.sourceDeck==='reservoir'?deadUl:0);
+      return {...source,loadUl,over:loadUl>(source.sourceDeck==='reservoir'?15000:2000)};
+    }),
+    samples:plan.wells.filter(w=>w.role==='sample').length,
+    unavailable,maxError,
+  };
 }

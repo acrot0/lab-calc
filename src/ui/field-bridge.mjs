@@ -278,6 +278,7 @@ export function registerField(el, label) {
   if (!entry) {
     const id = `f-${nextFieldId++}`;
     entry = { id, label: cleanLabel, el };
+    if (el.dataset) el.dataset.bridge = id;
     fieldRegistry.set(id, entry);
   }
 

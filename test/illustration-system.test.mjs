@@ -128,7 +128,7 @@ describe('scientific navigation instruments', () => {
   it('renders exactly two visible path layers with distinct optical outlines', () => {
     const outlines = new Set();
     const entries = Object.entries(InstrumentIcons);
-    expect(entries).toHaveLength(25);
+    expect(entries).toHaveLength(26);
     for (const [id, Icon] of entries) {
       const svg = renderToStaticMarkup(createElement(Icon, { size: 20 }));
       expect(svg).toContain('viewBox="0 0 24 24"');
@@ -143,6 +143,6 @@ describe('scientific navigation instruments', () => {
       ]);
       outlines.add(layers[0][3]);
     }
-    expect(outlines.size).toBe(25);
+    expect(outlines.size).toBe(26);
   });
 });

@@ -1,45 +1,30 @@
 import { Component, useState, useMemo, useEffect, useCallback, useRef, useSyncExternalStore, lazy, Suspense } from 'react';
 import { Icons, ICON_SIZE } from './icons.jsx';
-import {
-  resolveStore, addEntry, boundHistory, removeEntry, restoreEntry, clearHistory,
-  planReplay, replayInputs, setEntryMeta, setEntryNote, visibleEntries, deletedEntries,
-} from './history.mjs';
-import { scaleInputs, recompute } from './scale-inputs.mjs';
-import { recordSummary } from './summaries.mjs';
-import {
-  createGroup, renameGroup, removeGroup, setGroupNote, assignGroup, migrateGroups, MAX_GROUPS,
-} from './groups.mjs';
+import { resolveStore, planReplay } from './history.mjs';
 import { SAVE_FAILED } from '../runtime/save-file';
 import { PERSIST_UNKNOWN, requestPersistence, shouldRequest } from './durability.mjs';
 import { usePreferenceSelector, usePreferencesStore } from './state/preferences-store';
-import { useI18n, useTheme, useFields } from './preferences-bindings.jsx';
-
-
-import { defaultsOf } from './field-template.mjs';
+import { useI18n, useTheme } from './preferences-bindings.jsx';
 import { tabDirection } from './tab-motion.mjs';
 import { useExitPresence } from './state/exit-presence.mjs';
 import { scenarioFor } from './scenarios.mjs';
-import SettingsMenu from './components/SettingsMenu.jsx';
-import { LAB_PACK_OPEN } from './components/LabPackButton.jsx';
 import NavRail from './components/NavRail.jsx';
 import MobileNav from './components/MobileNav.jsx';
-import BrandMark from './components/BrandMark.jsx';
-import { mergeDomainRows } from '../runtime/ledger';
-import { useLedgerData } from './state/ledger-data.jsx';
 import InstallPrompt from './components/InstallPrompt.jsx';
-import { BENCH_LAYER_EVENT, installBackNav } from './back-nav.mjs';
-import {
-  cycleTab, isTyping, matchShortcut, shouldIgnore, worksWhileTyping,
-} from './shortcuts.mjs';
 import { groupOf } from './nav-groups.mjs';
 import { useRecords } from './use-records.mjs';
-import { downloadSealedBundle, mergeEntries } from './export.mjs';
+import { downloadSealedBundle } from './export.mjs';
 import { BenchToaster, benchError, offerBenchUndo } from './components/BenchToaster.jsx';
-import { benchHaptic } from '../runtime/haptics';
-import { recordWithStock, reverseStock } from './state/stock-ledger.mjs';
 import BenchOnboarding from './components/BenchOnboarding.jsx';
 import { addItem } from './inventory.mjs';
 
+import { useRecordActions } from './use-record-actions';
+import { useOverlayNavigation } from './use-overlay-navigation';
+import { useGlobalShortcuts } from './use-global-shortcuts';
+import InstrumentHeader from './InstrumentHeader';
+import { useDock } from './workspace-dock';
+import { PaneDivider, SecondPane, TransferMenu } from './components/PaneDock';
+import CompareDock from './components/CompareDock';
 const NoticeModal = lazy(() => import('./components/NoticeModal.jsx'));
 const RecipeReceiver = lazy(() => import('./components/RecipeShare.jsx').then(({ RecipeReceiver }) => ({ default: RecipeReceiver })));
 const hasRecipeHash = () => globalThis.location?.hash.startsWith('#share=') ?? false;
@@ -86,6 +71,7 @@ class ToolLoadBoundary extends Component {
 
 const TABS = [
   { id: 'dashboard', icon: Icons.dashboard, Component: lazy(() => import('./tabs/DashboardTab.jsx')) },
+  { id: 'chempad', icon: Icons.chempad, Component: lazy(() => import('./tabs/ChemPadTab.jsx')) },
   { id: 'workflow', icon: Icons.workflow, Component: lazy(() => import('./tabs/WorkflowTab.jsx')) },
   { id: 'weigh', icon: Icons.weigh, Component: lazy(() => import('./tabs/WeighTab.jsx')) },
   { id: 'dilute', icon: Icons.dilute, Component: lazy(() => import('./tabs/DiluteTab.jsx')) },
@@ -126,7 +112,6 @@ function initialTab() {
 export default function App({ store: storeProp, ledger = null }) {
   const { t, locale } = useI18n();
   const { resolved } = useTheme();
-  const { fields, update: updateFields } = useFields();
   const store = useMemo(() => storeProp ?? resolveStore(), [storeProp]);
 
   const [tab, setTab] = useState(initialTab);
@@ -155,17 +140,6 @@ export default function App({ store: storeProp, ledger = null }) {
   const workRef = useRef(null);
   const closeMobileHistory = useCallback(() => setMobileHistoryOpen(false), []);
 
-  useEffect(() => {
-    if (!mobileHistoryOpen && !mobileNavOpen) return undefined;
-    const mobile = globalThis.matchMedia?.('(width < 768px)');
-    const onResize = () => {
-      if (mobile?.matches) return;
-      setMobileHistoryOpen(false);
-      setMobileNavOpen(false);
-    };
-    mobile?.addEventListener?.('change', onResize);
-    return () => mobile?.removeEventListener?.('change', onResize);
-  }, [mobileHistoryOpen, mobileNavOpen]);
   const [pulseKey, setPulseKey] = useState(0);
   const [exportFailed, setExportFailed] = useState(false);
   const [persistence, setPersistence] = useState(PERSIST_UNKNOWN);
@@ -187,32 +161,6 @@ export default function App({ store: storeProp, ledger = null }) {
     });
   }, []);
 
-  const latest = useRef({ goTo });
-  latest.current.goTo = goTo;
-
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.defaultPrevented || shouldIgnore(e)) return;
-      const action = matchShortcut(e);
-      if (!action || action === 'saveResult') return;
-      if (isTyping(document.activeElement) && !worksWhileTyping(action)) return;
-      e.preventDefault();
-      switch (action) {
-        case 'quickJump': setQuickJumpOpen((v) => !v); break;
-        case 'calc': setCalcOpen((v) => !v); break;
-        case 'toggleHistory': setHistoryCollapsed((v) => !v); break;
-        case 'nextTab': latest.current.goTo(cycleTab(TAB_IDS, tabRef.current, 1)); break;
-        case 'prevTab': latest.current.goTo(cycleTab(TAB_IDS, tabRef.current, -1)); break;
-        case 'focusWork': document.querySelector('.work input, .work select, .work button')?.focus(); break;
-        case 'help': setSettingsOpen((v) => !v); break;
-        default: break;
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   // PWA Service Worker update notification
   useEffect(() => {
     const onSwUpdate = (e) => {
@@ -223,50 +171,7 @@ export default function App({ store: storeProp, ledger = null }) {
     return () => window.removeEventListener('lab-calc:sw-update', onSwUpdate);
   }, []);
 
-  // System back-gesture layer stack
-  const openRef = useRef({});
-  const benchLayerRef = useRef(benchLayer);
-  benchLayerRef.current = benchLayer;
-  openRef.current = {
-    benchMode: Boolean(benchLayer), notice: noticeOpen && ackd, quickJump: quickJumpOpen,
-    calc: calcOpen, navEditor: navEditorOpen, settings: settingsOpen,
-    mobileHistory: mobileHistoryOpen, mobileNavSheet: mobileNavOpen, labPack: labPackOpen,
-  };
-  const backNavRef = useRef(null);
-  useEffect(() => {
-    const onBenchLayer = ({ detail }) => setBenchLayer(detail);
-    const nav = installBackNav({
-      win: typeof window !== 'undefined' ? window : globalThis,
-      getOpen: () => openRef.current,
-      close: (layer) => {
-        if (layer === 'benchMode') benchLayerRef.current?.close();
-        else if (layer === 'notice') setNoticeOpen(false);
-        else if (layer === 'quickJump') setQuickJumpOpen(false);
-        else if (layer === 'calc') setCalcOpen(false);
-        else if (layer === 'navEditor') setNavEditorOpen(false);
-        else if (layer === 'settings') setSettingsOpen(false);
-        else if (layer === 'labPack') setLabPackOpen(false);
-        else if (layer === 'mobileHistory') setMobileHistoryOpen(false);
-        else if (layer === 'mobileNavSheet') setMobileNavOpen(false);
-      },
-    });
-    window.addEventListener(BENCH_LAYER_EVENT, onBenchLayer);
-    backNavRef.current = nav;
-    return () => {
-      nav.stop();
-      backNavRef.current = null;
-      window.removeEventListener(BENCH_LAYER_EVENT, onBenchLayer);
-    };
-  }, []);
-  useEffect(() => { backNavRef.current?.resync(); }, [
-    benchLayer, noticeOpen, quickJumpOpen, calcOpen, navEditorOpen, settingsOpen, mobileHistoryOpen, mobileNavOpen, labPackOpen, ackd,
-  ]);
-  useEffect(() => {
-    const open = () => { setSettingsOpen(false); setLabPackOpen(true); };
-    window.addEventListener(LAB_PACK_OPEN, open);
-    return () => window.removeEventListener(LAB_PACK_OPEN, open);
-  }, []);
-
+  useOverlayNavigation({ benchLayer, noticeOpen, quickJumpOpen, calcOpen, navEditorOpen, settingsOpen, mobileHistoryOpen, mobileNavOpen, labPackOpen, ackd, setBenchLayer, setNoticeOpen, setQuickJumpOpen, setCalcOpen, setNavEditorOpen, setSettingsOpen, setMobileHistoryOpen, setMobileNavOpen, setLabPackOpen });
   useEffect(() => {
     if (!ackd) setNoticeOpen(true);
   }, [ackd]);
@@ -280,162 +185,7 @@ export default function App({ store: storeProp, ledger = null }) {
     return () => { cancelled = true; };
   }, [ready, saveFailed, persistence]);
 
-  const changeHistory = useCallback((type, payload, update) => {
-    edit(type, payload, (book) => ({ ...book, entries: update(book.entries) }));
-  }, [edit]);
-
-  const fieldDefaults = useMemo(() => defaultsOf(fields), [fields]);
-  const saveRecord = useCallback((entry) => {
-    const [row] = addEntry([], entry);
-    changeHistory('HISTORY_ADD', row, (list) => boundHistory([row, ...list.filter((item) => item.id !== row.id)]));
-    benchHaptic('save');
-    setPulseKey((k) => k + 1);
-  }, [changeHistory]);
-
-  const record = useCallback((entry, movement) => {
-    const seeded = Object.keys(fieldDefaults).length > 0
-      ? { ...entry, meta: { ...fieldDefaults, ...(entry?.meta ?? {}) } }
-      : entry;
-    if (!movement) { saveRecord(seeded); return; }
-    if (ledger?.status !== 'idb_primary') { benchError(t('bench.stockFailed')); return; }
-    const [row] = addEntry([], seeded);
-    void recordWithStock(ledger, row, movement).then(() => {
-      setPulseKey((key) => key + 1);
-      benchHaptic('save');
-      offerBenchUndo(t('bench.stockSaved'), t('history.undo'), async () => {
-        try { await reverseStock(ledger, row.id); } catch { benchError(t('bench.stockFailed')); }
-      });
-    }).catch(() => benchError(t('bench.stockFailed')));
-  }, [fieldDefaults, ledger, saveRecord, t]);
-
-  const scaleRecord = useCallback((entry, factor) => {
-    const inputs = scaleInputs(replayInputs(entry), factor);
-    const outputs = recompute(entry?.kind, inputs);
-    if (!outputs) return;
-    saveRecord({
-      kind: entry.kind, inputs, outputs,
-      summary: recordSummary({ kind: entry.kind, inputs, outputs }, t),
-      scaledFrom: { id: entry.id, factor },
-    });
-  }, [t, saveRecord]);
-
-  const remove = useCallback((id) => {
-    const now = new Date();
-    changeHistory('HISTORY_REMOVE', { id }, (list) => removeEntry(list, id, now));
-  }, [changeHistory]);
-  const restore = useCallback((id) => changeHistory('HISTORY_RESTORE', { id },
-    (list) => restoreEntry(list, id)), [changeHistory]);
-  const restoreMany = useCallback((ids) => {
-    const selected = new Set(ids);
-    changeHistory('HISTORY_RESTORE', { ids }, (list) => boundHistory(list.map((entry) => {
-      if (!entry.deletedAt || !selected.has(entry.id)) return entry;
-      const { deletedAt: _, ...restored } = entry;
-      return restored;
-    })));
-  }, [changeHistory]);
-  const clear = useCallback(() => {
-    const ids = [...new Set(visibleEntries(entries).map((entry) => entry.id))];
-    const selected = new Set(ids);
-    const now = new Date();
-    changeHistory('HISTORY_CLEAR', { ids }, (list) => boundHistory(list.map((entry) =>
-      selected.has(entry.id) ? clearHistory([entry], now)[0] : entry)));
-  }, [changeHistory, entries]);
-
-  const visible = useMemo(() => visibleEntries(entries), [entries]);
-  const deleted = useMemo(() => deletedEntries(entries), [entries]);
-  const todayCount = useMemo(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = now.getMonth();
-    const d = now.getDate();
-    let count = 0;
-    for (const e of visible) {
-      if (!e?.at) continue;
-      const dt = new Date(e.at);
-      if (dt.getFullYear() === y && dt.getMonth() === m && dt.getDate() === d) count += 1;
-    }
-    return count;
-  }, [visible]);
-
-  const changeGroups = useCallback((payload, update) => {
-    edit('GROUPS_SET', payload, (book) => ({ ...book, groups: update(book.groups) }));
-  }, [edit]);
-  const makeGroup = useCallback((name) => {
-    const { group } = createGroup(groups, name);
-    if (!group) return null;
-    changeGroups({ action: 'create', group }, (list) => list.length < MAX_GROUPS && !list.some((g) => g.id === group.id)
-      ? [...list, group] : list);
-    return group;
-  }, [changeGroups, groups]);
-  const rename = useCallback((id, name) => changeGroups({ action: 'rename', id, name },
-    (list) => renameGroup(list, id, name)), [changeGroups]);
-  const noteGroup = useCallback((id, note) => changeGroups({ action: 'note', id, note },
-    (list) => setGroupNote(list, id, note)), [changeGroups]);
-  const dropGroup = useCallback((id) => {
-    edit('GROUPS_SET', { action: 'remove', id }, (book) => {
-      const { entries, groups } = removeGroup(book.groups, id, book.entries);
-      return { ...book, entries, groups };
-    });
-  }, [edit]);
-  const setRecordGroup = useCallback((id, groupId) => {
-    edit('HISTORY_UPDATE', { id, groupId }, (book) => {
-      if (groupId && !book.groups.some((group) => group.id === groupId)) return book;
-      return { ...book, entries: assignGroup(book.entries, id, groupId) };
-    });
-  }, [edit]);
-  const setMeta = useCallback((id, patch) => changeHistory('HISTORY_UPDATE', { id, patch },
-    (list) => setEntryMeta(list, id, patch)), [changeHistory]);
-  const setNote = useCallback((id, note) => changeHistory('HISTORY_UPDATE', { id, note },
-    (list) => setEntryNote(list, id, note)), [changeHistory]);
-
-  const [inventory, saveInventory] = useLedgerData('inventory');
-  const [timers, saveTimers] = useLedgerData('timers');
-  const [workflows, saveWorkflows] = useLedgerData('workflows');
-  const [customRecipes, saveRecipes] = useLedgerData('customRecipes');
-  const [activePipettes, savePipettes] = useLedgerData('activePipettes');
-  const exportExtras = useCallback(() => ({
-    groups, inventory, timers, workflows, fieldTemplate: fields, customRecipes, activePipettes,
-  }), [groups, inventory, timers, workflows, fields, customRecipes, activePipettes]);
-  const exportBackup = useCallback(async () => {
-    if (pending > 0) return { entries, extras: exportExtras() };
-    if (ledger?.status !== 'idb_primary' || !ledger.captureBackup) return { entries, extras: exportExtras() };
-    const { snapshots, signingContext } = await ledger.captureBackup();
-    return {
-      entries: snapshots.history, signingContext,
-      extras: { ...snapshots, fieldTemplate: fields },
-    };
-  }, [ledger, entries, exportExtras, fields, pending]);
-
-  const importEntries = useCallback((incoming, restoredGroups = [], extras = {}) => {
-    const groups = migrateGroups(restoredGroups);
-    if (extras.fieldTemplate?.length) {
-      const byKey = new Map([...fields, ...extras.fieldTemplate]
-        .filter((field) => typeof field?.key === 'string')
-        .map((field) => [field.key, field]));
-      updateFields([...byKey.values()]);
-    }
-    const mergeDomains = (domains) => ({
-      ...(extras.inventory?.length ? { inventory: mergeDomainRows(domains.inventory, extras.inventory) } : {}),
-      ...(extras.timers?.length ? { timers: mergeDomainRows(domains.timers, extras.timers) } : {}),
-      ...(extras.workflows?.length ? { workflows: mergeDomainRows(domains.workflows, extras.workflows) } : {}),
-      ...(extras.customRecipes?.length ? { customRecipes: mergeDomainRows(domains.customRecipes, extras.customRecipes) } : {}),
-      ...(extras.activePipettes?.length ? { activePipettes: [...new Set([...(domains.activePipettes ?? []), ...extras.activePipettes])] } : {}),
-    });
-    edit('BUNDLE_IMPORT', { ids: incoming.map((entry) => entry.id), groupIds: groups.map((group) => group.id) },
-      (book) => ({
-        ...book,
-        entries: boundHistory(mergeEntries(book.entries, incoming)),
-        groups: migrateGroups([...book.groups, ...groups]),
-      }), mergeDomains);
-    if (ledger?.status !== 'idb_primary') {
-      if (extras.inventory?.length) void saveInventory((rows) => mergeDomainRows(rows, extras.inventory));
-      if (extras.timers?.length) void saveTimers((rows) => mergeDomainRows(rows, extras.timers));
-      if (extras.workflows?.length) void saveWorkflows((rows) => mergeDomainRows(rows, extras.workflows));
-      if (extras.customRecipes?.length) void saveRecipes((rows) => mergeDomainRows(rows, extras.customRecipes));
-      if (extras.activePipettes?.length) void savePipettes((rows) => [...new Set([...rows, ...extras.activePipettes])]);
-    }
-  }, [edit, ledger, fields, updateFields, saveInventory, saveTimers, saveWorkflows, saveRecipes, savePipettes]);
-
+  const { record, scaleRecord, remove, restore, restoreMany, clear, visible, deleted, todayCount, makeGroup, rename, noteGroup, dropGroup, setRecordGroup, setMeta, setNote, inventory, saveInventory, customRecipes, exportExtras, exportBackup, importEntries, saveTimers } = useRecordActions({ entries, groups, edit, pending, ledger, setPulseKey, t });
   const prefill = useCallback((targetTab, inputs) => {
     goTo(targetTab);
     setRestored(inputs ?? null);
@@ -467,10 +217,12 @@ export default function App({ store: storeProp, ledger = null }) {
     }
   }, [preferences, saveInventory, t]);
 
+  const { dual, command, ratio, setRatio, secondary, setSecondary } = useDock(prefill, saveTimers);
+  useGlobalShortcuts({ goTo, tabRef, TAB_IDS, setQuickJumpOpen, setCalcOpen, setHistoryCollapsed, setSettingsOpen, command });
   const active = TABS.find((x) => x.id === tab) ?? TABS[0];
   const toolUnavailable = { message: t('app.toolLoadFailed'), reload: t('app.toolReload'), close: t('disclaimer.close') };
   const activeGroup = groupOf(active.id);
-  const hideHistory = active.id === 'dashboard' || historyCollapsed;
+  const hideHistory = dual || active.id === 'dashboard' || historyCollapsed;
   const ActiveTab = active.Component;
   const scenario = scenarioFor(active.id);
 
@@ -485,60 +237,7 @@ export default function App({ store: storeProp, ledger = null }) {
         className={`root-layout app${hideHistory ? ' is-history-hidden' : ''}`}
         data-history-open={String(!hideHistory)}
       >
-        <header className="topbar">
-          <div className="topbar-identity">
-            <div className="brand">
-              <BrandMark size={30} count={todayCount} pulseKey={pulseKey} />
-              <div className="brand-text"><h1>{t('app.title')}</h1></div>
-            </div>
-            <nav className="topbar-crumb" aria-label={t(`tabs.${active.id}`)}>
-              <span className="nav-group-dot" style={{ background: `var(${activeGroup.varName})` }} aria-hidden="true" />
-              <span className="topbar-crumb-group">{t(`app.navGroup_${activeGroup.id}`)}</span>
-              <span className="topbar-crumb-sep" aria-hidden="true">›</span>
-              <span className="topbar-crumb-tab">{t(`tabs.${active.id}`)}</span>
-            </nav>
-          </div>
-          <button type="button" className="control topbar-search" onClick={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} aria-haspopup="dialog"
-            title={`${t('quickJump.title')} (Ctrl+K)`}>
-            <Icons.search size={ICON_SIZE.control} aria-hidden="true" />
-            <span>{t('quickJump.title')}</span>
-            <kbd aria-hidden="true">Ctrl K</kbd>
-          </button>
-          <div className="topbar-actions">
-            {pending > 0 && !saveFailed && (
-              <span className="topbar-save-status" role="status" aria-live="polite">
-                <span className="topbar-save-dot" aria-hidden="true" />
-                <span className="topbar-save-label">{t('history.savingRecords')}</span>
-              </span>
-            )}
-            <button type="button" className="control icon-control topbar-search-mobile" onClick={(e) => { e.currentTarget.focus(); setQuickJumpOpen(true); }} aria-haspopup="dialog" title={`${t('quickJump.title')} (Ctrl+K)`}>
-              <Icons.search size={ICON_SIZE.control} aria-hidden="true" />
-              <span className="sr-only">{t('quickJump.title')}</span>
-            </button>
-            {active.id !== 'dashboard' && (
-              <button type="button" className={`control icon-control desktop-history-toggle${historyCollapsed ? '' : ' is-on'}`} onClick={() => setHistoryCollapsed((v) => !v)} aria-pressed={!historyCollapsed} title={`${historyCollapsed ? t('app.showHistory') : t('app.hideHistory')} (])`}>
-                <Icons.history size={ICON_SIZE.control} aria-hidden="true" />
-                <span className="sr-only">{t('app.toggleHistory')}</span>
-              </button>
-            )}
-            {active.id !== 'dashboard' && (
-              <button type="button" className="control icon-control mobile-history-toggle" aria-label={t('app.showHistory')} aria-haspopup="dialog" aria-expanded={mobileHistoryOpen} onClick={(e) => { e.currentTarget.focus(); setMobileHistoryOpen(true); }}>
-                <Icons.history size={ICON_SIZE.control} aria-hidden="true" />
-              </button>
-            )}
-            {scenario && (
-              <button type="button" className="control example-btn" onClick={runScenario} aria-label={t('app.example')} title={scenario.why[locale] ?? scenario.why.zh}>
-                <Icons.example size={ICON_SIZE.control} aria-hidden="true" />
-                <span className="control-label">{t('app.example')}</span>
-              </button>
-            )}
-            <button type="button" className="control" onClick={(e) => { e.currentTarget.focus(); setCalcOpen((v) => !v); }} aria-label={t('convert.calcOpen')} aria-expanded={calcOpen} title={`${t('convert.calcOpen')} (Ctrl+\\)`}>
-              <Icons.calc size={ICON_SIZE.control} aria-hidden="true" />
-              <span className="control-label">{t('convert.calcOpen')}</span>
-            </button>
-            <SettingsMenu open={settingsOpen} onOpenChange={setSettingsOpen} />
-          </div>
-        </header>
+        <InstrumentHeader {...{ t, locale, todayCount, pulseKey, activeGroup, active, setQuickJumpOpen, pending, saveFailed, historyCollapsed, setHistoryCollapsed, mobileHistoryOpen, setMobileHistoryOpen, scenario, runScenario, calcOpen, setCalcOpen, settingsOpen, setSettingsOpen, dual, command }} />
 
         {swUpdateFn && (
           <div className="sw-update-banner" role="status">
@@ -576,8 +275,8 @@ export default function App({ store: storeProp, ledger = null }) {
 
         <div className="shell">
           <NavRail tabs={TABS} current={tab} onSelect={goTo} onEditNav={() => setNavEditorOpen(true)} />
-          <main className={`split${active.id === 'elements' || hideHistory ? ' is-wide' : ''}`}>
-            <div ref={workRef} className="work" data-tab-dir={tabDir}>
+          <main data-dual={dual || undefined} style={dual ? { gridTemplateColumns: 'minmax(0,' + ratio + 'fr) 12px minmax(0,' + (100-ratio) + 'fr)' } : undefined} className={`split${active.id === 'elements' || hideHistory ? ' is-wide' : ''}`}>
+            <div data-pane="primary" ref={workRef} className="work" data-tab-dir={tabDir}>
               {active.id === 'dashboard' && ready && ackd && entries.length === 0 && !onboardingDone && (
                 <BenchOnboarding onChoose={finishOnboarding} />
               )}
@@ -589,6 +288,12 @@ export default function App({ store: storeProp, ledger = null }) {
                 </Suspense>
               </ToolLoadBoundary>
             </div>
+            {dual && <>
+              <PaneDivider ratio={ratio} setRatio={setRatio} />
+              <ToolLoadBoundary key={'second-'+secondary} {...toolUnavailable} onClose={() => command('split')}>
+                <SecondPane {...{ secondary, setSecondary, record, prefill, resolved, t }} tabs={TABS} canDeduct={ready && ledger?.status === 'idb_primary'} />
+              </ToolLoadBoundary>
+            </>}
             {active.id !== 'dashboard' && historyPresent && <div className="history-drawer-scrim" data-exiting={!mobileHistoryOpen || undefined} aria-hidden="true" onClick={closeMobileHistory} />}
             {(!hideHistory || (active.id !== 'dashboard' && historyPresent)) && (
               <Suspense fallback={null}>
@@ -609,6 +314,13 @@ export default function App({ store: storeProp, ledger = null }) {
           </main>
         </div>
 
+        <svg width="0" height="0" aria-hidden="true" className="optical-filter">
+          <defs><filter id="red-channel" colorInterpolationFilters="sRGB">
+            <feColorMatrix type="matrix" values="1 .65 .35 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+          </filter></defs>
+        </svg>
+        <CompareDock />
+        <TransferMenu tabs={TABS} goTo={goTo} />
         <InstallPrompt />
         <BenchToaster />
         {hasIncomingRecipe && ackd && !noticeOpen && <Suspense fallback={null}>
@@ -644,7 +356,7 @@ export default function App({ store: storeProp, ledger = null }) {
         {jumpPresent && (
           <ToolLoadBoundary {...toolUnavailable} onClose={() => setQuickJumpOpen(false)}>
             <Suspense fallback={null}>
-              <QuickJump open={quickJumpOpen} closing={!quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible}
+              <QuickJump onCommand={command} open={quickJumpOpen} closing={!quickJumpOpen} onClose={() => setQuickJumpOpen(false)} tabs={TABS} current={tab} recent={recentTabs} entries={visible}
                 groups={groups} inventory={inventory} recipes={customRecipes} onGoTo={goTo} onReplay={replay} onPrefill={prefill} onScale={scaleRecord} />
             </Suspense>
           </ToolLoadBoundary>

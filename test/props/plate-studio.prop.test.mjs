@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { PIPETTES } from '../../src/core/bench';
-import { buildMultichannelGuide, exportOpentronsPythonProtocol, exportOpentronsTransferCsv, generateSerialPlatePlan, quantizePipetteVolume } from '../../src/core/plate-studio';
+import { exportPlateDocument, importPlateDocument } from '../../src/core/plate-document';
+import { perimeter, planStudio, plateSupplies, buildMultichannelGuide, exportOpentronsPythonProtocol, exportOpentronsTransferCsv, generateSerialPlatePlan, quantizePipetteVolume } from '../../src/core/plate-studio';
 
 const activePipettes = ['P2', 'P10', 'P20', 'P200', 'P1000'];
 const spec = { format: 96, stockConc: 1000, factor: 10, steps: 5, replicates: 3, direction: 'across', wellVolumeUl: 100, blankWells: 1, overagePct: 10, activePipettes };
@@ -84,5 +85,60 @@ describe('plate studio properties', () => {
     const calibrated = buildMultichannelGuide(plan, 12, true);
     expect(calibrated[0]).toMatchObject({ mode: 'multi', wells: ['A1', 'A3'], nozzles: [1, 2] });
     expect(calibrated.flatMap((group) => group.wells).sort()).toEqual(plan.transfers.map((step) => step.destinationWell).sort());
+  });
+});
+
+const axes = fc.constantFrom('linear','twofold','log');
+const matrix = { stockA:10, stockB:10, maxPctA:11, maxPctB:7, dmsoPct:20, curveA:'linear',curveB:'linear' };
+
+describe('orthogonal plate designs',()=>{
+  it('conserves total volume and solvent, separates every edge and round-trips 500 designs', {timeout:30_000},()=>{
+    fc.assert(fc.property(
+      fc.constantFrom(96,384),fc.integer({min:1,max:80}),axes,axes,
+      fc.integer({min:1,max:25}),fc.integer({min:1,max:25}),fc.integer({min:0,max:50}),fc.boolean(),
+      (format,wellVolumeUl,curveA,curveB,maxPctA,maxPctB,extra,edge)=>{
+        const dmsoPct=maxPctA+maxPctB+extra;
+        const design={...matrix,curveA,curveB,maxPctA,maxPctB,dmsoPct};
+        const serial={...spec,format,wellVolumeUl};
+        const ids=perimeter(format);
+        const overrides=edge?Object.fromEntries(ids.map(id=>[id,'edge'])):{};
+        const plate=planStudio(serial,design,overrides);
+        expect(new Set(ids).size).toBe(2*(plate.rows+plate.cols)-4);
+        let mismatch=0,wrongRole=0;
+        for(const w of plate.wells) {
+          const outside=edge && (!w.row||!w.col||w.row===plate.rows-1||w.col===plate.cols-1);
+          if(w.role!==(outside?'edge':'sample')) wrongRole++;
+          let total=0,organic=0;
+          for(const step of w.transfers) {
+            total+=step.volumeUl;
+            if(['A','B','DMSO'].includes(step.reagent)) organic+=step.volumeUl;
+          }
+          mismatch=Math.max(mismatch,Math.abs(total-wellVolumeUl),Math.abs(organic-(outside?0:dmsoPct*wellVolumeUl/100)));
+        }
+        expect(wrongRole).toBe(0);
+        expect(mismatch).toBeLessThan(1e-9);
+        expect(plateSupplies(plate,0).samples).toBe(format-(edge?ids.length:0));
+        const doc={spec:serial,matrix:design,overrides,channels:8,partial:false,deadUl:7,heat:'A',palette:'viridis'};
+        expect(importPlateDocument(exportPlateDocument(doc,'csv'))).toEqual(doc);
+        expect(importPlateDocument(exportPlateDocument(doc,'json'))).toEqual(doc);
+      }),{numRuns:500});
+  });
+  it('rejects impossible solvent budgets, damaged exports and out-of-bounds wells',()=>{
+    expect(()=>planStudio(spec,{...matrix,dmsoPct:10})).toThrow();
+    const doc={spec,matrix:null,overrides:{A2:'blank'},channels:12,partial:true,deadUl:7,heat:'role',palette:'cividis'};
+    const text=exportPlateDocument(doc,'csv');
+    expect(importPlateDocument(text)).toEqual(doc);
+    expect(()=>importPlateDocument(text.replace('A1,sample','A1,blank'))).toThrow();
+    expect(()=>exportPlateDocument({...doc,overrides:{A20:'blank'}},'csv')).toThrow();
+  });
+  it('exports Flex deck declarations and includes one tip per calibrated transfer',()=>{
+    const plate=planStudio(spec,matrix);
+    const supplies=plateSupplies(plate,20);
+    expect(supplies.unavailable).toBe(0);
+    expect(supplies.tips.reduce((n,row)=>n+row.count,0)).toBe(plate.transfers.length);
+    const protocol=exportOpentronsPythonProtocol(plate,'Flex');
+    expect(protocol).toContain('"robotType": "Flex"');
+    expect(protocol).toContain('load_trash_bin');
+    expect(protocol).toContain('flex_1channel_1000');
   });
 });

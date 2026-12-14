@@ -1,3 +1,7 @@
+import { molarMass, parseFormula } from '../../core/formula';
+import { monoisotopicMass, STABLE_ISOTOPES } from '../../core/elements';
+import { openTool } from '../workspace-dock';
+import IsotopeLens from './IsotopeLens.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { drawSmiles } from '../smiles.mjs';
 import { useI18n } from '../preferences-bindings.jsx';
@@ -17,7 +21,8 @@ import { useI18n } from '../preferences-bindings.jsx';
  * effect's clear and the redraw, which is one frame and not visible.
  */
 export default function Molecule({ smiles, theme = 'dark', size = 320 }) {
-  const { t } = useI18n();
+  const { t,locale } = useI18n();
+  const [details,setDetails] = useState(null);
   const ref = useRef(null);
   const [failed, setFailed] = useState(false);
 
@@ -31,8 +36,26 @@ export default function Molecule({ smiles, theme = 'dark', size = 320 }) {
      * point where that is possible.
      */
     let cancelled = false;
-    drawSmiles(smiles, ref.current, document.documentElement)
-      .then((ok) => { if (!cancelled) setFailed(!ok); })
+    const svg = ref.current;
+    svg.replaceChildren();
+    setFailed(false);
+    setDetails(null);
+    const staging = svg.cloneNode(false);
+    drawSmiles(smiles, staging, document.documentElement, info=>{
+      if(cancelled) return;
+      const atoms = parseFormula(info.formula);
+      const counts = Object.fromEntries(atoms.map(({element,count})=>[element,count]));
+      if(atoms.every(({element})=>Object.hasOwn(STABLE_ISOTOPES,element))) {
+        setDetails({...info, smiles, mw:molarMass(info.formula), mono:monoisotopicMass(counts)});
+      }
+    }).then(ok=>{
+      if(cancelled)return;
+      setFailed(!ok);
+      if(ok) {
+        svg.replaceChildren(...staging.childNodes);
+        if(staging.hasAttribute('viewBox')) svg.setAttribute('viewBox',staging.getAttribute('viewBox'));
+      }
+    })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
   }, [smiles, theme]);
@@ -51,6 +74,19 @@ export default function Molecule({ smiles, theme = 'dark', size = 320 }) {
       <figcaption className="molecule-caption">
         {failed ? t('molecule.unparsable') : smiles}
       </figcaption>
+      {!failed && details?.smiles===smiles && <div className="sp-panel">
+        <div className="sp-metric">
+          <strong>{details.formula}</strong>
+          <span>MW {details.mw.toFixed(4)} g/mol</span>
+          <span>{details.mono.toFixed(6)} Da</span>
+          <span>HBD ≈ {details.donors} · HBA ≈ {details.acceptors}</span>
+        </div>
+        <div className="sp-tools">
+          <button type="button" onClick={()=>openTool('weigh',{formula:details.formula})}>{locale==='zh'?'发送至称量':'Send to Weigh'}</button>
+          <button type="button" onClick={()=>openTool('chempad',{source:'MW('+details.formula+')'})}>ChemPad</button>
+        </div>
+        <IsotopeLens formula={details.formula}/>
+      </div>}
     </figure>
   );
 }

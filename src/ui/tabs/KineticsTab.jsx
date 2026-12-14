@@ -1,3 +1,4 @@
+import { useExclusions, RestorePoints } from '../primitives/use-exclusions.jsx';
 import { computeKinetics } from '../../runtime/heavy-jobs';
 import { useLiveCalculation } from '../use-background-job.mjs';
 import { useEffect, useMemo, useState } from 'react';
@@ -80,7 +81,7 @@ function parseInhibitionTable(text) {
   return { errorKey: null, points, inhibitorLevels: inhibitorCols };
 }
 
-function buildMmPlotSpec(pts, fit, t) {
+function buildMmPlotSpec(pts, fit, t, excluded) {
   const maxS = Math.max(pts.length ? arrayMax(pts.map((p) => p.s)) : 0, fit.km * 2.2) * 1.08;
   const curve = michaelisMentenCurve({ vmax: fit.vmax, km: fit.km, maxS });
   return {
@@ -88,7 +89,7 @@ function buildMmPlotSpec(pts, fit, t) {
     xLabel: '[S]', xUnit: 'mM', yLabel: 'v₀',
     series: [
       { id: 'mm-curve', label: `Vmax=${fmtSci(fit.vmax, 3)}, Km=${fmtSci(fit.km, 3)}`, kind: 'line', color: OKABE_ITO_PALETTE[0], data: curve.map((p) => ({ x: p.s, y: p.v })) },
-      { id: 'mm-pts', label: t('uiV3.kineticsObserved'), kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: pts.map((p) => ({ x: p.s, y: p.v })) },
+      { id: 'mm-pts', label: t('uiV3.kineticsObserved'), kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: pts.map((p,i) => ({ x: p.s, y: p.v, excluded:excluded.includes(i) })) },
     ],
     referenceLines: [
       { axis: 'x', value: fit.km, label: `Km = ${fmtSci(fit.km, 3)}` },
@@ -139,9 +140,11 @@ function buildInhibitionPlotSpec(res, modelName, plotView, t) {
 
 export default function KineticsTab({ onRecord, onSave, restored }) {
   const { t, locale } = useI18n();
+  const exclusions = useExclusions(restored);
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const isInhRestored = restored?.mode === 'inhibition';
   const [mode, setMode] = useState(restored?.mode ?? 'mm');
+  const [probeS, setProbeS] = useState(null);
   const [mmText, setMmText] = useState(restored?.mmText ?? DEFAULT_MM_DATA);
   const [enzConc, setEnzConc] = useState(restored?.enzConc ?? '');
   const [batchText, setBatchText] = useState(restored?.batchText ?? DEFAULT_BATCH_DATA);
@@ -159,7 +162,7 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
   const kineticRequest = useMemo(() => {
     if (mode === 'mm') {
       try {
-        const pts = parseMmRows(mmText);
+        const pts = exclusions.active(parseMmRows(mmText));
         return { payload: { mode, data: pts, enzymeConcM: enzConc === '' ? null : n(enzConc) } };
       } catch (error) { return { err: errorMessage(error, t) }; }
     }
@@ -169,7 +172,7 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
       return { payload: { mode, data: parsed.points } };
     }
     return null;
-  }, [mode, mmText, enzConc, inhText, t]);
+  }, [mode, mmText, enzConc, inhText, t, exclusions.indices]);
   const kineticJob = useLiveCalculation('kinetics', computeKinetics, kineticRequest?.payload);
   const kineticError = kineticRequest?.err ?? (kineticJob.error ? errorMessage(kineticJob.error, t) : null);
   const fitted = kineticJob.value?.mode === mode ? kineticJob.value : null;
@@ -196,7 +199,7 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
 
   const activeModelName = inhOutcome?.res ? (selectedModel && inhOutcome.res.models[selectedModel] ? selectedModel : inhOutcome.res.bestModel) : null;
   const activeModel = activeModelName ? inhOutcome.res.models[activeModelName] : null;
-  const mmSpec = useMemo(() => (mmOutcome?.res ? buildMmPlotSpec(mmOutcome.pts, mmOutcome.res, t) : null), [mmOutcome, t]);
+  const mmSpec = useMemo(() => (mmOutcome?.res ? buildMmPlotSpec(parseMmRows(mmText), mmOutcome.res, t, exclusions.indices) : null), [mmOutcome, mmText, t, exclusions.indices]);
   const inhSpec = useMemo(() => (inhOutcome?.res && activeModelName ? buildInhibitionPlotSpec(inhOutcome.res, activeModelName, plotView, t) : null), [inhOutcome, activeModelName, plotView, t]);
   const batchSpec = useMemo(() => {
     if (!batchOutcome?.parsed?.times?.length || !batchOutcome.res) return null;
@@ -214,7 +217,7 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
 
   const saveMmRecord = () => {
     if (!kineticJob.current || !mmOutcome?.res) return;
-    saveRecord({ kind: 'kinetics', inputs: { mode: 'mm', mmText, enzConc }, outputs: { vmax: mmOutcome.res.vmax, km: mmOutcome.res.km, r2: mmOutcome.res.r2 }, summary: `Michaelis-Menten: Km = ${fmtSci(mmOutcome.res.km, 4)}, Vmax = ${fmtSci(mmOutcome.res.vmax, 4)}, R² = ${fmt(mmOutcome.res.r2, 4)}` });
+    saveRecord({ kind: 'kinetics', inputs: { mode: 'mm', mmText, enzConc, ...exclusions.record }, outputs: { vmax: mmOutcome.res.vmax, km: mmOutcome.res.km, r2: mmOutcome.res.r2 }, summary: `Michaelis-Menten: Km = ${fmtSci(mmOutcome.res.km, 4)}, Vmax = ${fmtSci(mmOutcome.res.vmax, 4)}, R² = ${fmt(mmOutcome.res.r2, 4)}` });
   };
 
   const saveInhRecord = () => {
@@ -238,7 +241,8 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
           <FieldControl kind="segmented" label={t('kinetics.title')} value={mode} onChange={setMode} fullWidth options={[{ value: 'mm', label: t('kinetics.modeMm') }, { value: 'batch', label: t('kinetics.modeBatch') }, { value: 'inhibition', label: t('kinetics.modeInhibition') }]} />
           {mode === 'mm' && (
             <>
-              <FieldControl kind="textarea" id="mm-textarea" label={t('kinetics.mmInputLabel')} value={mmText} onChange={setMmText} rows={7} fullWidth />
+              <FieldControl kind="textarea" id="mm-textarea" label={t('kinetics.mmInputLabel')} value={mmText} onChange={v=>{setMmText(v); exclusions.reset();setProbeS(null);}} rows={7} fullWidth />
+              <RestorePoints exclusions={exclusions} locale={locale}/>
               <FieldControl kind="number" label={t('kinetics.enzymeConcLabel')} value={enzConc} onChange={setEnzConc} placeholder="e.g. 1e-6" fullWidth />
             </>
           )}
@@ -278,7 +282,14 @@ export default function KineticsTab({ onRecord, onSave, restored }) {
                 ...(mmOutcome.res.kcat != null ? [{ term: 'kcat = Vmax / [E]', value: `${fmtSci(mmOutcome.res.kcat, 4)} s⁻¹`, detail: `kcat/Km = ${fmtSci(mmOutcome.res.catalyticEfficiency, 4)} M⁻¹ s⁻¹` }] : []),
               ]} />
             </ResultCard>
-            {mmSpec && <div className="lc-plot-wrap"><PlotToolbar spec={mmSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} onExportSvg={handleExportSvg('kinetics-mm')} locale={locale} /><SciPlot {...mmSpec} height={270} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
+            {mmSpec && probeS!=null && <div className="sp-metric">
+              [S] {fmt(probeS,5)} mM · v₀ {fmtSci(mmOutcome.res.vmax*probeS/(mmOutcome.res.km+probeS),5)}
+              {' · '}v₀/Vmax {fmt(100*probeS/(mmOutcome.res.km+probeS),4)}%
+            </div>}
+            {mmSpec && <div className="lc-plot-wrap"><PlotToolbar spec={mmSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} onExportSvg={handleExportSvg('kinetics-mm')} locale={locale} /><SciPlot {...mmSpec}
+              pointSeries="mm-pts" excludedIndices={exclusions.indices}
+              onTogglePoint={i=>{ const next=exclusions.toggle(i); if(parseMmRows(mmText).length-next.length>=3) exclusions.set(next); }}
+              draggableMarker={probeS ?? mmOutcome.res.km} onMarkerDrag={setProbeS} height={270} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
           </>
         )}
 

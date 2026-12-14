@@ -1,3 +1,4 @@
+import { useExclusions, RestorePoints } from '../primitives/use-exclusions.jsx';
 import { computeCurveFit } from '../../runtime/heavy-jobs';
 import { useBackgroundJob } from '../use-background-job.mjs';
 import { isAbortError } from '../../runtime/calc-protocol';
@@ -55,7 +56,7 @@ function buildBeerPlotSpec(eps, pathCm, shown, t) {
 }
 
 function buildCurveSpecs(shown, readingVal, t) {
-  const { fit, pred, points } = shown;
+  const { fit, pred, points, allPoints } = shown;
   const { min: xMin, max: xMax } = arrayMinMax(points.map((p) => p.x));
   const span = Math.max(xMax - xMin, 1e-9);
   const lo = Math.min(xMin, pred?.value ?? xMin) - span * 0.05;
@@ -67,7 +68,7 @@ function buildCurveSpecs(shown, readingVal, t) {
       annotations: [`y = ${fmt(fit.slope, 4)}x ${fit.intercept < 0 ? '−' : '+'} ${fmt(Math.abs(fit.intercept), 4)}, R² = ${fmt(fit.r2, 5)}`],
       series: [
         { id: 'fit', label: `y = ${fmt(fit.slope, 4)}x + ${fmt(fit.intercept, 4)} (R²=${fmt(fit.r2, 5)})`, kind: 'line', data: [{ x: lo, y: fit.slope * lo + fit.intercept }, { x: hi, y: fit.slope * hi + fit.intercept }] },
-        { id: 'std', label: t('uiV3.spectroCalStds'), kind: 'scatter', data: points },
+        { id: 'std', label: t('uiV3.spectroCalStds'), kind: 'scatter', data: allPoints },
         ...(pred && Number.isFinite(pred.value) && Number.isFinite(readingVal) ? [{ id: 'sample', label: t('uiV3.spectroCalSample'), kind: 'scatter', data: [{ x: pred.value, y: readingVal }] }] : []),
       ],
       referenceLines: pred && Number.isFinite(pred.value) ? [{ axis: 'x', value: pred.value, label: `x = ${fmtSci(pred.value, 4)}` }] : [],
@@ -111,6 +112,7 @@ function buildLogisticPlotSpec(shown, isFivePl, t) {
 
 export default function SpectroTab({ onRecord, onSave, restored }) {
   const { t, locale } = useI18n();
+  const exclusions = useExclusions(restored);
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const isLogRestored = restored?.mode === 'fourpl' || restored?.mode === 'fivepl';
 
@@ -139,6 +141,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
 
   const fitJob = useBackgroundJob('curveFit', computeCurveFit);
   const set = (k) => (v) => {
+    if(k==='ptsText') exclusions.reset();
     fitJob.cancel();
     setF((s) => ({ ...s, [k]: v }));
     if (k === 'mode' || !['fourpl', 'fivepl'].includes(f.mode)) setOut(null);
@@ -147,6 +150,24 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
   const isBeerMode = f.mode === 'absorbance' || f.mode === 'concentration';
   const isLogisticMode = f.mode === 'fourpl' || f.mode === 'fivepl';
   const shown = out && out.mode === f.mode ? out : null;
+
+  function refit(indices, reading, save=false) {
+    try {
+      const allPoints = parsePoints(f.ptsText).map((p,i)=>({...p,excluded:indices.includes(i)}));
+      const points = allPoints.filter(p=>!p.excluded);
+      const fit = standardCurve(points,{weight:f.weight});
+      const pred = predictFromCurve(fit, n(reading));
+      const result = { fit, pred, points };
+      exclusions.set(indices);
+      setF(prev=>({...prev, reading}));
+      setOut({ mode:'curve', ...result, allPoints }); setErr(null);
+      if(save) {
+        const inputs = { mode:'curve', ptsText:f.ptsText, weight:f.weight, reading:n(reading),
+          ...(indices.length?{excludedIndices:indices}:{}) };
+        saveRecord({ kind:'spectro', inputs, outputs:result, summary:recordSummary({kind:'spectro',inputs,outputs:result},t) });
+      }
+    } catch(error) { setErr(errorMessage(error,t)); }
+  }
 
   async function run() {
     try {
@@ -170,11 +191,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
         inputs = { mode: f.mode, ptsText: f.logPtsText, weight: f.logWeight, robust: f.robust, reading: readingVal };
         r = { fit, pred, points: pts, reading: readingVal };
       } else {
-        const pts = parsePoints(f.ptsText);
-        const fit = standardCurve(pts, { weight: f.weight });
-        const pred = predictFromCurve(fit, n(f.reading));
-        inputs = { mode: f.mode, ptsText: f.ptsText, reading: n(f.reading), weight: f.weight };
-        r = { fit, pred, points: pts };
+        return refit(exclusions.indices, f.reading, true);
       }
       setOut({ mode: f.mode, ...r }); setErr(null);
       saveRecord({ kind: 'spectro', inputs, outputs: r, summary: recordSummary({ kind: 'spectro', inputs, outputs: r }, t) });
@@ -282,6 +299,7 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
           )}
         </div>
         { fitJob.waiting && <p className="lc-calc-pending" role="status">{t('common.backgroundCalculation')}</p>}
+        {f.mode==='curve' && <RestorePoints locale={locale} exclusions={exclusions} onReset={()=>refit([],f.reading)}/>}
       </WorkbenchForm>
 
       <WorkbenchOutput>
@@ -330,6 +348,10 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
                 { label: t('spectro.slope'), value: fmt(shown.fit.slope, 5), raw: shown.fit.slope },
                 { label: t('spectro.intercept'), value: fmt(shown.fit.intercept, 5), raw: shown.fit.intercept },
                 { label: t('spectro.r2'), value: fmt(shown.fit.r2, 5), raw: shown.fit.r2 },
+                ...(shown.fit.n>2 && shown.fit.slope!==0 && f.weight==='none' ? [
+                  {label:'LOD ≈ 3.3 sᵧ/|b|',value:fmtSci(3.3*shown.fit.standardError/Math.abs(shown.fit.slope),4)},
+                  {label:'LOQ ≈ 10 sᵧ/|b|',value:fmtSci(10*shown.fit.standardError/Math.abs(shown.fit.slope),4)}
+                ]:[]),
                 { label: t('spectro.range'), value: `${fmt(shown.fit.xMin, 4)} – ${fmt(shown.fit.xMax, 4)}` },
                 { label: t('spectro.slopeError'), value: `± ${fmtSci(shown.fit.slopeStdError, 3)}` },
                 { label: t('spectro.residError'), value: fmtSci(shown.fit.standardError, 3), raw: shown.fit.standardError },
@@ -341,7 +363,9 @@ export default function SpectroTab({ onRecord, onSave, restored }) {
             </ResultCard>
             {curveSpecs && (
               <>
-                <div className="lc-plot-wrap"><PlotToolbar spec={curveSpecs.calSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...curveSpecs.calSpec} height={260} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>
+                <div className="lc-plot-wrap"><PlotToolbar spec={curveSpecs.calSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...curveSpecs.calSpec}
+                  pointSeries="std" excludedIndices={exclusions.indices} onTogglePoint={i=>refit(exclusions.toggle(i),f.reading)}
+                  draggableMarker={shown.pred.value} onMarkerDrag={(_,y)=>refit(exclusions.indices,String(Number(y.toPrecision(9))))} height={260} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>
                 <div className="lc-plot-wrap"><PlotToolbar spec={curveSpecs.resSpec} locale={locale} /><SciPlot {...curveSpecs.resSpec} height={190} /></div>
               </>
             )}

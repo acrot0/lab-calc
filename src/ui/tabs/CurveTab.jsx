@@ -1,3 +1,5 @@
+import TitrationProbe from '../components/TitrationProbe.jsx';
+import { useExclusions, RestorePoints } from '../primitives/use-exclusions.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { locateEquivalencePoint, speciationCurve, speciate, EQUILIBRIUM_PRESETS } from '../../core/equilibrium';
 import { productUncertainty, glasswareUncertainty } from '../../core/uncertainty';
@@ -72,7 +74,7 @@ function buildMeasuredSpecs(rows, located, t) {
       xLabel: 'V', xUnit: 'mL', yLabel: 'pH',
       series: [
         { id: 'obs-l', label: 'pH', kind: 'line', color: OKABE_ITO_PALETTE[0], data: sorted.map((r) => ({ x: r.volumeMl, y: r.ph })) },
-        { id: 'obs-p', label: t('uiV3.curveSamples'), kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: sorted.map((r) => ({ x: r.volumeMl, y: r.ph })) },
+        { id: 'obs-p', label: t('uiV3.curveSamples'), kind: 'scatter', color: OKABE_ITO_PALETTE[1], data: located.original.map((r,i) => ({ x: r.volumeMl, y: r.ph, excluded:located.excluded.includes(i) })) },
       ],
       referenceLines: [{ axis: 'x', value: located.volumeMl, label: `Veq = ${fmt(located.volumeMl, 2)} mL` }],
     },
@@ -87,6 +89,7 @@ function buildMeasuredSpecs(rows, located, t) {
 
 export default function CurveTab({ onRecord, onSave, restored }) {
   const { t, locale } = useI18n();
+  const exclusions = useExclusions(restored);
   const saveRecord = onRecord ?? onSave ?? (() => {});
   const [mode, setMode] = useState(restored?.mode ?? 'model');
   const [acidType, setAcidType] = useState(restored?.acidType ?? 'weakAcid');
@@ -105,6 +108,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
   const [modelPending, setModelPending] = useState(false);
   const jobs = useRef(null);
   const modelRequest = useRef(null);
+  const [probeV,setProbeV] = useState(null);
   const [located, setLocated] = useState(null);
   const [err, setErr] = useState(null);
   const [uncOpen, setUncOpen] = useState(false);
@@ -199,7 +203,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
       const acid = pKas ? { pKas } : acidType === 'strongAcid' ? { strongAcid: true } : { pKa: n(pka) };
       const result = await jobs.current.titration.run({ ...base, ...acid, points: 200 }, request.signal);
       if (request.signal.aborted) return;
-      setOut(result);
+      setProbeV(null); setOut(result);
       const inputs = { acidType, ...base, ...(pKas ? { pKas } : { pKa: acid.pKa ?? null }) };
       const outputs = { equivalenceMl: result.first.volumeMl, equivalencePh: result.first.ph };
       saveRecord({ kind: 'titrationCurve', inputs, outputs, summary: recordSummary({ kind: 'titrationCurve', inputs, outputs }, t) });
@@ -215,14 +219,17 @@ export default function CurveTab({ onRecord, onSave, restored }) {
     }
   }
 
-  function runMeasured() {
+  function runMeasured(next=exclusions.indices, save=false) {
     try {
-      const rows = parseRows(rowsText), r = locateEquivalencePoint(rows, { initialVolumeMl: 0 });
-      setLocated({ ...r, rows }); setErr(null);
-      const inputs = { mode: 'measured', rowsText, initialVolumeMl: 0 };
+      const original = parseRows(rowsText);
+      const rows = original.filter((_,i)=>!next.includes(i)), r = locateEquivalencePoint(rows, { initialVolumeMl: 0 });
+      exclusions.set(next);
+      setLocated({ ...r, rows, original, excluded:next }); setErr(null);
+      if(!save) return;
+      const inputs = { mode: 'measured', rowsText, initialVolumeMl: 0, ...(next.length?{excludedIndices:next}:{}) };
       const outputs = { volumeMl: r.volumeMl, method: r.method, granR2: r.gran?.r2 ?? null };
       saveRecord({ kind: 'titrationCurve', inputs, outputs, summary: recordSummary({ kind: 'titrationCurve', inputs, outputs }, t) });
-    } catch (e) { setErr(errorMessage(e, t)); setLocated(null); }
+    } catch (e) { setErr(errorMessage(e, t)); if(save)setLocated(null); }
   }
 
   const titrationSpec = useMemo(() => buildTitrationSpec(out, t), [out, t]);
@@ -238,7 +245,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
         title={t('tabs.curve')} headerAction={<ApparatusArt tab="curve" size={36} />}
         actions={
           mode === 'model' ? (<><button type="button" className="lc-btn lc-btn--primary primary" onClick={runModel} disabled={modelPending}>{t('curve.run')}</button>{out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>}</>)
-          : mode === 'measured' ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={runMeasured}>{t('curve.locate')}</button>
+          : mode === 'measured' ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={()=>runMeasured(exclusions.indices,true)}>{t('curve.locate')}</button>
           : eqOutcome?.point ? <button type="button" className="lc-btn lc-btn--primary primary" onClick={() => saveRecord({ kind: 'titrationCurve', inputs: { mode: 'speciation', presetId, eqPh: n(eqPh), activityModel, temperatureC: n(eqTempC) }, outputs: { ionicStrength: eqOutcome.point.ionicStrength, activityModel }, summary: `${locale === 'zh' ? activePreset.label.zh : activePreset.label.en} @ pH ${fmt(n(eqPh), 2)} (${activityModel}, I=${fmtSci(eqOutcome.point.ionicStrength, 3)} M)` })}>{t('common.saveResult')}</button> : null
         }
       >
@@ -258,7 +265,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
               <FieldControl kind="number" label={t('curve.titrantConc')} value={titrant} onChange={setTitrant} min="0" hint={t('curve.titrantHint')} fullWidth />
             </>
           )}
-          {mode === 'measured' && <FieldControl kind="textarea" id="titration-rows" label={t('curve.rows')} value={rowsText} onChange={setRowsText} rows={8} hint={t('curve.rowsHint')} fullWidth />}
+          {mode === 'measured' && <FieldControl kind="textarea" id="titration-rows" label={t('curve.rows')} value={rowsText} onChange={v=>{exclusions.reset();setRowsText(v);}} rows={8} hint={t('curve.rowsHint')} fullWidth />}
           {mode === 'speciation' && (
             <>
               <FieldControl kind="select" id="eq-preset" label={t('uiV3.curvePreset')} value={presetId} onChange={(id) => { setPresetId(id); const found = EQUILIBRIUM_PRESETS.find((p) => p.id === id); if (found) setEqPh(String(found.spec.ph)); }} hint={locale === 'zh' ? activePreset.question.zh : activePreset.question.en} fullWidth options={EQUILIBRIUM_PRESETS.map((p) => ({ value: p.id, label: locale === 'zh' ? p.label.zh : p.label.en }))} />
@@ -268,6 +275,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
             </>
           )}
         </div>
+        {mode==='measured' && <RestorePoints exclusions={exclusions} locale={locale} onReset={()=>runMeasured([])}/>}
       </WorkbenchForm>
 
       <WorkbenchOutput>
@@ -299,7 +307,10 @@ export default function CurveTab({ onRecord, onSave, restored }) {
                 controls={<div className="lc-form-grid"><FieldControl kind="number" label={t('unc.uncBuretteSize')} value={buretteMl} onChange={setBuretteMl} min="0" /><FieldControl kind="number" label={t('unc.uncTitrantRel')} value={titrantRelPct} onChange={setTitrantRelPct} min="0" /></div>}
               />
             )}
-            {titrationSpec && <div className="lc-plot-wrap"><PlotToolbar spec={titrationSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...titrationSpec} height={270} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
+            {titrationSpec && <TitrationProbe spec={titrationSpec} initial={out.first.volumeMl}
+              recipe={{conc:n(conc),volumeMl:n(volume),titrantConc:n(titrant),
+                ...(acidType==='polyprotic'?{pKas:parsePkaList(pkaList)}:acidType==='strongAcid'?{strongAcid:true}:{pKa:n(pka)})}}
+              zoomed={zoomed} onResetZoom={()=>setResetZoomSignal(s=>s+1)} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal}/>}
             {acidAlphaSpec && <div className="lc-plot-wrap"><PlotToolbar spec={acidAlphaSpec} locale={locale} /><SciPlot {...acidAlphaSpec} height={230} /></div>}
           </>
         )}
@@ -322,7 +333,8 @@ export default function CurveTab({ onRecord, onSave, restored }) {
                 { term: t('curve.chosenTerm'), value: t('curve.worked_Chosen', { method: t(`curve.method_${located.method}`), reason: located.method === 'gran' ? t('curve.reasonGran') : t('curve.reasonDerivative') }) },
               ]} />
             </ResultCard>
-            {measuredSpecs?.curveSpec && <div className="lc-plot-wrap"><PlotToolbar spec={measuredSpecs.curveSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...measuredSpecs.curveSpec} height={260} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
+            {measuredSpecs?.curveSpec && <div className="lc-plot-wrap"><PlotToolbar spec={measuredSpecs.curveSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...measuredSpecs.curveSpec} pointSeries="obs-p" excludedIndices={exclusions.indices}
+              onTogglePoint={i=>runMeasured(exclusions.toggle(i))} draggableMarker={probeV ?? located.volumeMl} onMarkerDrag={setProbeV} height={260} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
             {measuredSpecs?.derivSpec && <div className="lc-plot-wrap"><PlotToolbar spec={measuredSpecs.derivSpec} locale={locale} /><SciPlot {...measuredSpecs.derivSpec} height={200} /></div>}
           </>
         )}
@@ -343,7 +355,7 @@ export default function CurveTab({ onRecord, onSave, restored }) {
               ]}
               locale={locale}
             />
-            {eqPlotSpec && <div className="lc-plot-wrap"><PlotToolbar spec={eqPlotSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...eqPlotSpec} height={290} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
+            {eqPlotSpec && <div className="lc-plot-wrap"><PlotToolbar spec={eqPlotSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...eqPlotSpec} draggableMarker={n(eqPh)} onMarkerDrag={x=>setEqPh(x.toFixed(4))} height={290} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
           </>
         )}
         {!hasOutput && !pending && <div className="lc-empty"><ApparatusArt tab="curve" size={56} /></div>}

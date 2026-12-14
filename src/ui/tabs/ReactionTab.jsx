@@ -1,3 +1,4 @@
+import IsotopeLens from '../components/IsotopeLens.jsx';
 import { computeHrms } from '../../runtime/heavy-jobs';
 import { useLiveCalculation } from '../use-background-job.mjs';
 import { useLedgerData } from '../state/ledger-data.jsx';
@@ -381,9 +382,11 @@ export default function ReactionTab({ onRecord, onSave, restored }) {
                 </table>
               </div>
             </div>
+            <IsotopeLens formula={hrmsLive.res.formula} expanded/>
             {hrmsSpec && <div className="lc-plot-wrap"><PlotToolbar spec={hrmsSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...hrmsSpec} height={260} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
           </>
         )}
+        {mode!=='hrms' && <IsotopeLens formula={shown?.formula ?? shown?.products?.[0]?.formula ?? shown?.product?.formula}/>}
         {!hasOutput && <div className="lc-empty"><ApparatusArt tab="reaction" size={56} /></div>}
       </WorkbenchOutput>
     </Workbench>

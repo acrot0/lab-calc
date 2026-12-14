@@ -138,7 +138,7 @@ export function applyTheme(root, resolved, preference = resolved, overrides = nu
      * So the removal is driven by what the *previous* application wrote, which
      * is tracked on the root rather than guessed from the current set.
      */
-    const custom = resolveOverrides(overrides, palette.scheme);
+    const custom = resolved === 'darkroom' ? {} : resolveOverrides(overrides, palette.scheme);
     for (const name of root.__customTokens ?? []) {
       if (!(name in custom)) root.style.removeProperty(name);
     }

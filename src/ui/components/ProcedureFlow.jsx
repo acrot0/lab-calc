@@ -33,7 +33,7 @@ import { useI18n } from '../preferences-bindings.jsx';
  * failure `procedureFor` returns null to avoid.
  */
 
-export default function ProcedureFlow({ kind, inputs, outputs, theme }) {
+export default function ProcedureFlow({ kind, inputs, outputs, theme, balance }) {
   const { t, locale } = useI18n();
   const [show, setShow] = useState(false);
   const [benchOpen, setBenchOpen] = useState(false);
@@ -54,6 +54,7 @@ export default function ProcedureFlow({ kind, inputs, outputs, theme }) {
       </button>
       {show && <ProcedureDiagram title={steps.title} steps={steps.steps} theme={theme} />}
       <BenchMode
+        balance={balance}
         open={benchOpen}
         onClose={() => setBenchOpen(false)}
         title={steps.title || t('procedure.title')}

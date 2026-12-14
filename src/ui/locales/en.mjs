@@ -183,6 +183,7 @@ export const en = {
     physical: 'Physical',
     inventory: 'Reagent shelf',
     timers: 'Timers',
+    chempad: 'ChemPad',
     workflow: 'Workflow',
   },
   kinetics: {
@@ -1669,6 +1670,7 @@ export const en = {
     physical: 'Arrhenius, kinetics, thermodynamics',
     inventory: 'Where a bottle is, how long open, whether expired',
     timers: 'Bench countdowns, several at once, chime and title alert',
+    chempad: 'Reactive notes, units and formulations',
     workflow: 'Chain multi-step wet-lab preparations with parameter piping and batch scaling',
   },
   inv: {

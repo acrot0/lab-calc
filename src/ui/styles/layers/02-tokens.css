@@ -618,3 +618,40 @@
     --grid-line: rgba(51, 69, 75, 0.12);
   }
 }
+
+@layer tokens {
+  :root { --signal: #fa6123; --precision: var(--surface-2); }
+  @supports (color: oklch(0.5 0.1 30)) {
+    :root { --signal: oklch(68% 0.207 40); }
+    :root[data-theme="dark"] { --precision: oklch(19% 0.013 250); }
+    :root[data-theme="light"] { --precision: oklch(97.6% 0.005 235); }
+  }
+  :root[data-theme="darkroom"] {
+    --signal: #ff0000;
+    --seq-0: #160000;
+    --seq-1: #580000;
+    --seq-2: #9b0000;
+    --seq-3: #cf0000;
+    --seq-4: #ff0000;
+
+    --precision: #0c0000;
+    --ink: #ff0000;
+    --ink-2: #fa0000;
+    --ink-3: #f40000;
+    --chrome: #080000;
+    --chrome-border: #690000;
+    --grp-prep: #ff0000;
+    --grp-analysis: #ff0000;
+    --grp-phys: #ff0000;
+    --grp-bio: #ff0000;
+    --grp-bench: #ff0000;
+    --chart-1: #ff0000;
+    --chart-2: #ff0000;
+    --chart-3: #ff0000;
+    --chart-4: #ff0000;
+    --chart-5: #ff0000;
+    --chart-6: #ff0000;
+    --chart-7: #ff0000;
+    --chart-8: #ff0000;
+  }
+}

@@ -4,6 +4,10 @@ import { formatFormulaNotation, molarMass, molarMassBreakdown } from '../../core
 import { molarMassUncertainty, productUncertainty, glasswareUncertainty, weighingUncertainty } from '../../core/uncertainty';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, UncertaintyBudget } from '../primitives';
 import { Collapse } from '../primitives/Collapse';
+import ReactionGuard from '../components/ReactionGuard';
+import IsotopeLens from '../components/IsotopeLens';
+import BalanceApproachMeter from '../components/BalanceApproachMeter';
+import { LiquidLevel } from '../primitives/ApparatusDiagram';
 import HardwareControl from '../components/HardwareControl.jsx';
 import { clearInstrumentSource, instrumentSourceFor } from '../field-bridge.mjs';
 import { ApparatusArt } from '../components/Illustrations.jsx';
@@ -53,6 +57,7 @@ const makeInitial = (r) => ({
 export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, restored, resetSignal, theme = 'dark' }) {
   const { t, locale } = useI18n();
   const saveRecord = onRecord ?? onSave ?? (() => {});
+  const [simulatedMass,setSimulatedMass]=useState(null);
   const [f, setF] = useState(() => makeInitial(restored));
   const [submittedErr, setSubmittedErr] = useState(null);
   const [retargetOpen, setRetargetOpen] = useState(restored?.actualMassG != null);
@@ -62,7 +67,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   const [shelfItems] = useLedgerData('inventory', normalizeInventory);
   const [selectedBottleId, setSelectedBottleId] = useState(restored?.inventoryId ?? '');
   const lastReset = useRef(resetSignal);
-  const set = (k) => (v) => { setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
+  const set = (k) => (v) => { if(k==='actualMass')setSimulatedMass(null); setF((s) => ({ ...s, [k]: v })); setSubmittedErr(null); };
 
   useEffect(() => {
     if (lastReset.current === resetSignal) return;
@@ -169,6 +174,7 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
   }
 
   function run(movement) {
+    if (retargetOpen && simulatedMass!=null) return;
     try {
       const inputs = { formula: f.formula, molarity: n(f.molarity), volumeMl: n(f.volume) };
       const calculated = stockFromSolid(inputs);
@@ -187,6 +193,12 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
     } catch (e) { setSubmittedErr(errorMessage(e, t)); }
   }
 
+  const balance=out && <BalanceApproachMeter target={correctedPlannedMassG??out.massG}
+    fieldId="weigh-actual-mass" actual={Number(f.actualMass)||0} accept={(mass,simulated)=>{
+      setRetargetOpen(true);
+      setSimulatedMass(simulated?mass:null);
+      setF(state=>({...state,actualMass:String(mass),retargetMode:'lock-concentration'}));
+    }}/>;
   const measured = out && uncOpen && budget ? fmtMeasured(out.massG, budget.balance.unc, { unit: ` ${t('weigh.unit')}` }) : null;
   const retargetValue = actual?.mode === 'lock-concentration' ? actual.actualVolumeMl : actual?.actualMolarity;
 
@@ -204,11 +216,11 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
         }))}
         actions={
           <>
-            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M || (retargetOpen && !actual)}>{t('common.saveResult')}</button>
+            <button type="button" className="lc-btn lc-btn--primary primary" onClick={run} disabled={!M || (retargetOpen && (!actual || simulatedMass!=null))}>{t('common.saveResult')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setUncOpen((v) => !v)}>{uncOpen ? t('unc.uncHide') : t('unc.uncShow')}</button>
             <button type="button" className="lc-btn lc-btn--ghost" aria-expanded={showHydrate} onClick={() => setShowHydrate((v) => !v)}>{t('weigh.hydrateTitle')}</button>
             {out && <button type="button" className="lc-btn lc-btn--ghost" onClick={() => setLabelOpen(true)}><Icons.meta aria-hidden="true" /> {t('label.button')}</button>}
-            <ProcedureFlow kind="stockFromSolid" inputs={live.res?.inputs} outputs={prepOut} theme={theme} />
+            <ProcedureFlow balance={balance} kind="stockFromSolid" inputs={live.res?.inputs} outputs={prepOut} theme={theme} />
           </>
         }
       >
@@ -239,6 +251,8 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
             ]} />
           </div></Collapse>}
           {out && retargetOpen && <HardwareControl kind="balance" fieldId="weigh-actual-mass" />}
+          {retargetOpen && balance}
+          {simulatedMass!=null && retargetOpen && <div className="lc-banner lc-banner--warn">{locale==='en'?'Demo reading · enter a real mass before recording':'模拟读数 · 请录入真实质量后再记账'}</div>}
           <div className="lc-field--full"><NormalityDisclosure onApply={set('molarity')} /></div>
         </div>
       </WorkbenchForm>
@@ -258,10 +272,14 @@ export default function WeighTab({ onRecord, onSave, onPrefill, canDeduct, resto
             rows={[
               ...(correctedPlannedMassG !== null && !audit ? [{ label: t('weigh.actualMass', { purity: selectedBottle.purity }), value: fmtSci(correctedPlannedMassG, 4), unit: t('weigh.unit'), raw: correctedPlannedMassG }] : []),
               { label: t('common.molarMass'), value: fmt(out.molarMass, 3), unit: 'g/mol', raw: out.molarMass },
+              { label: t('weigh.targetMolarity'), value: fmtSci(prepInputs.molarity,6), unit:'M', raw:prepInputs.molarity },
               { label: t('weigh.amount'), value: fmtSci(actual?.actualMoles ?? out.moles, 4), unit: 'mol', raw: actual?.actualMoles ?? out.moles },
               { label: t('weigh.finalVolume'), value: fmtSci(prepInputs.volumeMl, 6), unit: 'mL', raw: prepInputs.volumeMl },
             ]} locale={locale}
           >
+            <ReactionGuard reagents={[f.formula]} massMg={out.massG*1000} volumeMl={prepInputs.volumeMl} onStock={source=>onPrefill?.('chempad',{source})} />
+            <LiquidLevel volume={prepInputs.volumeMl} capacity={n(f.flaskMl)} />
+            <IsotopeLens formula={f.formula}/>
             {audit && <section className="lc-result-support" aria-label={t('weigh.retarget')}>
               <strong>{t('weigh.retargetResult', { volume: fmtSci(actual.actualVolumeMl, 6), concentration: fmtSci(actual.actualMolarity, 6) })}</strong>
               <div className={'lc-banner' + (actual.deviationSeverity === 'ok' ? '' : ' lc-banner--warn')}>

@@ -30,6 +30,7 @@
  * their way to `5.5`, which the parser's number rule does not take.
  */
 
+import { convert } from '../core/units';
 import { evaluate } from '../core/expression';
 
 /** A number written out, optionally with an exponent. `5.` is included. */
@@ -43,6 +44,7 @@ const NUMERIC_LITERAL = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
  * number where a different kind of quantity belongs. So a quantity with a
  * dimension is refused here even though it evaluated fine.
  */
+/** @internal */
 export function safeEvaluate(src) {
   try {
     const r = evaluate(src);
@@ -57,10 +59,20 @@ export function safeEvaluate(src) {
  *
  * @returns {number|null} the value, or null if the text is not a number
  */
-export function readNumberField(text) {
+export function readNumberField(text, unit = '') {
   const s = String(text ?? '');
   const evaluated = safeEvaluate(s);
   if (evaluated !== null) return evaluated;
+  if (unit && s.length < 1024) {
+    const normalize = u => u.replace(/[μµ]/g,'u').replace('°','');
+    try {
+      const literal = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-zA-Zµμ°/]+)$/i.exec(s.trim());
+      const q = literal ? {value:Number(literal[1]), unit:literal[2]} : evaluate(s);
+      if (!q.unit) return null;
+      const v = convert(q.value,normalize(q.unit),normalize(unit));
+      return Number.isFinite(v) ? Number(v.toPrecision(14)) : null;
+    } catch { return null; }
+  }
   const trimmed = s.trim();
-  return NUMERIC_LITERAL.test(trimmed) ? Number(trimmed) : null;
+  return NUMERIC_LITERAL.test(trimmed) && Number.isFinite(Number(trimmed)) ? Number(trimmed) : null;
 }

@@ -1,6 +1,8 @@
+import TitrationProbe from '../components/TitrationProbe.jsx';
+import IndicatorCell from '../components/IndicatorCell';
 import { useMemo, useState } from 'react';
 import { weakAcidPh, weakBasePh, weakAcidPhActivity, BUFFER_PRESETS } from '../../core/aqueous';
-import { speciationCurve } from '../../core/equilibrium';
+import { speciationCurve, titrationCurve } from '../../core/equilibrium';
 import { Workbench, WorkbenchForm, WorkbenchOutput, FieldControl, ResultCard, WorkedSteps, InstrumentPlot } from '../primitives';
 import { ApparatusArt } from '../components/Illustrations.jsx';
 import HardwareControl from '../components/HardwareControl.jsx';
@@ -65,6 +67,16 @@ export default function PhTab({ onRecord, onSave, restored }) {
     if (!Number.isFinite(pKa) || pKa <= 0 || pKa >= 14) return null;
     try { return speciationCurve({ pKa }); } catch { return null; }
   }, [f.kind, f.pk]);
+
+  const titration = useMemo(() => {
+    if(!showCurve || !speciation || !shown) return null;
+    const recipe = {pKa:shown.pk,conc:shown.conc,volumeMl:25,titrantConc:0.1,points:181};
+    try {
+      const data = titrationCurve(recipe).map(p=>({x:p.volumeMl,y:p.ph}));
+      return { recipe, spec:{title:locale==='zh'?'25 mL 弱酸 · 0.1 M 强碱滴定':'25 mL weak acid · 0.1 M strong base',
+        xLabel:'V',xUnit:'mL',yLabel:'pH',series:[{id:'tit',label:'pH(V)',kind:'line',data}]} };
+    } catch { return null; }
+  }, [showCurve,speciation,shown,locale]);
 
   const real = useMemo(() => {
     const pkVal = n(f.pk), concVal = n(f.conc), saltVal = Math.max(0, n(f.salt) || 0);
@@ -137,6 +149,7 @@ export default function PhTab({ onRecord, onSave, restored }) {
             <WorkedSteps steps={worked} label={t('common.worked')} locale={locale} />
           </ResultCard>
         )}
+        {shown && <IndicatorCell ph={shown.ph} locale={locale}/>}
         {real && (
           <ResultCard
             title={`${t('tabs.ph')} (Davies)`} value={fmt(real.ph, 3)} raw={real.ph} unit="pH" warning={!real.inDaviesRange ? t('ph.outOfRange') : null}
@@ -154,7 +167,11 @@ export default function PhTab({ onRecord, onSave, restored }) {
             <WorkedSteps steps={[{ term: t('ph.ionicStrength'), value: t('common.worked_IonicStep', { I: fmtSci(real.ionicStrength, 4) }) }, { term: t('ph.gammaH'), value: t('common.worked_ActivityPhStep', { gamma: fmt(real.gammaH, 3), shift: fmt(real.shift, 3) }) }]} label={t('common.worked')} locale={locale} />
           </ResultCard>
         )}
-        {plot && <InstrumentPlot spec={plot} locale={locale} />}
+        {titration && <TitrationProbe key={shown.pk+'-'+shown.conc} {...titration} initial={shown.conc*250}/>}
+        {plot && <InstrumentPlot spec={plot} locale={locale} draggableMarker={shown?.ph} onMarkerDrag={x=>{
+          const conc = 10**(n(f.pk)-2*x);
+          if (conc>0 && conc<=55.5) set('conc')(String(Number(conc.toPrecision(8))));
+        }}/>}
         {!shown && !real && !err && <div className="lc-empty"><ApparatusArt tab="ph" size={56} /></div>}
       </WorkbenchOutput>
     </Workbench>

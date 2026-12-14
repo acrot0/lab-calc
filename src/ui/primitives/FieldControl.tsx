@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { benchHaptic } from '../../runtime/haptics';
-import { looksLikeExpression } from '../../core/expression';
-import { readNumberField, safeEvaluate } from '../field-input.mjs';
+import ScrubHandle from './ScrubHandle';
+import { feedback } from '../workspace-dock';
+import { readNumberField } from '../field-input.mjs';
 import { claimField, registerField } from '../field-bridge.mjs';
 import { Icons } from '../icons.jsx';
 import { formatTypographicMinus } from './WorkedSteps';
@@ -84,7 +85,7 @@ export function useFillTarget<T extends HTMLInputElement | HTMLTextAreaElement>(
 }
 
 function fmtPreview(v: number): string {
-  return formatTypographicMinus(Number(v.toFixed(6)).toString());
+  return formatTypographicMinus(Number(v.toPrecision(12)).toString());
 }
 
 export function FieldControl({
@@ -129,13 +130,21 @@ export function FieldControl({
           ? 'empty'
           : 'default';
 
-  const exprPreview =
-    kind === 'number' && draft !== null && looksLikeExpression(draft)
-      ? safeEvaluate(draft)
-      : null;
-
+  const targetUnit = unit || instrumentUnit || label.match(/[（(]([a-zA-Zμµ°/%]+)[)）]\s*$/)?.[1] || '';
+  const compound = kind === 'number' && draft !== null && !!draft.trim() && !Number.isFinite(Number(draft));
+  const exprPreview = compound ? readNumberField(draft, targetUnit) : null;
+  const mismatch = compound && exprPreview === null;
+  const original = useRef(value);
+  const rollback = useRef(value);
+  const finishDraft = () => {
+    if (mismatch) {
+      onChange(rollback.current);
+      feedback('warn');
+    } else if (exprPreview !== null) onChange(String(exprPreview));
+    setDraft(null);
+  };
   const describedBy =
-    error || warning || hint || exprPreview !== null ? `${fieldId}-meta` : undefined;
+    mismatch || error || warning || hint || exprPreview !== null ? `${fieldId}-meta` : undefined;
 
   const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     const raw = e.target.value;
@@ -144,7 +153,7 @@ export function FieldControl({
       onChange('');
       return;
     }
-    const parsed = readNumberField(raw);
+    const parsed = readNumberField(raw, targetUnit);
     if (parsed !== null) {
       onChange(String(parsed));
     }
@@ -155,7 +164,7 @@ export function FieldControl({
   const changeByStep = (direction: number): void => {
     const lower = min === undefined ? -Infinity : Number(min);
     const upper = max === undefined ? Infinity : Number(max);
-    const current = readNumberField(draft ?? String(value ?? '')) ?? Math.max(lower, Math.min(upper, 0));
+    const current = readNumberField(draft ?? String(value ?? ''),targetUnit) ?? Math.max(lower, Math.min(upper, 0));
     const delta = hasStepper ? increment : 10 ** (Math.floor(Math.log10(Math.abs(current) || 1)) - 1);
     const next = Math.max(lower, Math.min(upper, Number((current + direction * delta).toPrecision(15))));
     if (!Number.isFinite(next)) return;
@@ -172,6 +181,16 @@ export function FieldControl({
           <input
             ref={inputRef}
             id={fieldId}
+            data-quantity={targetUnit}
+            onFocus={() => {rollback.current = value;}}
+            onDragOver={e=>e.preventDefault()}
+            onDrop={e=>{
+              e.preventDefault();
+              const text=e.dataTransfer.getData('text/plain');
+              const next=readNumberField(text,targetUnit);
+              if (next === null) { e.currentTarget.focus(); setDraft(text); feedback('warn'); return; }
+              onChange(String(next)); setDraft(null);
+            }}
             data-instrument-unit={instrumentUnit}
             type="text"
             inputMode="decimal"
@@ -182,15 +201,17 @@ export function FieldControl({
             min={min}
             max={max}
             step={step}
-            aria-invalid={error ? 'true' : undefined}
+            aria-invalid={error || mismatch ? 'true' : undefined}
             aria-describedby={describedBy}
             onChange={handleNumberChange}
-            onBlur={() => setDraft(null)}
+            onBlur={finishDraft}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (event.key==='Enter') { finishDraft(); return; }
+              if (event.key==='Escape') { onChange(rollback.current); setDraft(null); return; }
               if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
               event.preventDefault();
-              changeByStep(event.key === 'ArrowUp' ? 1 : -1);
+              changeByStep((event.key === 'ArrowUp' ? 1 : -1)*(event.shiftKey?10:event.altKey?.1:1));
             }}
           />
           {hasStepper && (
@@ -230,6 +251,7 @@ export function FieldControl({
             id={fieldId}
             type="text"
             className="lc-field-input"
+            data-quantity={/formula|化学式|分子式/i.test(label)?'formula':undefined}
             value={value === null || value === undefined ? '' : String(value)}
             placeholder={placeholder}
             disabled={disabled}
@@ -456,6 +478,9 @@ export function FieldControl({
           >
             {label}
           </label>
+          {kind==='number' && <ScrubHandle {...{label, min, max, disabled, increment}} unit={targetUnit}
+            value={Number(value)} reset={()=>{setDraft(null);onChange(original.current);}}
+            write={v=>{setDraft(null);onChange(String(v));}} />}
           {unit && (!units || units.length === 0) && (
             <span className="lc-field-unit-tag">{unit}</span>
           )}
@@ -464,15 +489,15 @@ export function FieldControl({
 
       {renderControl()}
 
-      {(error || warning || hint || exprPreview !== null) && (
+      {(mismatch || error || warning || hint || exprPreview !== null) && (
         <div
           id={`${fieldId}-meta`}
           className={`lc-field-meta${
             error ? ' lc-field-meta--err' : warning ? ' lc-field-meta--warn' : ''
           }`}
         >
-          {exprPreview !== null ? (
-            <span className="lc-field-expr">= {fmtPreview(exprPreview)}</span>
+          {mismatch ? <span className="lc-field-meta--err" role="alert">{globalThis.document?.documentElement.lang.startsWith('en') ? 'Check expression or units' : '请检查算式或单位'} · {targetUnit}</span> : exprPreview !== null ? (
+            <span className="lc-field-expr">= {fmtPreview(exprPreview)} {targetUnit}</span>
           ) : (
             <span>{error || warning || hint}</span>
           )}

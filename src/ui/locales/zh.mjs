@@ -182,6 +182,7 @@ export const zh = {
     physical: '物理化学',
     inventory: '试剂柜',
     timers: '计时器',
+    chempad: '化学演算本',
     workflow: '流程串联',
   },
   kinetics: {
@@ -1662,6 +1663,7 @@ export const zh = {
     physical: '阿伦尼乌斯、动力学、热力学',
     inventory: '试剂在哪、开瓶多久、过没过期，一瓶一条',
     timers: '台面倒计时，多个并行，到点响铃并在标题栏提醒',
+    chempad: '带单位的逐行计算与配方推演',
     workflow: '多步实验流程串联、上游参数自动传递与整链按倍缩放',
   },
   inv: {

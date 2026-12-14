@@ -24,7 +24,8 @@ const args = process.argv.slice(2);
 const VERBOSE = args.includes('--verbose');
 const AS_JSON = args.includes('--json');
 
-const ALL_CHECKS = ['imports', 'exports', 'purity', 'icons', 'licences', 'design', 'docs'];
+const V5_CHECKS = ['darkroom-spectrum','v5-module-ceiling','core-purity'];
+const ALL_CHECKS = [...V5_CHECKS, 'imports', 'exports', 'purity', 'icons', 'licences', 'design', 'docs'];
 const requested = new Set();
 for (const a of args) {
   if (a.startsWith('--only=')) {
@@ -858,7 +859,7 @@ function checkInstrumentIcons(parsed, errors) {
     }
     if (id && ts.isStringLiteral(id)) tabIds.add(id.text);
   }
-  if (tabIds.size !== 25 || ids.size !== 25) errors.push('Scientific navigation must map exactly 25 distinct tab icons');
+  if (tabIds.size !== 26 || ids.size !== 26) errors.push('Scientific navigation must map exactly 26 distinct tab icons');
 
   const required = { viewBox: '0 0 24 24', strokeWidth: '1.5', strokeLinecap: 'butt', strokeLinejoin: 'bevel' };
   const inks = { shell: 'currentColor', signal: 'var(--icon-signal, currentColor)' };
@@ -1544,11 +1545,80 @@ function runDocsCheck() {
   return { name: 'docs', errors, summary };
 }
 
+
+// The red display has two sources of color: runtime palette variables and
+// theme-specific CSS. An unresolved token must fail closed in the latter.
+export function darkroomErrors(css, palette) {
+  const errors = [];
+  const blocks = [...css.matchAll(/\[data-theme=["']darkroom["']\]\s*\{([^}]+)\}/g)];
+  const values = {...palette};
+  if (!blocks.length) errors.push('missing darkroom block');
+  for (const block of blocks) {
+    for (const [,key,value] of block[1].matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+      if (!/^#[\da-f]{6}$/i.test(value)) errors.push(key+' must resolve to an sRGB hex triplet');
+      values[key]=value;
+    }
+  }
+  const luminance = {};
+  for (const [key,value] of Object.entries(values)) {
+    if (value==='none') continue;
+    const hex = value.match(/#([\da-f]{6})/i)?.[1];
+    const rgb = hex ? hex.match(/../g).map(x=>parseInt(x,16)) :
+      value.match(/rgba?\(([\d, ]+)/)?.[1].split(',').slice(0,3).map(Number);
+    if (!rgb || rgb.length!==3 || !rgb.every(x=>Number.isFinite(x)&&x>=0&&x<=255)) {
+      errors.push(key+' unresolved color'); continue;
+    }
+    const [r,g,b]=rgb;
+    if (g>r*.25 || b>r*.25) errors.push(key+' exceeds red gamut');
+    luminance[key] = rgb.map(x=>x/255).reduce((sum,x,i)=>
+      sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4),0);
+  }
+  const check=(a,b)=>{
+    const x=luminance['--'+a],y=luminance['--'+b];
+    const ratio=(Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+    if (!(ratio>=4.5)) errors.push(a+' / '+b+' contrast '+ratio.toFixed(2));
+  };
+  for(const fg of ['text','text-mid','text-dim','ink','ink-2','ink-3','accent','ok','warn-ink','err-ink','signal'])
+    for(const bg of ['bg','chrome','precision','surface','surface-2','surface-3'])check(fg,bg);
+  for(const bg of ['accent','accent-hover','accent-hover-solid'])check('accent-ink',bg);
+  return errors;
+}
+
+export function moduleErrors(rel,source) {
+  const scoped=/^src\/ui\/(?:App\.jsx|tabs\/(?:Workflow|Elements)Tab\.jsx|components\/(?:CalculatorDrawer\.jsx|use-calculator[^/]*\.js|(?:workflow|plate)\/.+))$/;
+  if(!scoped.test(rel))return [];
+  const count=source.trimEnd().split('\n').length;
+  return count>450?[rel+' exceeds 450 lines ('+count+')']:[];
+}
+
+export function coreErrors(rel,sf) {
+  if(!/^src\/core\/(?:chempad|intent-compiler|safety-reactivity|isotope-sim)\.ts$/.test(rel))return [];
+  const errors=[];
+  function visit(node) {
+    const ref = ts.isImportDeclaration(node)||ts.isExportDeclaration(node) ? node.moduleSpecifier :
+      ts.isCallExpression(node)&&(node.expression.kind===ts.SyntaxKind.ImportKeyword||node.expression.getText(sf)==='require') ? node.arguments[0] : null;
+    if(ref && (!ts.isStringLiteral(ref)||!/^\.\/[^/]+$/.test(ref.text)))
+      errors.push(rel+': external dependency '+ref.getText(sf));
+    if(ts.isIdentifier(node) && /^(window|document|localStorage|sessionStorage|indexedDB|navigator|process|globalThis|HTMLElement|React)$/.test(node.text))
+      errors.push(rel+': environment reference '+node.text);
+    ts.forEachChild(node,visit);
+  }
+  visit(sf);
+  return errors;
+}
+
 async function main() {
-  const needsAst = ['imports', 'exports', 'purity', 'icons', 'design'].some((k) => requested.has(k));
+  const needsAst = [...V5_CHECKS, 'imports', 'exports', 'purity', 'icons', 'design'].some((k) => requested.has(k));
   const parsed = needsAst ? analyzeSourceFiles() : [];
 
   const reports = [];
+  for (const name of V5_CHECKS.filter(k=>requested.has(k))) {
+    const errors = name==='darkroom-spectrum' ?
+      darkroomErrors(fs.readFileSync(path.join(ROOT,'src/ui/styles/layers/02-tokens.css'),'utf8'),
+        (await import('../src/ui/palettes.mjs')).cssVariables('darkroom')) :
+      parsed.flatMap(f=>name==='core-purity'?coreErrors(f.rel,f.sf):moduleErrors(f.rel,f.sf.text));
+    reports.push({name,errors,summary:(errors.length?'FAIL  ':'ok    ')+name});
+  }
   if (requested.has('imports')) reports.push(runImportsCheck(parsed));
   if (requested.has('exports')) reports.push(runExportsCheck(parsed));
   if (requested.has('purity')) reports.push(runPurityCheck(parsed));

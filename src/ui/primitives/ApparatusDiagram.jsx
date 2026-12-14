@@ -359,3 +359,21 @@ export function Note({ x, y, to, anchor = 'end', children }) {
     </g>
   );
 }
+
+export function LiquidLevel({volume, capacity, stock=0}) {
+  const id=useId();
+  if(!(volume>=0 && capacity>0))return null;
+  const level=50*Math.min(1,volume/capacity);
+  const base=50*Math.min(1,stock/capacity);
+  return <div className="vessel-level lc-field--full" data-over={volume>capacity}>
+    <svg width="60" height="76" viewBox="0 0 60 76" aria-hidden="true">
+      <defs><clipPath id={id}><path d="M24 6V26L6 62Q4 69 12 69H48Q56 69 54 62L36 26V6Z"/></clipPath></defs>
+      <g clipPath={'url(#'+id+')'}>
+        <g style={{transform:'translateY('+(68-level)+'px)'}}><path fill="currentColor" opacity=".26" d="M0 0Q30 5 60 0V70H0Z"/><path d="M0 0Q30 5 60 0" fill="none" stroke="currentColor" strokeWidth="2"/></g>
+        <g style={{transform:'translateY('+(69-base)+'px)'}}><rect fill="currentColor" opacity=".5" width="60" height="70"/></g>
+      </g>
+      <path d="M20 6H40M24 6V26L6 62Q4 69 12 69H48Q56 69 54 62L36 26V6M24 19H36" stroke="currentColor" strokeWidth="1.6" fill="none"/>
+    </svg>
+    <span>{volume>capacity?'⚠ ':''}{Number(volume.toPrecision(7))} / {capacity} mL · {Number((volume*100/capacity).toPrecision(4))}%</span>
+  </div>;
+}

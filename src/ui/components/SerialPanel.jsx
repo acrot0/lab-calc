@@ -12,10 +12,17 @@ export default function SerialPanel({ kind, fieldId }) {
     const controller = session.current;
     session.current = null;
     controller?.abort();
+    if(controller) window.dispatchEvent(new CustomEvent('lab:serial',{detail:false}));
   }, []);
 
   const focusField = () => document.getElementById(fieldId)?.focus({ preventScroll: true });
   const accept = (frame, simulated) => {
+    const scale = {kg:1000,g:1,mg:.001,ug:.000001}[frame.unit];
+    if (frame.kind==='balance' && frame.value!=null && scale) {
+      window.dispatchEvent(new CustomEvent('lab:balance',{detail:{
+        fieldId, simulated, mass:frame.value*scale, stable:frame.stability==='stable',
+      }}));
+    }
     if (applyInstrumentReading(frame, fieldId, simulated)) {
       setStatus(t(simulated ? 'instrument.simulatedCaptured' : 'instrument.captured'));
     }
@@ -30,7 +37,7 @@ export default function SerialPanel({ kind, fieldId }) {
     try {
       await readSerialInstrument({
         baudRate: baud, signal: controller.signal,
-        onOpen: () => { setStatus(t('instrument.listening')); focusField(); },
+        onOpen: () => { window.dispatchEvent(new CustomEvent('lab:serial',{detail:true})); setStatus(t('instrument.listening')); focusField(); },
         onFrame: (frame) => accept(frame, false),
       });
       if (!controller.signal.aborted) setStatus(t('instrument.disconnected'));
@@ -41,6 +48,7 @@ export default function SerialPanel({ kind, fieldId }) {
         if (controller.signal.aborted) setStatus(t('instrument.disconnected'));
         session.current = null;
         setBusy(false);
+        window.dispatchEvent(new CustomEvent('lab:serial',{detail:false}));
       }
     }
   }

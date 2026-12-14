@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { VoiceControl, ParallelTimers } from './BenchControls';
+import InstrumentSwitches from './InstrumentSwitches';
+import { feedback } from '../workspace-dock';
 import { createPortal } from 'react-dom';
 import { Icons, ICON_SIZE } from '../icons.jsx';
 import { useI18n } from '../preferences-bindings.jsx';
@@ -29,7 +32,7 @@ function formatStopwatch(ms) {
 /**
  * Fullscreen high-contrast Bench Mode overlay for gloved hands at the lab bench.
  */
-export default function BenchMode({ open, onClose, title, steps, renderGuide }) {
+export default function BenchMode({ open, onClose, title, steps, renderGuide, balance }) {
   const { t } = useI18n();
   const safeSteps = Array.isArray(steps) ? steps : [];
 
@@ -115,6 +118,8 @@ export default function BenchMode({ open, onClose, title, steps, renderGuide }) 
     return () => clearInterval(id);
   }, [open, running, timerMode]);
 
+  useEffect(()=>{ if(open && activeIndex>0) feedback('step'); },[open,activeIndex]);
+  useEffect(()=>{ if(open && timerMode==='countdown' && timerMs===0) feedback('timer'); },[open,timerMode,timerMs]);
   if (!open) return null;
 
   const toggleStep = (idx) => {
@@ -192,12 +197,16 @@ export default function BenchMode({ open, onClose, title, steps, renderGuide }) 
             </span>
           </div>
         </div>
+        <InstrumentSwitches />
+        <VoiceControl index={activeIndex} steps={safeSteps} startPreset={startPreset} setRunning={setRunning}
+          navigate={d=>{if(d===1 && renderGuide)nextGuideStep();else focusStep(activeIndex+d);}} />
         <button ref={closeBtnRef} type="button" className="control" onClick={onClose}>
           <Icons.close size={ICON_SIZE.control} aria-hidden="true" />
           {t('bench.exit')}
         </button>
       </header>
 
+      {balance}
       <section className="bench-checklist">
         {renderGuide ? <>
           <div tabIndex={-1} ref={guideRef} aria-live="polite">{activeIndex < safeSteps.length ? renderGuide(activeIndex) : t('plateStudio.completed')}</div>
@@ -243,6 +252,7 @@ export default function BenchMode({ open, onClose, title, steps, renderGuide }) 
         </>}
       </section>
 
+      <ParallelTimers />
       <footer className="bench-timer" data-done={timerDone || undefined}>
         <div className="bench-controls">
           <Icons.timers size={ICON_SIZE.display} aria-hidden="true" />

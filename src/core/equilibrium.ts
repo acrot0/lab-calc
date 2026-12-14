@@ -647,6 +647,24 @@ export function speciationCurve(spec: SpeciationCurveSpec): SpeciationCurveResul
   };
 }
 
+/** Invert the same charge balance used by titrationCurve. Volumes are in mL. */
+export function titrationProbe(spec: TitrationSpec, value: number, axis: 'x'|'y') {
+  const p = prepareTitration(spec);
+  if(!Number.isFinite(value)) return null;
+  if(axis==='y') {
+    const h = Math.exp(-value * LN10);
+    const denominator = p.titrantConc + h - KW/h;
+    if(!(denominator>0)) return null;
+    const residual = evalTitrationResidual(value,p.kas,p.pKasArr,p.strong,p.conc,0);
+    const x = p.volumeMl*residual/denominator;
+    return x>=-1e-9 && Number.isFinite(x) ? {x:Math.max(0,x),y:value} : null;
+  }
+  if(value<0) return null;
+  const total = p.volumeMl+value;
+  const y = solvePhNewton(p.kas,p.pKasArr,p.strong,p.conc*p.volumeMl/total,p.titrantConc*value/total);
+  return {x:value,y};
+}
+
 /** Every equivalence volume, in ascending order (mL). */
 export function equivalenceVolumes(spec: TitrationSpec): number[] {
   const p = prepareTitration(spec);

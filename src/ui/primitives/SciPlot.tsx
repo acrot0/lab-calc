@@ -1,3 +1,4 @@
+import { usePlotTools, type PlotTools } from './plot-tools';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { computeBaseBounds, computeNiceTicks, fmtTick, pickSeriesColor, type Bounds, type SciPlotSpec } from './plot-geometry';
 
@@ -5,7 +6,7 @@ export { OKABE_ITO_PALETTE, VIRIDIS_PALETTE, type PlotPaletteKind, type PlotPoin
 export { PUBLICATION_PRESETS, type PublicationPreset, type PublicationSvgOptions } from './publication-presets';
 export { toPublicationSvg } from './publication-svg';
 
-export interface SciPlotProps extends SciPlotSpec {
+export interface SciPlotProps extends SciPlotSpec, PlotTools {
   readonly width?: number;
   readonly height?: number;
   readonly canvasThreshold?: number;
@@ -22,11 +23,13 @@ const DEFAULT_CANVAS_THRESHOLD = 800;
 /** Serialize all series points into clean UTF-8 CSV. */
 export function plotSeriesToCsv(spec: SciPlotSpec): string {
   const header = ['series', spec.xUnit ? `${spec.xLabel} (${spec.xUnit})` : spec.xLabel, spec.yUnit ? `${spec.yLabel} (${spec.yUnit})` : spec.yLabel];
+  const flags = spec.series.some(s=>s.data.some(p=>p.excluded));
+  if(flags) header.push('excluded');
   const lines = [header.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')];
   for (const s of spec.series) {
     for (const pt of s.data) {
       if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
-      lines.push(`"${s.label.replace(/"/g, '""')}",${pt.x},${pt.y}`);
+      lines.push(`"${s.label.replace(/"/g, '""')}",${pt.x},${pt.y}${flags ? ','+Boolean(pt.excluded) : ''}`);
     }
   }
   return lines.join('\n');
@@ -50,6 +53,7 @@ export function SciPlot({
   className = '',
   onZoomChange,
   resetZoomSignal = 0,
+  ...tools
 }: SciPlotProps): React.ReactElement {
   const spec = useMemo<SciPlotSpec>(
     () => ({ title, xLabel, yLabel, xUnit, yUnit, series, referenceLines, palette, xDomain, yDomain }),
@@ -71,8 +75,8 @@ export function SciPlot({
   const plotW = width - PAD.left - PAD.right;
   const plotH = height - PAD.top - PAD.bottom;
   const samples = useMemo(() => series.flatMap((s) => s.data
-    .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
-    .map((point) => ({ ...point, seriesLabel: s.label })))
+    .map((point,pointIndex) => ({ ...point, seriesLabel: s.label, seriesId: s.id, pointIndex }))
+    .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y)))
     .sort((a, b) => a.x - b.x), [series]);
 
   const totalPoints = useMemo(
@@ -85,6 +89,10 @@ export function SciPlot({
     PAD.left + ((x - activeBounds.xMin) / (activeBounds.xMax - activeBounds.xMin)) * plotW;
   const sy = (y: number): number =>
     PAD.top + plotH - ((y - activeBounds.yMin) / (activeBounds.yMax - activeBounds.yMin)) * plotH;
+  const clipId = React.useId();
+  const gesture = usePlotTools({ ...tools, sx, sy, series, bounds:activeBounds, width, height, w:plotW, h:plotH,
+    zoom(next){ setZoomBounds(next); onZoomChange?.(Boolean(next)); } });
+  const isExcluded = (id:string,index:number) => (!tools.pointSeries || tools.pointSeries===id) && tools.excludedIndices?.includes(index);
   const sample = samples[sampleIndex];
   const hover = sample && { ...sample, sx: sx(sample.x), sy: sy(sample.y) };
 
@@ -121,7 +129,7 @@ export function SciPlot({
         ctx.fillStyle = color;
         ctx.strokeStyle = color;
         ctx.lineWidth = 1;
-        for (const p of s.data) {
+        for (const [i,p] of s.data.entries()) {
           if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
           if (p.residualTo !== undefined && Number.isFinite(p.residualTo)) {
             ctx.globalAlpha = 0.45;
@@ -133,7 +141,7 @@ export function SciPlot({
           }
           ctx.beginPath();
           ctx.arc(sx(p.x), sy(p.y), 2.5, 0, Math.PI * 2);
-          ctx.fill();
+          if(isExcluded(s.id,i)) ctx.stroke(); else ctx.fill();
         }
       } else {
         ctx.strokeStyle = color;
@@ -157,10 +165,11 @@ export function SciPlot({
     });
 
     ctx.restore();
-  }, [useCanvas, series, activeBounds, width, height, plotW, plotH, palette]);
+  }, [useCanvas, series, activeBounds, width, height, plotW, plotH, palette, tools.excludedIndices, tools.pointSeries]);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>): void => {
     if (!interactive || !svgRef.current) return;
+    gesture.move(e);
     const rect = svgRef.current.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * width;
     const py = ((e.clientY - rect.top) / rect.height) * height;
@@ -213,11 +222,14 @@ export function SciPlot({
 
   return (
     <div className={className}>
+      {interactive && series.length>0 && gesture.strip}
       <div className="lc-plot-stage">
         {useCanvas && <canvas ref={canvasRef} className="lc-plot-canvas" aria-hidden="true" />}
 
         <svg
           ref={svgRef}
+          {...(interactive ? gesture.events : {})}
+          style={{touchAction:gesture.touch}}
           viewBox={`0 0 ${width} ${height}`}
           className="lc-plot-svg"
           role="img"
@@ -228,6 +240,7 @@ export function SciPlot({
           onBlur={() => setSampleIndex(-1)}
           onKeyDown={(event) => {
             if (!interactive || samples.length === 0) return;
+            gesture.key(event, sample);
             const deltas = { ArrowRight: 1, ArrowLeft: -1 };
             if (!(event.key in deltas) && event.key !== 'Home' && event.key !== 'End') return;
             event.preventDefault();
@@ -265,6 +278,8 @@ export function SciPlot({
           <line x1={PAD.left} y1={PAD.top} x2={PAD.left} y2={PAD.top + plotH} className="lc-plot-axis-line" />
           <line x1={PAD.left} y1={PAD.top + plotH} x2={PAD.left + plotW} y2={PAD.top + plotH} className="lc-plot-axis-line" />
 
+          <defs><clipPath id={clipId}><rect x={PAD.left-4} y={PAD.top-4} width={plotW+8} height={plotH+8}/></clipPath></defs>
+          <g clipPath={'url(#'+clipId+')'}>
           {/* Reference Lines */}
           {referenceLines.map((ref, idx) =>
             ref.axis === 'x' ? (
@@ -319,7 +334,7 @@ export function SciPlot({
                         {p.residualTo !== undefined && Number.isFinite(p.residualTo) && (
                           <line x1={sx(p.x)} x2={sx(p.x)} y1={sy(p.y)} y2={sy(p.residualTo)} stroke={color} strokeOpacity={0.45} />
                         )}
-                        <circle cx={sx(p.x)} cy={sy(p.y)} r={3.2} fill={color} />
+                        <circle cx={sx(p.x)} cy={sy(p.y)} r={isExcluded(s.id,pIdx) ? 4.8 : 3.2} stroke={color} fill={isExcluded(s.id,pIdx) ? "var(--surface)" : color} />
                       </g>
                     ))}
                   </g>
@@ -352,6 +367,8 @@ export function SciPlot({
             </g>
           )}
 
+          {interactive && gesture.overlay}
+          </g>
           {/* Axis Labels */}
           <text x={PAD.left + plotW / 2} y={height - 8} textAnchor="middle" className="lc-plot-axis-label">
             {xAxisText}
@@ -373,7 +390,7 @@ export function SciPlot({
             style={{ transform: `translateX(${Math.min(78, Math.max(22, 100 * hover.sx / width))}%)` }}
           >
             <div className="lc-plot-readout" aria-live="polite">
-              {hover.seriesLabel} · x={fmtTick(hover.x)}
+              {hover.seriesLabel} · x={xLabel==='m/z'||xLabel==='M' ? hover.x.toFixed(7) : fmtTick(hover.x)}
               {xUnit ? ` ${xUnit}` : ''}, y={fmtTick(hover.y)}
               {yUnit ? ` ${yUnit}` : ''}
             </div>

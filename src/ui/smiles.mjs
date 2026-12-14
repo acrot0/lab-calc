@@ -153,7 +153,28 @@ export async function parseSmiles(smiles) {
  * Returns true when something was drawn, false when the input could not be
  * parsed. The caller uses that to decide between the drawing and a message.
  */
-export async function drawSmiles(smiles, into, themeRoot) {
+// Graph-based estimate for ordinary neutral organic molecules. Exclude amide
+// nitrogens, aromatic [nH] and protonated heteroatoms as acceptors.
+function descriptors(drawer) {
+  const graph=drawer.preprocessor.graph;
+  let donors=0,acceptors=0;
+  for(const v of graph.vertices) {
+    const atom=v.value, el=atom.element;
+    if(!['N','O','S'].includes(el)) continue;
+    const hydrogen = atom.countImplicitHydrogens()>0 || v.getNeighbours().some(i=>graph.vertices[i].value.element==='H');
+    if(hydrogen && el!=='S') donors++;
+    if((atom.bracket?.charge ?? 0)>0) continue;
+    const attachedToCarbonyl = v.getNeighbours().some(i=>
+      graph.vertices[i].value.element==='C' && graph.vertices[i].getNeighbours(v.id).some(j=>
+        graph.vertices[j].value.element==='O' && graph.getEdge(i,j)?.weight===2));
+    if(el==='N' && ((atom.isPartOfAromaticRing && hydrogen) || attachedToCarbonyl)) continue;
+    if(el==='O' && attachedToCarbonyl && hydrogen) continue;
+    acceptors++;
+  }
+  return {formula:drawer.getMolecularFormula(),donors,acceptors};
+}
+
+export async function drawSmiles(smiles, into, themeRoot, onDetails) {
   if (!into || typeof into.replaceChildren !== 'function') return false;
   const tree = await parseSmiles(smiles);
   if (!tree) return false;
@@ -170,6 +191,9 @@ export async function drawSmiles(smiles, into, themeRoot) {
     // molecule on screen next to the new one.
     into.replaceChildren();
     drawer.draw(tree, into, 'app');
+    if(onDetails && !/\[\d|\*|\[[^\]]*[+-]/.test(smiles)) {
+      try { onDetails(descriptors(drawer)); } catch { /* Drawing remains useful without descriptors. */ }
+    }
     return true;
   } catch {
     into.replaceChildren();

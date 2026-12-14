@@ -8,6 +8,8 @@ import { searchQuickJump, moveSelection, instantEval, uiFallback } from '../quic
 import { makeBenchSearch } from '../bench-search.mjs';
 import { scaleKind } from '../scale-inputs.mjs';
 import { STANDARD_RECIPES } from '../../core/aqueous';
+import { compileIntent } from '../../core/intent-compiler';
+import ReactionGuard from './ReactionGuard.jsx';
 
 const EMPTY_RECENT_TABS = [];
 
@@ -38,7 +40,7 @@ function highlightMatch(text, query) {
  */
 export default function QuickJump({
   open, closing = false, onClose, tabs, current, recent = EMPTY_RECENT_TABS, entries, onGoTo, onReplay, onPrefill, onScale,
-  groups = EMPTY_RECENT_TABS, inventory = EMPTY_RECENT_TABS, recipes = EMPTY_RECENT_TABS,
+  groups = EMPTY_RECENT_TABS, inventory = EMPTY_RECENT_TABS, recipes = EMPTY_RECENT_TABS, onCommand,
 }) {
   const { t, locale } = useI18n();
   const tx = (key, params) => uiFallback(t, locale, key, params);
@@ -66,7 +68,9 @@ export default function QuickJump({
     return out;
   }, [tabs, order, emptyQuery, recent]);
 
-  const instant = useMemo(() => instantEval(query), [query]);
+  const intent = useMemo(() => compileIntent(query,inventory,locale), [query,inventory,locale]);
+  const instant = useMemo(() => intent ? null : instantEval(query), [query,intent]);
+  const en = locale==='en';
 
   const search = useMemo(() => makeBenchSearch({
     tabs, entries, groups, inventory, recipes: [...STANDARD_RECIPES, ...recipes],
@@ -92,7 +96,7 @@ export default function QuickJump({
     ...results.history.map((r) => ({ kind: 'history', ...r })),
     ...results.extras,
   ], [results]);
-  const offset = instant?.prefillInputs ? 1 : 0;
+  const offset = intent || instant?.prefillInputs ? 1 : 0;
   const resultIndex = selected - offset;
 
   /*
@@ -151,10 +155,18 @@ export default function QuickJump({
     onClose();
   }
 
+  function acceptIntent(bench=false) {
+    if (!intent || intent.kind==='invalid' || (bench && intent.blocked)) return;
+    if (intent.command) onCommand?.(intent.command,intent.seconds);
+    else if (intent.source) onPrefill?.('chempad',{source:intent.source,bench:bench && intent.kind==='mix'});
+    onClose();
+  }
+
   async function copyInstant() {
-    if (!instant?.answerText) return;
+    const answer=intent?.answer??instant?.answerText;
+    if (!answer) return;
     try {
-      await navigator.clipboard.writeText(instant.answerText);
+      await navigator.clipboard.writeText(answer);
     } catch {
       return;
     }
@@ -165,7 +177,11 @@ export default function QuickJump({
 
   function onKeyDown(e) {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (e.key === 'ArrowDown') {
+    if (intent && (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='c' &&
+        e.target.selectionStart===e.target.selectionEnd) {
+      e.preventDefault();
+      void copyInstant();
+    } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelected((i) => moveSelection(i, 1, rows.length + offset));
     } else if (e.key === 'ArrowUp') {
@@ -173,7 +189,8 @@ export default function QuickJump({
       setSelected((i) => moveSelection(i, -1, rows.length + offset));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (resultIndex < 0) openInstantPrefill();
+      if (resultIndex < 0 && intent) acceptIntent(e.shiftKey);
+      else if (resultIndex < 0) openInstantPrefill();
       else if (rows[resultIndex]) choose(rows[resultIndex]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -217,6 +234,25 @@ export default function QuickJump({
           <kbd>Esc</kbd>
         </div>
 
+        {intent && <section className="pad-intent" data-current={resultIndex<0 || undefined}>
+          <output>{intent.answer}</output>
+          {intent.reagents && <ReactionGuard reagents={intent.reagents}/>}
+          {intent.kind!=='invalid' && <div className="pad-tools">
+            <button type="button" className="lc-btn lc-btn--primary lc-btn--sm" onClick={()=>acceptIntent()}>
+              {intent.command?(en?'Run':'执行'):'ChemPad'} <kbd>Enter</kbd>
+            </button>
+            {intent.kind==='mix' && !intent.blocked && <button type="button" className="lc-btn lc-btn--sm" onClick={()=>acceptIntent(true)}>
+              {en?'Bench':'湿台'} <kbd>Shift + Enter</kbd>
+            </button>}
+            {!intent.command && <button type="button" className="lc-btn lc-btn--sm" onClick={copyInstant}>
+              {copied?tx('quickJump.copied'):tx('quickJump.copy')}
+            </button>}
+          </div>}
+        </section>}
+        {emptyQuery && <div className="pad-hints">
+          {['250 mL: 50 mM Tris + 150 mM NaCl', 'Fe2O3 + CO -> Fe + CO2', '> darkroom'].map(text=>
+            <button key={text} type="button" onClick={()=>{setQuery(text);inputRef.current?.focus();}}>{text}</button>)}
+        </div>}
         {instant && (
           <div
             className="quick-jump-instant"
@@ -409,7 +445,7 @@ export default function QuickJump({
             );
           })}
 
-          {rows.length === 0 && !instant && (
+          {rows.length === 0 && !instant && !intent && (
             <div className="quick-jump-empty" role="status">{t('quickJump.noMatch', { query })}</div>
           )}
         </div>

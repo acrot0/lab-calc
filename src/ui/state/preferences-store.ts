@@ -13,6 +13,7 @@ export type LocaleId = 'zh' | 'en';
 
 export type ThemeId =
   | 'system'
+  | 'darkroom'
   | 'dark'
   | 'light'
   | 'warm'
@@ -46,6 +47,8 @@ export interface CalcPosition {
 
 export interface PreferencesState {
   readonly locale: LocaleId;
+  readonly glove: boolean;
+  readonly sound: boolean;
   readonly theme: ThemeId;
   readonly customAccent: string | null;
   /** Single canonical density setting — resolves SettingsMenu vs CustomisePanel drift. */
@@ -79,6 +82,7 @@ export const DENSITY_MULTIPLIERS = DENSITY_SCALE;
 
 export const DEFAULT_PREFERENCES: PreferencesState = {
   locale: 'zh',
+  glove: false, sound: false,
   theme: 'system',
   customAccent: null,
   density: 'comfortable',
@@ -154,6 +158,7 @@ function sanitizePreferences(raw: unknown, defaults = DEFAULT_PREFERENCES, allId
 
   return {
     locale,
+    glove: obj.glove === true, sound: obj.sound === true,
     theme,
     customAccent,
     density,
@@ -195,6 +200,8 @@ export function applyPreferencesToDom(state: PreferencesState, root?: HTMLElemen
   const mult = DENSITY_MULTIPLIERS[state.density];
 
   el.lang = state.locale === 'zh' ? 'zh-CN' : 'en';
+  el.dataset.ergonomics = state.glove ? 'glove' : 'normal';
+  el.dataset.audio = state.sound ? 'on' : 'off';
   el.dataset.theme = resolved;
   el.dataset.themePref = state.theme;
   el.dataset.themeScheme = scheme;
@@ -205,7 +212,7 @@ export function applyPreferencesToDom(state: PreferencesState, root?: HTMLElemen
   el.style.setProperty('--density-type', String(mult.type));
   el.style.setProperty('color-scheme', scheme);
 
-  if (state.customAccent) {
+  if (resolved !== 'darkroom' && state.customAccent) {
     el.style.setProperty('--accent', state.customAccent);
   } else {
     el.style.removeProperty('--accent');

@@ -129,7 +129,9 @@ export function toPublicationSvg(spec: SciPlotSpec, options: PublicationSvgOptio
         if (point.residualTo !== undefined && Number.isFinite(point.residualTo)) {
           contents.push(line(x, y, x, sy(point.residualTo), color, 0.8, ' stroke-opacity="0.45"'));
         }
-        contents.push(circle(x, y, color));
+        contents.push(point.excluded
+          ? '<circle cx="'+n(x)+'" cy="'+n(y)+'" r="3" stroke="'+color+'" fill="none"/>'
+          : circle(x, y, color));
       } else {
         path.push(`${lastValid ? 'L' : 'M'}${n(x)} ${n(y)}`);
       }

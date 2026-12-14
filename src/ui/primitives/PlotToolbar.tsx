@@ -20,13 +20,16 @@ function triggerDownload(blob: Blob, filename: string): void {
   void saveFile({ content: blob, filename, mime: blob.type });
 }
 
-export function InstrumentPlot({ spec, locale }: { spec: SciPlotSpec; locale: 'zh' | 'en' }) {
+export function InstrumentPlot({ spec, locale, ...tools }: {
+  spec: SciPlotSpec; locale: 'zh' | 'en';
+  draggableMarker?: number; onMarkerDrag?: (x:number,y:number)=>void;
+}) {
   const [zoomed, setZoomed] = useState(false);
   const [reset, setReset] = useState(0);
   return (
     <div className="lc-plot-wrap">
       <PlotToolbar spec={spec} locale={locale} zoomed={zoomed} onResetZoom={() => setReset((value) => value + 1)} />
-      <SciPlot {...spec} onZoomChange={setZoomed} resetZoomSignal={reset} />
+      <SciPlot {...spec} {...tools} onZoomChange={setZoomed} resetZoomSignal={reset} />
     </div>
   );
 }

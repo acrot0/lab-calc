@@ -58,14 +58,19 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
     overagePct: n(f.overagePct), activePipettes,
   }), [f, activePipettes]);
 
+  function restorePlateSpec(template) {
+    setF(current=>({...current,
+      stock:String(template.stockConc),factor:String(template.factor),steps:String(template.steps),
+      wellVolUl:String(template.wellVolumeUl),replicates:String(template.replicates),blankWells:String(template.blankWells??0),
+      overagePct:String(template.overagePct),direction:template.direction,
+    }));
+    setSubmittedErr(null);
+  }
+
   function applyPlateTemplate(id) {
     const template = savedPlates.find((item) => item.id === id);
     if (!template) return;
-    setF((current) => ({
-      ...current, stock: String(template.stockConc), factor: String(template.factor), steps: String(template.steps),
-      wellVolUl: String(template.wellVolumeUl), replicates: String(template.replicates), blankWells: String(template.blankWells),
-      overagePct: String(template.overagePct), direction: template.direction,
-    }));
+    restorePlateSpec(template);
     setPlateTemplate(template);
     setSubmittedErr(null);
     setShowPlate(true);
@@ -176,7 +181,7 @@ export default function SeriesTab({ onRecord, onSave, onPrefill, restored, reset
                   <FieldControl kind="segmented" label={t('series.plateDirection')} value={f.direction} onChange={set('direction')} fullWidth options={[{ value: 'across', label: t('series.plateAcross') }, { value: 'down', label: t('series.plateDown') }]} />
                 </div>
                 <Suspense fallback={<p role="status">{t('plateStudio.loading')}</p>}>
-                  <PlateMap key={plateTemplate?.id ?? ''} spec={plateSpec} theme={theme} onPrefill={onPrefill}
+                  <PlateMap key={plateTemplate?.id ?? ''} spec={plateSpec} onRestoreSpec={restorePlateSpec} theme={theme} onPrefill={onPrefill}
                     timerLabel={plateTemplate?.name ?? restored?.title} initialFormat={plateTemplate?.format ?? 96} />
                 </Suspense>
               </section>

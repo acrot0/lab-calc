@@ -23,6 +23,7 @@ export interface PlotPoint {
   readonly x: number;
   readonly y: number;
   readonly residualTo?: number;
+  readonly excluded?: boolean;
 }
 
 export interface PlotSeries {

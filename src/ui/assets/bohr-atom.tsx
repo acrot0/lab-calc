@@ -66,6 +66,10 @@ export function BohrAtom({
         );
       })}
 
+      <g stroke="var(--rule-strong)" strokeWidth={0.6}>
+        {Array.from({length:48}, (_,i)=><line key={i} x1={100} x2={100} y1={3}
+          y2={i%4===0 ? 8 : 5} transform={'rotate('+(i*7.5)+' 100 100)'}/>)}
+      </g>
       {/* Nucleus */}
       <circle
         cx={cx}
@@ -97,7 +101,9 @@ export function BohrAtom({
         const electronR = validShells.length >= 6 ? 2.6 : 3.2;
         const phase = -Math.PI / 2 + (sIdx % 2 === 1 ? Math.PI / count : 0);
 
-        return Array.from({ length: count }, (_, eIdx) => {
+        return <g key={sIdx}>
+          <title>{String.fromCharCode(75+sIdx)+' · '+count+' e⁻'}</title>
+          {Array.from({ length: count }, (_, eIdx) => {
           const theta = phase + (2 * Math.PI * eIdx) / count;
           const x = cx + r * Math.cos(theta);
           const y = cy + r * Math.sin(theta);
@@ -112,7 +118,7 @@ export function BohrAtom({
               strokeWidth={1.2}
             />
           );
-        });
+        })}</g>;
       })}
     </svg>
   );

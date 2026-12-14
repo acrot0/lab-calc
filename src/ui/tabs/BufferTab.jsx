@@ -1,3 +1,5 @@
+import ReactionGuard from '../components/ReactionGuard.jsx';
+import IndicatorCell from '../components/IndicatorCell';
 import { useLedgerData } from '../state/ledger-data.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bufferRecipe, bufferCapacity, bufferCapacityCurve, BUFFER_PRESETS, PKA_REFERENCE_C, bufferPreset, correctedBuffer, STANDARD_RECIPES, scaleRecipe, normalizeCustomRecipes, makeCustomRecipe } from '../../core/aqueous';
@@ -233,6 +235,8 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
       </WorkbenchForm>
 
       <WorkbenchOutput>
+        {tabMode==='recipes' && <ReactionGuard reagents={selectedRecipe.ingredients.map(r=>r.formula||r.name).filter(Boolean)}/>}
+        {showCustomForm && tabMode==='recipes' && <ReactionGuard reagents={customIngredients.map(r=>r.formula||r.name).filter(Boolean)}/>}
         {tabMode === 'calc' && (
           <>
             {err && <div className="lc-banner lc-banner--err msg-err" role="alert">{err}</div>}
@@ -266,7 +270,8 @@ export default function BufferTab({ onRecord, onSave, canDeduct, restored, theme
                 rows={[{ label: t('buffer.capacityMax'), value: fmtSci(capacity.maxCapacity, 4), raw: capacity.maxCapacity }, { label: t('buffer.capacityFraction'), value: `${fmt(capacity.fraction * 100, 1)}%` }, { label: t('buffer.capacityPair'), value: fmtSci(capacity.buffer, 4) }, { label: t('buffer.capacityWater'), value: fmtSci(capacity.water, 4) }]}
               />
             )}
-            {showCurve && capacityPlotSpec && <div className="lc-plot-wrap"><PlotToolbar spec={capacityPlotSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...capacityPlotSpec} height={240} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
+            {out && <IndicatorCell ph={n(ph)} locale={locale}/>}
+            {showCurve && capacityPlotSpec && <div className="lc-plot-wrap"><PlotToolbar spec={capacityPlotSpec} zoomed={zoomed} onResetZoom={() => setResetZoomSignal((s) => s + 1)} locale={locale} /><SciPlot {...capacityPlotSpec} draggableMarker={n(ph)} onMarkerDrag={x=>setPh(x.toFixed(4))} height={240} onZoomChange={setZoomed} resetZoomSignal={resetZoomSignal} /></div>}
           </>
         )}
 

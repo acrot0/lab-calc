@@ -22,6 +22,7 @@ export const KINDS_ZH = {
   primerTm: '引物 Tm',
   stoichiometry: '有机合成当量表',
   kinetics: '酶动力学',
+  chempad: '化学演算本',
   workflow: '实验流程串联',
 };
 
@@ -49,5 +50,6 @@ export const KINDS_EN = {
   primerTm: 'Primer Tm',
   stoichiometry: 'Synthesis stoichiometry',
   kinetics: 'Enzyme kinetics',
+  chempad: 'ChemPad',
   workflow: 'Protocol Workflow',
 };

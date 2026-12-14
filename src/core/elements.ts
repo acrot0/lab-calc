@@ -934,6 +934,243 @@ export const STABLE_ISOTOPES: Readonly<Record<string, readonly IsotopeNuclide[]>
     { massNumber: 207, mass: 206.9758973, abundance: 0.221 },
     { massNumber: 208, mass: 207.9766525, abundance: 0.524 },
   ],
+  // Additional natural compositions and relative atomic masses from NIST.
+  // https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl?ele=&ascii=ascii2&isotype=all
+  He: [
+    { massNumber: 3, mass: 3.0160293201, abundance: 0.00000134 },
+    { massNumber: 4, mass: 4.00260325413, abundance: 0.99999866 },
+  ],
+  Be: [
+    { massNumber: 9, mass: 9.012183065, abundance: 1 },
+  ],
+  Ne: [
+    { massNumber: 20, mass: 19.9924401762, abundance: 0.9048 },
+    { massNumber: 21, mass: 20.993846685, abundance: 0.0027 },
+    { massNumber: 22, mass: 21.991385114, abundance: 0.0925 },
+  ],
+  Ar: [
+    { massNumber: 36, mass: 35.967545105, abundance: 0.003336 },
+    { massNumber: 38, mass: 37.96273211, abundance: 0.000629 },
+    { massNumber: 40, mass: 39.9623831237, abundance: 0.996035 },
+  ],
+  Sc: [
+    { massNumber: 45, mass: 44.95590828, abundance: 1 },
+  ],
+  V: [
+    { massNumber: 50, mass: 49.94715601, abundance: 0.00250 },
+    { massNumber: 51, mass: 50.94395704, abundance: 0.99750 },
+  ],
+  Ga: [
+    { massNumber: 69, mass: 68.9255735, abundance: 0.60108 },
+    { massNumber: 71, mass: 70.92470258, abundance: 0.39892 },
+  ],
+  Ge: [
+    { massNumber: 70, mass: 69.92424875, abundance: 0.2057 },
+    { massNumber: 72, mass: 71.922075826, abundance: 0.2745 },
+    { massNumber: 73, mass: 72.923458956, abundance: 0.0775 },
+    { massNumber: 74, mass: 73.921177761, abundance: 0.3650 },
+    { massNumber: 76, mass: 75.921402726, abundance: 0.0773 },
+  ],
+  As: [
+    { massNumber: 75, mass: 74.92159457, abundance: 1 },
+  ],
+  Kr: [
+    { massNumber: 78, mass: 77.92036494, abundance: 0.00355 },
+    { massNumber: 80, mass: 79.91637808, abundance: 0.02286 },
+    { massNumber: 82, mass: 81.91348273, abundance: 0.11593 },
+    { massNumber: 83, mass: 82.91412716, abundance: 0.11500 },
+    { massNumber: 84, mass: 83.9114977282, abundance: 0.56987 },
+    { massNumber: 86, mass: 85.9106106269, abundance: 0.17279 },
+  ],
+  Rb: [
+    { massNumber: 85, mass: 84.9117897379, abundance: 0.7217 },
+    { massNumber: 87, mass: 86.9091805310, abundance: 0.2783 },
+  ],
+  Y: [
+    { massNumber: 89, mass: 88.9058403, abundance: 1 },
+  ],
+  Zr: [
+    { massNumber: 90, mass: 89.9046977, abundance: 0.5145 },
+    { massNumber: 91, mass: 90.9056396, abundance: 0.1122 },
+    { massNumber: 92, mass: 91.9050347, abundance: 0.1715 },
+    { massNumber: 94, mass: 93.9063108, abundance: 0.1738 },
+    { massNumber: 96, mass: 95.9082714, abundance: 0.0280 },
+  ],
+  Nb: [
+    { massNumber: 93, mass: 92.9063730, abundance: 1 },
+  ],
+  Cd: [
+    { massNumber: 106, mass: 105.9064599, abundance: 0.0125 },
+    { massNumber: 108, mass: 107.9041834, abundance: 0.0089 },
+    { massNumber: 110, mass: 109.90300661, abundance: 0.1249 },
+    { massNumber: 111, mass: 110.90418287, abundance: 0.1280 },
+    { massNumber: 112, mass: 111.90276287, abundance: 0.2413 },
+    { massNumber: 113, mass: 112.90440813, abundance: 0.1222 },
+    { massNumber: 114, mass: 113.90336509, abundance: 0.2873 },
+    { massNumber: 116, mass: 115.90476315, abundance: 0.0749 },
+  ],
+  In: [
+    { massNumber: 113, mass: 112.90406184, abundance: 0.0429 },
+    { massNumber: 115, mass: 114.903878776, abundance: 0.9571 },
+  ],
+  Sb: [
+    { massNumber: 121, mass: 120.9038120, abundance: 0.5721 },
+    { massNumber: 123, mass: 122.9042132, abundance: 0.4279 },
+  ],
+  Te: [
+    { massNumber: 120, mass: 119.9040593, abundance: 0.0009 },
+    { massNumber: 122, mass: 121.9030435, abundance: 0.0255 },
+    { massNumber: 123, mass: 122.9042698, abundance: 0.0089 },
+    { massNumber: 124, mass: 123.9028171, abundance: 0.0474 },
+    { massNumber: 125, mass: 124.9044299, abundance: 0.0707 },
+    { massNumber: 126, mass: 125.9033109, abundance: 0.1884 },
+    { massNumber: 128, mass: 127.90446128, abundance: 0.3174 },
+    { massNumber: 130, mass: 129.906222748, abundance: 0.3408 },
+  ],
+  Xe: [
+    { massNumber: 124, mass: 123.9058920, abundance: 0.000952 },
+    { massNumber: 126, mass: 125.9042983, abundance: 0.000890 },
+    { massNumber: 128, mass: 127.9035310, abundance: 0.019102 },
+    { massNumber: 129, mass: 128.9047808611, abundance: 0.264006 },
+    { massNumber: 130, mass: 129.903509349, abundance: 0.040710 },
+    { massNumber: 131, mass: 130.90508406, abundance: 0.212324 },
+    { massNumber: 132, mass: 131.9041550856, abundance: 0.269086 },
+    { massNumber: 134, mass: 133.90539466, abundance: 0.104357 },
+    { massNumber: 136, mass: 135.907214484, abundance: 0.088573 },
+  ],
+  Cs: [
+    { massNumber: 133, mass: 132.9054519610, abundance: 1 },
+  ],
+  La: [
+    { massNumber: 138, mass: 137.9071149, abundance: 0.0008881 },
+    { massNumber: 139, mass: 138.9063563, abundance: 0.9991119 },
+  ],
+  Ce: [
+    { massNumber: 136, mass: 135.90712921, abundance: 0.00185 },
+    { massNumber: 138, mass: 137.905991, abundance: 0.00251 },
+    { massNumber: 140, mass: 139.9054431, abundance: 0.88450 },
+    { massNumber: 142, mass: 141.9092504, abundance: 0.11114 },
+  ],
+  Pr: [
+    { massNumber: 141, mass: 140.9076576, abundance: 1 },
+  ],
+  Nd: [
+    { massNumber: 142, mass: 141.9077290, abundance: 0.27152 },
+    { massNumber: 143, mass: 142.9098200, abundance: 0.12174 },
+    { massNumber: 144, mass: 143.9100930, abundance: 0.23798 },
+    { massNumber: 145, mass: 144.9125793, abundance: 0.08293 },
+    { massNumber: 146, mass: 145.9131226, abundance: 0.17189 },
+    { massNumber: 148, mass: 147.9168993, abundance: 0.05756 },
+    { massNumber: 150, mass: 149.9209022, abundance: 0.05638 },
+  ],
+  Sm: [
+    { massNumber: 144, mass: 143.9120065, abundance: 0.0307 },
+    { massNumber: 147, mass: 146.9149044, abundance: 0.1499 },
+    { massNumber: 148, mass: 147.9148292, abundance: 0.1124 },
+    { massNumber: 149, mass: 148.9171921, abundance: 0.1382 },
+    { massNumber: 150, mass: 149.9172829, abundance: 0.0738 },
+    { massNumber: 152, mass: 151.9197397, abundance: 0.2675 },
+    { massNumber: 154, mass: 153.9222169, abundance: 0.2275 },
+  ],
+  Eu: [
+    { massNumber: 151, mass: 150.9198578, abundance: 0.4781 },
+    { massNumber: 153, mass: 152.9212380, abundance: 0.5219 },
+  ],
+  Gd: [
+    { massNumber: 152, mass: 151.9197995, abundance: 0.0020 },
+    { massNumber: 154, mass: 153.9208741, abundance: 0.0218 },
+    { massNumber: 155, mass: 154.9226305, abundance: 0.1480 },
+    { massNumber: 156, mass: 155.9221312, abundance: 0.2047 },
+    { massNumber: 157, mass: 156.9239686, abundance: 0.1565 },
+    { massNumber: 158, mass: 157.9241123, abundance: 0.2484 },
+    { massNumber: 160, mass: 159.9270624, abundance: 0.2186 },
+  ],
+  Tb: [
+    { massNumber: 159, mass: 158.9253547, abundance: 1 },
+  ],
+  Dy: [
+    { massNumber: 156, mass: 155.9242847, abundance: 0.00056 },
+    { massNumber: 158, mass: 157.9244159, abundance: 0.00095 },
+    { massNumber: 160, mass: 159.9252046, abundance: 0.02329 },
+    { massNumber: 161, mass: 160.9269405, abundance: 0.18889 },
+    { massNumber: 162, mass: 161.9268056, abundance: 0.25475 },
+    { massNumber: 163, mass: 162.9287383, abundance: 0.24896 },
+    { massNumber: 164, mass: 163.9291819, abundance: 0.28260 },
+  ],
+  Ho: [
+    { massNumber: 165, mass: 164.9303288, abundance: 1 },
+  ],
+  Er: [
+    { massNumber: 162, mass: 161.9287884, abundance: 0.00139 },
+    { massNumber: 164, mass: 163.9292088, abundance: 0.01601 },
+    { massNumber: 166, mass: 165.9302995, abundance: 0.33503 },
+    { massNumber: 167, mass: 166.9320546, abundance: 0.22869 },
+    { massNumber: 168, mass: 167.9323767, abundance: 0.26978 },
+    { massNumber: 170, mass: 169.9354702, abundance: 0.14910 },
+  ],
+  Tm: [
+    { massNumber: 169, mass: 168.9342179, abundance: 1 },
+  ],
+  Yb: [
+    { massNumber: 168, mass: 167.9338896, abundance: 0.00123 },
+    { massNumber: 170, mass: 169.9347664, abundance: 0.02982 },
+    { massNumber: 171, mass: 170.9363302, abundance: 0.1409 },
+    { massNumber: 172, mass: 171.9363859, abundance: 0.2168 },
+    { massNumber: 173, mass: 172.9382151, abundance: 0.16103 },
+    { massNumber: 174, mass: 173.9388664, abundance: 0.32026 },
+    { massNumber: 176, mass: 175.9425764, abundance: 0.12996 },
+  ],
+  Lu: [
+    { massNumber: 175, mass: 174.9407752, abundance: 0.97401 },
+    { massNumber: 176, mass: 175.9426897, abundance: 0.02599 },
+  ],
+  Hf: [
+    { massNumber: 174, mass: 173.9400461, abundance: 0.0016 },
+    { massNumber: 176, mass: 175.9414076, abundance: 0.0526 },
+    { massNumber: 177, mass: 176.9432277, abundance: 0.1860 },
+    { massNumber: 178, mass: 177.9437058, abundance: 0.2728 },
+    { massNumber: 179, mass: 178.9458232, abundance: 0.1362 },
+    { massNumber: 180, mass: 179.9465570, abundance: 0.3508 },
+  ],
+  Ta: [
+    { massNumber: 180, mass: 179.9474648, abundance: 0.0001201 },
+    { massNumber: 181, mass: 180.9479958, abundance: 0.9998799 },
+  ],
+  Re: [
+    { massNumber: 185, mass: 184.9529545, abundance: 0.3740 },
+    { massNumber: 187, mass: 186.9557501, abundance: 0.6260 },
+  ],
+  Os: [
+    { massNumber: 184, mass: 183.9524885, abundance: 0.0002 },
+    { massNumber: 186, mass: 185.9538350, abundance: 0.0159 },
+    { massNumber: 187, mass: 186.9557474, abundance: 0.0196 },
+    { massNumber: 188, mass: 187.9558352, abundance: 0.1324 },
+    { massNumber: 189, mass: 188.9581442, abundance: 0.1615 },
+    { massNumber: 190, mass: 189.9584437, abundance: 0.2626 },
+    { massNumber: 192, mass: 191.9614770, abundance: 0.4078 },
+  ],
+  Ir: [
+    { massNumber: 191, mass: 190.9605893, abundance: 0.373 },
+    { massNumber: 193, mass: 192.9629216, abundance: 0.627 },
+  ],
+  Tl: [
+    { massNumber: 203, mass: 202.9723446, abundance: 0.2952 },
+    { massNumber: 205, mass: 204.9744278, abundance: 0.7048 },
+  ],
+  Bi: [
+    { massNumber: 209, mass: 208.9803991, abundance: 1 },
+  ],
+  Th: [
+    { massNumber: 232, mass: 232.0380558, abundance: 1 },
+  ],
+  Pa: [
+    { massNumber: 231, mass: 231.0358842, abundance: 1 },
+  ],
+  U: [
+    { massNumber: 234, mass: 234.0409523, abundance: 0.000054 },
+    { massNumber: 235, mass: 235.0439301, abundance: 0.007204 },
+    { massNumber: 238, mass: 238.0507884, abundance: 0.992742 },
+  ],
 };
 
 function isotopesFor(symbol: string): readonly IsotopeNuclide[] {
@@ -1044,6 +1281,8 @@ function convolve(
   resolution: number,
   pruneRatio: number,
 ): RawPeak[] {
+  // Bound intermediate allocation before a combinatorial expansion can freeze the UI.
+  if (a.length * b.length > 600_000) throw new RangeError('isotopeExpansion');
   const out: RawPeak[] = [];
   let maxA = 0;
   for (let i = 0; i < a.length; i++) if (a[i]!.prob > maxA) maxA = a[i]!.prob;
